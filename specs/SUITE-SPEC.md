@@ -1,7 +1,7 @@
 # TLAL OS Suite Specification
 
 ## 1. Scope & Architecture
-- **20 local-first single-page apps under `webapps/`** sharing `shared-suite/` (workspace, virtual disk, Content Hub, templates, project ZIP, search/replace, quality baselines, TLAL OS theme), `shared-ai/` (provider chat, paging, multimodal, prompt library), and `shared-agent/` (coding agent UI, loop, review, inspection).
+- **20 local-first single-page apps at the root of [BDUG/jitapps](https://github.com/BDUG/jitapps)** sharing `shared-suite/` (workspace, virtual disk, Content Hub, templates, project ZIP, search/replace, quality baselines, TLAL OS theme), `shared-ai/` (provider chat, paging, multimodal, prompt library), and `shared-agent/` (coding agent UI, loop, review, inspection) from this repository's `rabbithole/` submodule. Integrated CI checks the Jitapps repository out under `webapps/` for the existing suite harness.
 - **Local Python Relay (`server/server.py`)**: Serves all static apps, AI provider relay (`/api/chat`, `/relay`), research crawler (`/api/research`), shared skill catalog (`/api/skills`), agentic resource catalog (`/api/agentic-resources`), project storage (`/api/projects`), and the Coding Agent runtime (`/api/agent`).
 
 ## 2. Invariants & Security Requirements
@@ -10,7 +10,7 @@
 - **Agentic Resource Indexing**: The default provider list is the human-maintained Markdown file `server/agentic_resource_sources.md`. Online refresh indexes matching `SKILL.md` documents from skill sources and matching persona/workflow references from their source categories. Framework and reference categories are metadata-only. Retrieved resources never enable themselves, alter agent permissions, or execute workflow definitions.
 - **Native Review & Recovery**: AI proposals and workspace edits pass through native validation (`SuiteAgentAdapter.validate`), revision checks, and undo/recovery backups.
 - **App Registration Parity**: Every registered app in `shared-suite/apps.js` must have:
-  - `webapps/<app>/index.html` with `lang="en"`, TLAL OS theme, and valid script/asset references
+  - [`<app>/index.html` in BDUG/jitapps](https://github.com/BDUG/jitapps) with `lang="en"`, TLAL OS theme, and valid script/asset references to this repository's `rabbithole/` submodule
   - `assets/icons/<app>.svg`
   - 3 native starter prompts in `shared-ai/prompt-library-core.js` and recipes in `shared-suite/workspace-recipes.js`
   - Entries in `server/skill_catalog.py` and `desktop-tauri/scripts/prepare.py`
