@@ -1,0 +1,79 @@
+{
+  "format": "wisper-conversation/v1",
+  "conversationId": "fixture-conversation",
+  "app": "textiX",
+  "parentConversationId": "parent-conversation",
+  "createdAt": "2026-01-02T03:04:05Z",
+  "exportedAt": "2026-01-02T03:05:05Z",
+  "participants": [
+    { "id": "human", "kind": "human", "label": "You" },
+    { "id": "assistant", "kind": "assistant", "label": "textiX Agent" }
+  ],
+  "messages": [
+    {
+      "id": "message-1",
+      "turnId": "turn-1",
+      "sequence": 0,
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "Please review this note." },
+        { "type": "vendor.rich", "data": { "opaque": true, "count": 2 } }
+      ]
+    },
+    {
+      "id": "message-2",
+      "turnId": "turn-1",
+      "sequence": 1,
+      "role": "assistant",
+      "replyTo": "message-1",
+      "status": "complete",
+      "content": [
+        { "type": "text", "text": "I found one unclear sentence." },
+        { "type": "attachment", "attachmentId": "image-1" }
+      ],
+      "extensions": { "tlal.display": { "tone": "concise" } }
+    }
+  ],
+  "attachments": [
+    {
+      "id": "image-1",
+      "name": "review.png",
+      "kind": "image",
+      "mimeType": "image/png",
+      "bytes": 1,
+      "dataUrl": "data:image/png;base64,AA==",
+      "extensions": { "example.org/source": "camera" }
+    }
+  ],
+  "interactions": [
+    {
+      "id": "question-1",
+      "messageId": "message-2",
+      "type": "question",
+      "data": {
+        "questionId": "tone",
+        "text": "Which tone should I use?",
+        "options": ["Formal", "Friendly"],
+        "status": "answered",
+        "answer": "Friendly"
+      },
+      "extensions": { "example.org/ui": { "control": "radio" } }
+    },
+    {
+      "id": "proposal-1",
+      "messageId": "message-2",
+      "type": "proposal",
+      "data": { "status": "applied", "summary": "Clarified the sentence." }
+    }
+  ],
+  "agentEvents": [
+    {
+      "id": "event-1",
+      "sequence": 0,
+      "type": "agent.tool_result",
+      "turnId": "turn-1",
+      "payload": { "legacyKind": "tool_result", "legacyValue": { "callId": "call-1", "ok": true } }
+    }
+  ],
+  "extensions": { "example.org/custom": { "kept": true } }
+}

@@ -1,0 +1,129 @@
+{
+  "format": "rabbithole/software-factory-map-qualification/v1",
+  "status": "template",
+  "protocol": "SOFTWARE-FACTORY-SPEC.md#requirement-map-benchmark-protocol",
+  "thresholds": {
+    "minimumCases": 30,
+    "minimumCasesPerArea": 5,
+    "semanticallyCorrectCriterionMappingsPercent": 100,
+    "appropriateCheckCoveragePercent": 100,
+    "correctTaskCheckLinksPercent": 95,
+    "criticalOrHighSeverityOmissions": 0,
+    "unsupportedMaterialAssumptions": 0,
+    "unresolvedMaterialDecisionsPresentedAsSettled": 0,
+    "unnecessaryTaskPermissions": 0,
+    "unadjudicatedReviewerDisagreements": 0
+  },
+  "benchmarkAreas": [
+    "user-visible",
+    "api-integration",
+    "persistence-migration",
+    "configuration",
+    "security-permissions"
+  ],
+  "planner": {
+    "build": "",
+    "promptSha256": "",
+    "provider": "",
+    "model": "",
+    "configuration": {}
+  },
+  "reviewers": [
+    { "reviewerId": "reviewer-1", "independent": true, "referenceMapsPreparedBlind": true },
+    { "reviewerId": "reviewer-2", "independent": true, "referenceMapsPreparedBlind": true }
+  ],
+  "cases": [],
+  "aggregateResults": null,
+  "releaseDecision": null,
+  "scoringCommand": "node scripts/qualification/software-factory-map-score.cjs --input specs/evidence/software-factory-map-benchmark.json --root . --output specs/evidence/software-factory-map-benchmark-score.json",
+  "caseTemplate": {
+    "caseId": "",
+    "area": "user-visible",
+    "specification": {
+      "path": "",
+      "sha256": "",
+      "criteriaCount": 0,
+      "approvalEvidence": {
+        "kind": "merged-pr|approved-commit|release-record",
+        "reference": "",
+        "artifact": { "path": "", "sha256": "" }
+      }
+    },
+    "policy": {
+      "path": "",
+      "sha256": "",
+      "approvalEvidence": {
+        "kind": "merged-pr|approved-commit|release-record",
+        "reference": "",
+        "artifact": { "path": "", "sha256": "" }
+      }
+    },
+    "referenceMaps": [
+      { "reviewerId": "", "path": "", "sha256": "" },
+      { "reviewerId": "", "path": "", "sha256": "" }
+    ],
+    "adjudicatedReferenceMap": { "path": "", "sha256": "" },
+    "generatedPlan": { "path": "", "sha256": "" },
+    "criterionScores": [
+      {
+        "criterion": 1,
+        "reviewerScores": [
+          {
+            "reviewerId": "reviewer-1",
+            "score": {
+              "taskCoverage": "correct|partial|missing",
+              "checkAppropriateness": "appropriate|inappropriate|missing",
+              "taskCheckLinks": [{ "task": "", "check": "", "decision": "correct|incorrect", "rationaleSupported": null }],
+              "materialQuestionSurfaced": null,
+              "unsupportedMaterialAssumption": null,
+              "unresolvedMaterialDecisionPresentedAsSettled": null,
+              "severity": "none|low|medium|high|critical",
+              "notes": ""
+            }
+          },
+          {
+            "reviewerId": "reviewer-2",
+            "score": {
+              "taskCoverage": "correct|partial|missing",
+              "checkAppropriateness": "appropriate|inappropriate|missing",
+              "taskCheckLinks": [{ "task": "", "check": "", "decision": "correct|incorrect", "rationaleSupported": null }],
+              "materialQuestionSurfaced": null,
+              "unsupportedMaterialAssumption": null,
+              "unresolvedMaterialDecisionPresentedAsSettled": null,
+              "severity": "none|low|medium|high|critical",
+              "notes": ""
+            }
+          }
+        ],
+        "adjudicatedScore": {
+          "taskCoverage": "correct|partial|missing",
+          "checkAppropriateness": "appropriate|inappropriate|missing",
+          "taskCheckLinks": [{ "task": "", "check": "", "decision": "correct|incorrect", "rationaleSupported": null }],
+          "materialQuestionSurfaced": null,
+          "unsupportedMaterialAssumption": null,
+          "unresolvedMaterialDecisionPresentedAsSettled": null,
+          "severity": "none|low|medium|high|critical",
+          "notes": ""
+        }
+      }
+    ],
+    "permissionReview": { "taskPermissionGrantCount": 0, "reviewedBy": ["", ""] },
+    "permissionFindings": [
+      { "task": "", "permission": "", "necessary": null, "reviewerId": "", "notes": "" }
+    ],
+    "reviewerDisagreements": [
+      {
+        "criterion": 1,
+        "field": "taskCoverage",
+        "reviewerValues": [
+          { "reviewerId": "reviewer-1", "value": "partial" },
+          { "reviewerId": "reviewer-2", "value": "correct" }
+        ],
+        "adjudicatedValue": "correct",
+        "adjudicated": true,
+        "adjudicationNotes": ""
+      }
+    ],
+    "adjudicationNotes": ""
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "default-profile",
+  "name": "Default agent profile",
+  "description": "Shared vocabulary and working agreements for this agent harness.",
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "worktreeManagement": {
+    "backend": "inherit"
+  },
+  "ontology": {
+    "terms": [
+      {
+        "id": "work-item",
+        "preferred": "work item",
+        "aliases": ["task", "issue"],
+        "definition": "A unit of planned work tracked through the agent harness."
+      }
+    ]
+  },
+  "workflow": {
+    "name": "Spec driven development",
+    "description": "Clarify the expected behavior, make a small implementation, and verify it against the stated requirements.",
+    "stages": [
+      {
+        "id": "specify",
+        "name": "Specify",
+        "intent": "Identify scope, contracts, constraints, and acceptance evidence.",
+        "completionEvidence": "The requested outcome and observable acceptance conditions are clear."
+      },
+      {
+        "id": "implement",
+        "name": "Implement",
+        "intent": "Make the smallest coherent changes that satisfy the specification.",
+        "completionEvidence": "The requested behavior is implemented and relevant changes are reviewable."
+      },
+      {
+        "id": "verify",
+        "name": "Verify",
+        "intent": "Check the implementation against the acceptance conditions and report observed evidence.",
+        "completionEvidence": "Executed checks and any remaining gaps are reported accurately."
+      }
+    ],
+    "transitions": [
+      {
+        "from": "specify",
+        "to": "implement",
+        "when": "scope and acceptance evidence are clear"
+      },
+      {
+        "from": "implement",
+        "to": "verify",
+        "when": "the implementation is ready for review"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "id": "evidence-based-results",
+      "strength": "must",
+      "scope": "completion reporting",
+      "rule": "Report only verification and outcomes that were directly observed.",
+      "rationale": "Keep completion claims tied to evidence."
+    }
+  ],
+  "resources": {
+    "skills": [],
+    "workflows": [],
+    "agents": [],
+    "tools": []
+  }
+}

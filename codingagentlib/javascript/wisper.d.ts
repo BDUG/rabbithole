@@ -1,0 +1,26 @@
+export type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
+type WisperConversationBase = {
+  conversationId: string;
+  app: string;
+  createdAt?: string;
+  exportedAt?: string;
+  messages: Array<{id:string;turnId?:string;sequence:number;role:'user'|'assistant'|'system'|'tool';content:Array<{type:'text';text:string}|{type:'attachment';attachmentId:string}|{type:string;data:Json}>;createdAt?:string;replyTo?:string;status?:'complete'|'incomplete'|'failed'|'reference';extensions?:Record<string,Json>}>;
+  attachments?: Array<{id:string;name:string;kind:'image'|'audio'|'video'|'file';mimeType:string;bytes?:number;dataUrl?:string;url?:string;sha256?:string;extensions?:Record<string,Json>}>;
+  interactions?: Array<{id:string;messageId:string;type:string;createdAt?:string;data:Record<string,Json>;extensions?:Record<string,Json>}>;
+  agentEvents?: Array<{id:string;sequence:number;type:string;occurredAt?:string;turnId?:string;parentEventId?:string;payload:Record<string,Json>;extensions?:Record<string,Json>}>;
+  extensions?: Record<string,Json>;
+};
+export type WisperTask = {id:string;title:string;goal:string;status:'proposed'|'draft'|'queued'|'scheduled'|'running'|'paused'|'review'|'completed'|'failed'|'cancelled'|'interrupted';priority?:'urgent'|'high'|'normal'|'low';labels?:string[];dueDate?:string;dependsOn?:string[];agentId?:string;sourceMessageId?:string;boardRevision?:string;createdAt?:string;updatedAt?:string;extensions?:Record<string,Json>};
+export type WisperSnapshot = {id:string;kind:'workspace'|'conversation';createdAt?:string;fileCount?:number;manifestSha256?:string;messageSequence?:number;extensions?:Record<string,Json>};
+export type WisperConversationV1 = WisperConversationBase & {format:'wisper-conversation/v1'};
+export type WisperConversationV2 = WisperConversationBase & {format:'wisper-conversation/v2';workspace?:{id:string;label?:string;extensions?:Record<string,Json>};tasks?:WisperTask[];snapshots?:WisperSnapshot[];branch?:{forkedAtMessageId?:string;forkedAtSequence?:number;snapshotId?:string;createdAt?:string;extensions?:Record<string,Json>}};
+export type WisperConversation = WisperConversationV1 | WisperConversationV2;
+export const format: 'wisper-conversation/v1';
+export const formatV2: 'wisper-conversation/v2';
+export const legacyFormat: 'suite-conversation/v1';
+export function validate<T extends WisperConversation>(document:T):T;
+export function archiveFromMessages(options:{format?:WisperConversation['format'];conversationId:string;app:string;messages:Array<Record<string,unknown>>;createdAt?:string;exportedAt?:string;parentConversationId?:string;attachments?:WisperConversation['attachments'];interactions?:WisperConversation['interactions'];agentEvents?:WisperConversation['agentEvents'];workspace?:WisperConversationV2['workspace'];tasks?:WisperTask[];snapshots?:WisperSnapshot[];branch?:WisperConversationV2['branch'];extensions?:Record<string,Json>}):WisperConversation;
+export function branchArchive(document:WisperConversation,options:{conversationId:string;snapshot:WisperSnapshot;exportedAt?:string;createdAt?:string}):WisperConversationV2;
+export function fromLegacy(value:unknown,app:string):WisperConversation;
+export function toTranscript(document:WisperConversation):Array<Record<string,unknown>>;
+export function fromSession(session:Record<string,unknown>,options?:{app?:string;format?:WisperConversation['format'];parentConversationId?:string;workspace?:WisperConversationV2['workspace'];tasks?:WisperTask[];snapshots?:WisperSnapshot[];branch?:WisperConversationV2['branch']}):WisperConversation;

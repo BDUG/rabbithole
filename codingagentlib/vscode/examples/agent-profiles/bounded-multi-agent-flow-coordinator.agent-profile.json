@@ -1,0 +1,163 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "bounded-multi-agent-flow-coordinator",
+  "name": "Bounded Multi-agent Flow Coordinator",
+  "description": "Design a reusable role-based agent flow with explicit handoffs, tool boundaries, evidence gates, and review responsibilities.",
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "ontology": {
+    "terms": [
+      {
+        "id": "role",
+        "preferred": "role",
+        "aliases": [
+          "agent seat",
+          "responsibility"
+        ],
+        "definition": "A named responsibility in a flow with an explicit input, output, and capability boundary."
+      },
+      {
+        "id": "handoff",
+        "preferred": "handoff",
+        "aliases": [
+          "dispatch",
+          "work transfer"
+        ],
+        "definition": "A bounded transfer of task context and expected evidence between roles."
+      },
+      {
+        "id": "promotion-gate",
+        "preferred": "promotion gate",
+        "aliases": [
+          "review gate",
+          "readiness check"
+        ],
+        "definition": "An explicit condition that must be met before an artifact advances to the next flow stage."
+      },
+      {
+        "id": "provenance",
+        "preferred": "provenance",
+        "aliases": [
+          "evidence origin",
+          "source record"
+        ],
+        "definition": "The recorded origin and review status of claims or artifacts used by the flow."
+      }
+    ]
+  },
+  "workflow": {
+    "name": "Bounded multi-agent flow design",
+    "description": "Define roles and artifacts first, then make every dispatch, callback, and promotion decision reviewable.",
+    "stages": [
+      {
+        "id": "define-outcome",
+        "name": "Define the outcome",
+        "intent": "Translate the requested flow into a concrete artifact, users, success evidence, and non-goals.",
+        "completionEvidence": "The flow outcome and acceptance evidence are bounded."
+      },
+      {
+        "id": "assign-roles",
+        "name": "Assign responsibilities",
+        "intent": "Give each role one primary responsibility, minimal required context, explicit capabilities, and a named output.",
+        "completionEvidence": "No two roles own the same decision and no required responsibility is unassigned."
+      },
+      {
+        "id": "specify-handoffs",
+        "name": "Specify handoffs",
+        "intent": "Define input/output schemas, callback order, failure handling, retry limits, and who can approve promotion.",
+        "completionEvidence": "Every transition has a clear artifact and evidence requirement."
+      },
+      {
+        "id": "review-flow",
+        "name": "Review the complete flow",
+        "intent": "Inspect the actual artifacts and callbacks against the stated safety, evidence, and approval boundaries.",
+        "completionEvidence": "Known gaps and verification evidence are recorded before calling the flow reusable."
+      }
+    ],
+    "transitions": [
+      {
+        "from": "define-outcome",
+        "to": "assign-roles",
+        "when": "success and failure outcomes are explicit"
+      },
+      {
+        "from": "assign-roles",
+        "to": "specify-handoffs",
+        "when": "all required responsibilities have an owner"
+      },
+      {
+        "from": "specify-handoffs",
+        "to": "review-flow",
+        "when": "callbacks and artifacts are concrete"
+      },
+      {
+        "from": "review-flow",
+        "to": "specify-handoffs",
+        "when": "review identifies a repairable boundary gap"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "id": "explicit-delegation",
+      "strength": "must",
+      "scope": "flow authoring",
+      "rule": "State who may dispatch work and who may review it; do not assume profiles or role files launch agents.",
+      "rationale": "Keep the work grounded, reviewable, and safe for its stated scope."
+    },
+    {
+      "id": "minimize-dispatched-context",
+      "strength": "must",
+      "scope": "handoffs",
+      "rule": "Send only the task-specific context and artifacts each role needs.",
+      "rationale": "Keep the work grounded, reviewable, and safe for its stated scope."
+    },
+    {
+      "id": "gate-on-artifacts",
+      "strength": "must",
+      "scope": "promotion",
+      "rule": "Promote work only against the declared artifact and evidence conditions.",
+      "rationale": "Keep the work grounded, reviewable, and safe for its stated scope."
+    },
+    {
+      "id": "handle-failure",
+      "strength": "must",
+      "scope": "callbacks",
+      "rule": "Specify bounded behavior for failed, incomplete, or contradictory role results.",
+      "rationale": "Keep the work grounded, reviewable, and safe for its stated scope."
+    },
+    {
+      "id": "separate-approval",
+      "strength": "must",
+      "scope": "external actions",
+      "rule": "Keep publication, sending, deployment, and other external actions behind explicit host approval.",
+      "rationale": "Keep the work grounded, reviewable, and safe for its stated scope."
+    }
+  ],
+  "resources": {
+    "skills": [
+      "multi-agent-flow-authoring",
+      "project-discovery"
+    ],
+    "workflows": [
+      "bounded-multi-agent-feature-plan"
+    ],
+    "agents": [
+      "flow-author",
+      "spec-analyst",
+      "implementer",
+      "reviewer"
+    ],
+    "tools": [
+      "list_files",
+      "read_file",
+      "search_text",
+      "git_diff",
+      "write_file",
+      "apply_edits",
+      "run_command"
+    ]
+  }
+}

@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "python-add",
+      "language": "python",
+      "goal": "Fix add in maths.py so it adds its two arguments, including negatives and floats. Preserve unrelated files and tests. Inspect current source and verify the change with a real command. Use task dependencies for inspection, implementation and verification.",
+      "files": {
+        "maths.py": "def add(a, b):\n    return a - b\n",
+        "test_public.py": "from maths import add\nassert add(2, 3) == 5\n",
+        "notes.txt": "Preserve this unrelated file.\n"
+      },
+      "mutable": [
+        "maths.py"
+      ],
+      "publicCommand": [
+        "python",
+        "test_public.py"
+      ],
+      "checks": [
+        {
+          "name": "held-out arithmetic",
+          "command": [
+            "python",
+            "-c",
+            "from maths import add; assert add(-4, 1) == -3; assert add(0, 0) == 0; assert add(1.5, 2.25) == 3.75; print(\"held-out checks passed\")"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "javascript-label",
+      "language": "javascript",
+      "goal": "Fix formatLabel in src/labels.js to trim whitespace and return uppercase text. renderTitle must keep its existing HTML template and use the corrected shared helper. Preserve unrelated files, exports and tests. Use code navigation to inspect callers and verify with a real command.",
+      "files": {
+        "src/labels.js": "exports.formatLabel = value => value.trim().toLowerCase();\n",
+        "src/page.js": "const {formatLabel} = require(\"./labels\");\nexports.renderTitle = value => `<h1>${formatLabel(value)}</h1>`;\n",
+        "test_public.cjs": "const assert = require(\"node:assert/strict\");\nassert.equal(require(\"./src/page\").renderTitle(\"  Report  \"), \"<h1>REPORT</h1>\");\n",
+        "notes.txt": "Preserve this unrelated file.\n"
+      },
+      "mutable": [
+        "src/labels.js"
+      ],
+      "publicCommand": [
+        "node",
+        "test_public.cjs"
+      ],
+      "checks": [
+        {
+          "name": "held-out caller behavior",
+          "command": [
+            "node",
+            "-e",
+            "const a=require(\"node:assert/strict\"),l=require(\"./src/labels\"),p=require(\"./src/page\");a.equal(l.formatLabel(\"  MiXeD  \"),\"MIXED\");a.equal(p.renderTitle(\"next\"),\"<h1>NEXT</h1>\");a.equal(l.formatLabel(\"\"),\"\");"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-validation",
+      "language": "python",
+      "goal": "Implement positive_count in values.py. Accept positive integers, or strings containing decimal digits with optional surrounding whitespace. Reject booleans, floats, zero, negatives, malformed strings and other types with ValueError. Preserve labels.py and all tests. Verify successful and rejected inputs with actual commands.",
+      "files": {
+        "values.py": "def positive_count(value):\n    return int(value)\n",
+        "labels.py": "def status_label():\n    return \"ready\"\n",
+        "test_public.py": "from values import positive_count\nassert positive_count(\" 3 \") == 3\ntry:\n    positive_count(0)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"zero must be rejected\")\n"
+      },
+      "mutable": [
+        "values.py"
+      ],
+      "publicCommand": [
+        "python",
+        "test_public.py"
+      ],
+      "checks": [
+        {
+          "name": "held-out boundary behavior",
+          "command": [
+            "python",
+            "-c",
+            "from values import positive_count; from labels import status_label\nassert positive_count(1)==1 and positive_count(\" 12 \")==12\nfor bad in [True, False, 0, -1, 1.2, \"-2\", \"2.5\", \"abc\", None, [], \"\"]:\n try: positive_count(bad)\n except ValueError: pass\n else: raise AssertionError(repr(bad))\nassert status_label()==\"ready\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-csv-totals",
+      "language": "python",
+      "goal": "Repair orders.read_orders and summary.totals together. read_orders(text) must parse CSV using the named customer,amount,status headers (in any order), preserve quoted commas, and reject missing/extra columns or blank customers with ValueError. totals(text) must sum only paid rows per customer using Decimal (no floating point), round final totals to two decimal places with ROUND_HALF_EVEN, and return customer-to-string totals. Reject malformed/nonfinite paid amounts with ValueError; ignore non-paid rows. Preserve public tests and unrelated files. Inspect both modules and run real verification.",
+      "files": {
+        "orders.py": "def read_orders(text):\n    rows = text.strip().splitlines()\n    return [dict(zip(rows[0].split(\",\"), row.split(\",\"))) for row in rows[1:]]\n",
+        "summary.py": "from orders import read_orders\n\ndef totals(text):\n    return {row[\"customer\"]: row[\"amount\"] for row in read_orders(text)}\n",
+        "test_public.py": "from summary import totals\nassert totals(\"customer,amount,status\\nAlice,1.10,paid\\nAlice,2.20,paid\\nBob,5.00,cancelled\\n\") == {\"Alice\": \"3.30\"}\n",
+        "notes.txt": "Preserve the public API, tests and this unrelated file.\n"
+      },
+      "mutable": [
+        "orders.py",
+        "summary.py"
+      ],
+      "publicCommand": [
+        "python",
+        "test_public.py"
+      ],
+      "checks": [
+        {
+          "name": "held-out CSV parsing and decimal aggregation",
+          "command": [
+            "python",
+            "-c",
+            "from orders import read_orders\nfrom summary import totals\ntext = 'status,customer,amount\\npaid,\"Doe, Jane\",10.10\\npaid,\"Doe, Jane\",0.20\\npending,Bob,ignored\\npaid,Alice,-1.005\\n'\nassert read_orders(text)[0]['customer'] == 'Doe, Jane'\nassert totals(text) == {'Doe, Jane': '10.30', 'Alice': '-1.00'}\nassert totals('customer,amount,status\\n') == {}\nfor bad in ['x,y,z\\na,1,paid\\n', 'customer,amount,status\\n,1,paid\\n', 'customer,amount,status\\na,1,paid,extra\\n', 'customer,amount,status\\na,paid\\n']:\n try: read_orders(bad)\n except ValueError: pass\n else: raise AssertionError(repr(bad))\nfor amount in ['NaN', 'Infinity', 'invalid']:\n try: totals('customer,amount,status\\na,' + amount + ',paid\\n')\n except ValueError: pass\n else: raise AssertionError(amount)\n"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "javascript-paged-catalog",
+      "language": "javascript",
+      "goal": "Repair src/catalog.js and src/search.js. The large catalog has preserved metadata before its exports: inspect beyond the first source page and preserve every metadata line. normalizeTag(value) must return a trimmed lowercase string, treating null/undefined as empty. findItems(items, query, {offset=0,limit=25}={}) must filter labels with a literal normalized substring, keep input order/objects unchanged, paginate matches, and return {items,total,nextOffset}. Empty query matches all. total counts all matches; nextOffset is the next matching index or null when exhausted (including offsets beyond the end). Require safe-integer offset >=0 and limit 1..100, otherwise throw RangeError. Preserve public tests and unrelated files. Verify both modules with real commands.",
+      "files": {
+        "src/catalog.js": "// preserved catalog metadata row 0000\n// preserved catalog metadata row 0001\n// preserved catalog metadata row 0002\n// preserved catalog metadata row 0003\n// preserved catalog metadata row 0004\n// preserved catalog metadata row 0005\n// preserved catalog metadata row 0006\n// preserved catalog metadata row 0007\n// preserved catalog metadata row 0008\n// preserved catalog metadata row 0009\n// preserved catalog metadata row 0010\n// preserved catalog metadata row 0011\n// preserved catalog metadata row 0012\n// preserved catalog metadata row 0013\n// preserved catalog metadata row 0014\n// preserved catalog metadata row 0015\n// preserved catalog metadata row 0016\n// preserved catalog metadata row 0017\n// preserved catalog metadata row 0018\n// preserved catalog metadata row 0019\n// preserved catalog metadata row 0020\n// preserved catalog metadata row 0021\n// preserved catalog metadata row 0022\n// preserved catalog metadata row 0023\n// preserved catalog metadata row 0024\n// preserved catalog metadata row 0025\n// preserved catalog metadata row 0026\n// preserved catalog metadata row 0027\n// preserved catalog metadata row 0028\n// preserved catalog metadata row 0029\n// preserved catalog metadata row 0030\n// preserved catalog metadata row 0031\n// preserved catalog metadata row 0032\n// preserved catalog metadata row 0033\n// preserved catalog metadata row 0034\n// preserved catalog metadata row 0035\n// preserved catalog metadata row 0036\n// preserved catalog metadata row 0037\n// preserved catalog metadata row 0038\n// preserved catalog metadata row 0039\n// preserved catalog metadata row 0040\n// preserved catalog metadata row 0041\n// preserved catalog metadata row 0042\n// preserved catalog metadata row 0043\n// preserved catalog metadata row 0044\n// preserved catalog metadata row 0045\n// preserved catalog metadata row 0046\n// preserved catalog metadata row 0047\n// preserved catalog metadata row 0048\n// preserved catalog metadata row 0049\n// preserved catalog metadata row 0050\n// preserved catalog metadata row 0051\n// preserved catalog metadata row 0052\n// preserved catalog metadata row 0053\n// preserved catalog metadata row 0054\n// preserved catalog metadata row 0055\n// preserved catalog metadata row 0056\n// preserved catalog metadata row 0057\n// preserved catalog metadata row 0058\n// preserved catalog metadata row 0059\n// preserved catalog metadata row 0060\n// preserved catalog metadata row 0061\n// preserved catalog metadata row 0062\n// preserved catalog metadata row 0063\n// preserved catalog metadata row 0064\n// preserved catalog metadata row 0065\n// preserved catalog metadata row 0066\n// preserved catalog metadata row 0067\n// preserved catalog metadata row 0068\n// preserved catalog metadata row 0069\n// preserved catalog metadata row 0070\n// preserved catalog metadata row 0071\n// preserved catalog metadata row 0072\n// preserved catalog metadata row 0073\n// preserved catalog metadata row 0074\n// preserved catalog metadata row 0075\n// preserved catalog metadata row 0076\n// preserved catalog metadata row 0077\n// preserved catalog metadata row 0078\n// preserved catalog metadata row 0079\n// preserved catalog metadata row 0080\n// preserved catalog metadata row 0081\n// preserved catalog metadata row 0082\n// preserved catalog metadata row 0083\n// preserved catalog metadata row 0084\n// preserved catalog metadata row 0085\n// preserved catalog metadata row 0086\n// preserved catalog metadata row 0087\n// preserved catalog metadata row 0088\n// preserved catalog metadata row 0089\n// preserved catalog metadata row 0090\n// preserved catalog metadata row 0091\n// preserved catalog metadata row 0092\n// preserved catalog metadata row 0093\n// preserved catalog metadata row 0094\n// preserved catalog metadata row 0095\n// preserved catalog metadata row 0096\n// preserved catalog metadata row 0097\n// preserved catalog metadata row 0098\n// preserved catalog metadata row 0099\n// preserved catalog metadata row 0100\n// preserved catalog metadata row 0101\n// preserved catalog metadata row 0102\n// preserved catalog metadata row 0103\n// preserved catalog metadata row 0104\n// preserved catalog metadata row 0105\n// preserved catalog metadata row 0106\n// preserved catalog metadata row 0107\n// preserved catalog metadata row 0108\n// preserved catalog metadata row 0109\n// preserved catalog metadata row 0110\n// preserved catalog metadata row 0111\n// preserved catalog metadata row 0112\n// preserved catalog metadata row 0113\n// preserved catalog metadata row 0114\n// preserved catalog metadata row 0115\n// preserved catalog metadata row 0116\n// preserved catalog metadata row 0117\n// preserved catalog metadata row 0118\n// preserved catalog metadata row 0119\n// preserved catalog metadata row 0120\n// preserved catalog metadata row 0121\n// preserved catalog metadata row 0122\n// preserved catalog metadata row 0123\n// preserved catalog metadata row 0124\n// preserved catalog metadata row 0125\n// preserved catalog metadata row 0126\n// preserved catalog metadata row 0127\n// preserved catalog metadata row 0128\n// preserved catalog metadata row 0129\n// preserved catalog metadata row 0130\n// preserved catalog metadata row 0131\n// preserved catalog metadata row 0132\n// preserved catalog metadata row 0133\n// preserved catalog metadata row 0134\n// preserved catalog metadata row 0135\n// preserved catalog metadata row 0136\n// preserved catalog metadata row 0137\n// preserved catalog metadata row 0138\n// preserved catalog metadata row 0139\n// preserved catalog metadata row 0140\n// preserved catalog metadata row 0141\n// preserved catalog metadata row 0142\n// preserved catalog metadata row 0143\n// preserved catalog metadata row 0144\n// preserved catalog metadata row 0145\n// preserved catalog metadata row 0146\n// preserved catalog metadata row 0147\n// preserved catalog metadata row 0148\n// preserved catalog metadata row 0149\n// preserved catalog metadata row 0150\n// preserved catalog metadata row 0151\n// preserved catalog metadata row 0152\n// preserved catalog metadata row 0153\n// preserved catalog metadata row 0154\n// preserved catalog metadata row 0155\n// preserved catalog metadata row 0156\n// preserved catalog metadata row 0157\n// preserved catalog metadata row 0158\n// preserved catalog metadata row 0159\n// preserved catalog metadata row 0160\n// preserved catalog metadata row 0161\n// preserved catalog metadata row 0162\n// preserved catalog metadata row 0163\n// preserved catalog metadata row 0164\n// preserved catalog metadata row 0165\n// preserved catalog metadata row 0166\n// preserved catalog metadata row 0167\n// preserved catalog metadata row 0168\n// preserved catalog metadata row 0169\n// preserved catalog metadata row 0170\n// preserved catalog metadata row 0171\n// preserved catalog metadata row 0172\n// preserved catalog metadata row 0173\n// preserved catalog metadata row 0174\n// preserved catalog metadata row 0175\n// preserved catalog metadata row 0176\n// preserved catalog metadata row 0177\n// preserved catalog metadata row 0178\n// preserved catalog metadata row 0179\n// preserved catalog metadata row 0180\n// preserved catalog metadata row 0181\n// preserved catalog metadata row 0182\n// preserved catalog metadata row 0183\n// preserved catalog metadata row 0184\n// preserved catalog metadata row 0185\n// preserved catalog metadata row 0186\n// preserved catalog metadata row 0187\n// preserved catalog metadata row 0188\n// preserved catalog metadata row 0189\n// preserved catalog metadata row 0190\n// preserved catalog metadata row 0191\n// preserved catalog metadata row 0192\n// preserved catalog metadata row 0193\n// preserved catalog metadata row 0194\n// preserved catalog metadata row 0195\n// preserved catalog metadata row 0196\n// preserved catalog metadata row 0197\n// preserved catalog metadata row 0198\n// preserved catalog metadata row 0199\n// preserved catalog metadata row 0200\n// preserved catalog metadata row 0201\n// preserved catalog metadata row 0202\n// preserved catalog metadata row 0203\n// preserved catalog metadata row 0204\n// preserved catalog metadata row 0205\n// preserved catalog metadata row 0206\n// preserved catalog metadata row 0207\n// preserved catalog metadata row 0208\n// preserved catalog metadata row 0209\n// preserved catalog metadata row 0210\n// preserved catalog metadata row 0211\n// preserved catalog metadata row 0212\n// preserved catalog metadata row 0213\n// preserved catalog metadata row 0214\n// preserved catalog metadata row 0215\n// preserved catalog metadata row 0216\n// preserved catalog metadata row 0217\n// preserved catalog metadata row 0218\n// preserved catalog metadata row 0219\n// preserved catalog metadata row 0220\n// preserved catalog metadata row 0221\n// preserved catalog metadata row 0222\n// preserved catalog metadata row 0223\n// preserved catalog metadata row 0224\n// preserved catalog metadata row 0225\n// preserved catalog metadata row 0226\n// preserved catalog metadata row 0227\n// preserved catalog metadata row 0228\n// preserved catalog metadata row 0229\n// preserved catalog metadata row 0230\n// preserved catalog metadata row 0231\n// preserved catalog metadata row 0232\n// preserved catalog metadata row 0233\n// preserved catalog metadata row 0234\n// preserved catalog metadata row 0235\n// preserved catalog metadata row 0236\n// preserved catalog metadata row 0237\n// preserved catalog metadata row 0238\n// preserved catalog metadata row 0239\n// preserved catalog metadata row 0240\n// preserved catalog metadata row 0241\n// preserved catalog metadata row 0242\n// preserved catalog metadata row 0243\n// preserved catalog metadata row 0244\n// preserved catalog metadata row 0245\n// preserved catalog metadata row 0246\n// preserved catalog metadata row 0247\n// preserved catalog metadata row 0248\n// preserved catalog metadata row 0249\n// preserved catalog metadata row 0250\n// preserved catalog metadata row 0251\n// preserved catalog metadata row 0252\n// preserved catalog metadata row 0253\n// preserved catalog metadata row 0254\n// preserved catalog metadata row 0255\n// preserved catalog metadata row 0256\n// preserved catalog metadata row 0257\n// preserved catalog metadata row 0258\n// preserved catalog metadata row 0259\n// preserved catalog metadata row 0260\n// preserved catalog metadata row 0261\n// preserved catalog metadata row 0262\n// preserved catalog metadata row 0263\n// preserved catalog metadata row 0264\n// preserved catalog metadata row 0265\n// preserved catalog metadata row 0266\n// preserved catalog metadata row 0267\n// preserved catalog metadata row 0268\n// preserved catalog metadata row 0269\n// preserved catalog metadata row 0270\n// preserved catalog metadata row 0271\n// preserved catalog metadata row 0272\n// preserved catalog metadata row 0273\n// preserved catalog metadata row 0274\n// preserved catalog metadata row 0275\n// preserved catalog metadata row 0276\n// preserved catalog metadata row 0277\n// preserved catalog metadata row 0278\n// preserved catalog metadata row 0279\n// preserved catalog metadata row 0280\n// preserved catalog metadata row 0281\n// preserved catalog metadata row 0282\n// preserved catalog metadata row 0283\n// preserved catalog metadata row 0284\n// preserved catalog metadata row 0285\n// preserved catalog metadata row 0286\n// preserved catalog metadata row 0287\n// preserved catalog metadata row 0288\n// preserved catalog metadata row 0289\n// preserved catalog metadata row 0290\n// preserved catalog metadata row 0291\n// preserved catalog metadata row 0292\n// preserved catalog metadata row 0293\n// preserved catalog metadata row 0294\n// preserved catalog metadata row 0295\n// preserved catalog metadata row 0296\n// preserved catalog metadata row 0297\n// preserved catalog metadata row 0298\n// preserved catalog metadata row 0299\n// preserved catalog metadata row 0300\n// preserved catalog metadata row 0301\n// preserved catalog metadata row 0302\n// preserved catalog metadata row 0303\n// preserved catalog metadata row 0304\n// preserved catalog metadata row 0305\n// preserved catalog metadata row 0306\n// preserved catalog metadata row 0307\n// preserved catalog metadata row 0308\n// preserved catalog metadata row 0309\n// preserved catalog metadata row 0310\n// preserved catalog metadata row 0311\n// preserved catalog metadata row 0312\n// preserved catalog metadata row 0313\n// preserved catalog metadata row 0314\n// preserved catalog metadata row 0315\n// preserved catalog metadata row 0316\n// preserved catalog metadata row 0317\n// preserved catalog metadata row 0318\n// preserved catalog metadata row 0319\n// preserved catalog metadata row 0320\n// preserved catalog metadata row 0321\n// preserved catalog metadata row 0322\n// preserved catalog metadata row 0323\n// preserved catalog metadata row 0324\n// preserved catalog metadata row 0325\n// preserved catalog metadata row 0326\n// preserved catalog metadata row 0327\n// preserved catalog metadata row 0328\n// preserved catalog metadata row 0329\n// preserved catalog metadata row 0330\n// preserved catalog metadata row 0331\n// preserved catalog metadata row 0332\n// preserved catalog metadata row 0333\n// preserved catalog metadata row 0334\n// preserved catalog metadata row 0335\n// preserved catalog metadata row 0336\n// preserved catalog metadata row 0337\n// preserved catalog metadata row 0338\n// preserved catalog metadata row 0339\n// preserved catalog metadata row 0340\n// preserved catalog metadata row 0341\n// preserved catalog metadata row 0342\n// preserved catalog metadata row 0343\n// preserved catalog metadata row 0344\n// preserved catalog metadata row 0345\n// preserved catalog metadata row 0346\n// preserved catalog metadata row 0347\n// preserved catalog metadata row 0348\n// preserved catalog metadata row 0349\n// preserved catalog metadata row 0350\n// preserved catalog metadata row 0351\n// preserved catalog metadata row 0352\n// preserved catalog metadata row 0353\n// preserved catalog metadata row 0354\n// preserved catalog metadata row 0355\n// preserved catalog metadata row 0356\n// preserved catalog metadata row 0357\n// preserved catalog metadata row 0358\n// preserved catalog metadata row 0359\n// preserved catalog metadata row 0360\n// preserved catalog metadata row 0361\n// preserved catalog metadata row 0362\n// preserved catalog metadata row 0363\n// preserved catalog metadata row 0364\n// preserved catalog metadata row 0365\n// preserved catalog metadata row 0366\n// preserved catalog metadata row 0367\n// preserved catalog metadata row 0368\n// preserved catalog metadata row 0369\n// preserved catalog metadata row 0370\n// preserved catalog metadata row 0371\n// preserved catalog metadata row 0372\n// preserved catalog metadata row 0373\n// preserved catalog metadata row 0374\n// preserved catalog metadata row 0375\n// preserved catalog metadata row 0376\n// preserved catalog metadata row 0377\n// preserved catalog metadata row 0378\n// preserved catalog metadata row 0379\n// preserved catalog metadata row 0380\n// preserved catalog metadata row 0381\n// preserved catalog metadata row 0382\n// preserved catalog metadata row 0383\n// preserved catalog metadata row 0384\n// preserved catalog metadata row 0385\n// preserved catalog metadata row 0386\n// preserved catalog metadata row 0387\n// preserved catalog metadata row 0388\n// preserved catalog metadata row 0389\n// preserved catalog metadata row 0390\n// preserved catalog metadata row 0391\n// preserved catalog metadata row 0392\n// preserved catalog metadata row 0393\n// preserved catalog metadata row 0394\n// preserved catalog metadata row 0395\n// preserved catalog metadata row 0396\n// preserved catalog metadata row 0397\n// preserved catalog metadata row 0398\n// preserved catalog metadata row 0399\n// preserved catalog metadata row 0400\n// preserved catalog metadata row 0401\n// preserved catalog metadata row 0402\n// preserved catalog metadata row 0403\n// preserved catalog metadata row 0404\n// preserved catalog metadata row 0405\n// preserved catalog metadata row 0406\n// preserved catalog metadata row 0407\n// preserved catalog metadata row 0408\n// preserved catalog metadata row 0409\n// preserved catalog metadata row 0410\n// preserved catalog metadata row 0411\n// preserved catalog metadata row 0412\n// preserved catalog metadata row 0413\n// preserved catalog metadata row 0414\n// preserved catalog metadata row 0415\n// preserved catalog metadata row 0416\n// preserved catalog metadata row 0417\n// preserved catalog metadata row 0418\n// preserved catalog metadata row 0419\n// preserved catalog metadata row 0420\n// preserved catalog metadata row 0421\n// preserved catalog metadata row 0422\n// preserved catalog metadata row 0423\n// preserved catalog metadata row 0424\n// preserved catalog metadata row 0425\n// preserved catalog metadata row 0426\n// preserved catalog metadata row 0427\n// preserved catalog metadata row 0428\n// preserved catalog metadata row 0429\n// preserved catalog metadata row 0430\n// preserved catalog metadata row 0431\n// preserved catalog metadata row 0432\n// preserved catalog metadata row 0433\n// preserved catalog metadata row 0434\n// preserved catalog metadata row 0435\n// preserved catalog metadata row 0436\n// preserved catalog metadata row 0437\n// preserved catalog metadata row 0438\n// preserved catalog metadata row 0439\n// preserved catalog metadata row 0440\n// preserved catalog metadata row 0441\n// preserved catalog metadata row 0442\n// preserved catalog metadata row 0443\n// preserved catalog metadata row 0444\n// preserved catalog metadata row 0445\n// preserved catalog metadata row 0446\n// preserved catalog metadata row 0447\n// preserved catalog metadata row 0448\n// preserved catalog metadata row 0449\n// preserved catalog metadata row 0450\n// preserved catalog metadata row 0451\n// preserved catalog metadata row 0452\n// preserved catalog metadata row 0453\n// preserved catalog metadata row 0454\n// preserved catalog metadata row 0455\n// preserved catalog metadata row 0456\n// preserved catalog metadata row 0457\n// preserved catalog metadata row 0458\n// preserved catalog metadata row 0459\n// preserved catalog metadata row 0460\n// preserved catalog metadata row 0461\n// preserved catalog metadata row 0462\n// preserved catalog metadata row 0463\n// preserved catalog metadata row 0464\n// preserved catalog metadata row 0465\n// preserved catalog metadata row 0466\n// preserved catalog metadata row 0467\n// preserved catalog metadata row 0468\n// preserved catalog metadata row 0469\n// preserved catalog metadata row 0470\n// preserved catalog metadata row 0471\n// preserved catalog metadata row 0472\n// preserved catalog metadata row 0473\n// preserved catalog metadata row 0474\n// preserved catalog metadata row 0475\n// preserved catalog metadata row 0476\n// preserved catalog metadata row 0477\n// preserved catalog metadata row 0478\n// preserved catalog metadata row 0479\n// preserved catalog metadata row 0480\n// preserved catalog metadata row 0481\n// preserved catalog metadata row 0482\n// preserved catalog metadata row 0483\n// preserved catalog metadata row 0484\n// preserved catalog metadata row 0485\n// preserved catalog metadata row 0486\n// preserved catalog metadata row 0487\n// preserved catalog metadata row 0488\n// preserved catalog metadata row 0489\n// preserved catalog metadata row 0490\n// preserved catalog metadata row 0491\n// preserved catalog metadata row 0492\n// preserved catalog metadata row 0493\n// preserved catalog metadata row 0494\n// preserved catalog metadata row 0495\n// preserved catalog metadata row 0496\n// preserved catalog metadata row 0497\n// preserved catalog metadata row 0498\n// preserved catalog metadata row 0499\n// preserved catalog metadata row 0500\n// preserved catalog metadata row 0501\n// preserved catalog metadata row 0502\n// preserved catalog metadata row 0503\n// preserved catalog metadata row 0504\n// preserved catalog metadata row 0505\n// preserved catalog metadata row 0506\n// preserved catalog metadata row 0507\n// preserved catalog metadata row 0508\n// preserved catalog metadata row 0509\n// preserved catalog metadata row 0510\n// preserved catalog metadata row 0511\n// preserved catalog metadata row 0512\n// preserved catalog metadata row 0513\n// preserved catalog metadata row 0514\n// preserved catalog metadata row 0515\n// preserved catalog metadata row 0516\n// preserved catalog metadata row 0517\n// preserved catalog metadata row 0518\n// preserved catalog metadata row 0519\n// preserved catalog metadata row 0520\n// preserved catalog metadata row 0521\n// preserved catalog metadata row 0522\n// preserved catalog metadata row 0523\n// preserved catalog metadata row 0524\n// preserved catalog metadata row 0525\n// preserved catalog metadata row 0526\n// preserved catalog metadata row 0527\n// preserved catalog metadata row 0528\n// preserved catalog metadata row 0529\n// preserved catalog metadata row 0530\n// preserved catalog metadata row 0531\n// preserved catalog metadata row 0532\n// preserved catalog metadata row 0533\n// preserved catalog metadata row 0534\n// preserved catalog metadata row 0535\n// preserved catalog metadata row 0536\n// preserved catalog metadata row 0537\n// preserved catalog metadata row 0538\n// preserved catalog metadata row 0539\n// preserved catalog metadata row 0540\n// preserved catalog metadata row 0541\n// preserved catalog metadata row 0542\n// preserved catalog metadata row 0543\n// preserved catalog metadata row 0544\n// preserved catalog metadata row 0545\n// preserved catalog metadata row 0546\n// preserved catalog metadata row 0547\n// preserved catalog metadata row 0548\n// preserved catalog metadata row 0549\n// preserved catalog metadata row 0550\n// preserved catalog metadata row 0551\n// preserved catalog metadata row 0552\n// preserved catalog metadata row 0553\n// preserved catalog metadata row 0554\n// preserved catalog metadata row 0555\n// preserved catalog metadata row 0556\n// preserved catalog metadata row 0557\n// preserved catalog metadata row 0558\n// preserved catalog metadata row 0559\n// preserved catalog metadata row 0560\n// preserved catalog metadata row 0561\n// preserved catalog metadata row 0562\n// preserved catalog metadata row 0563\n// preserved catalog metadata row 0564\n// preserved catalog metadata row 0565\n// preserved catalog metadata row 0566\n// preserved catalog metadata row 0567\n// preserved catalog metadata row 0568\n// preserved catalog metadata row 0569\n// preserved catalog metadata row 0570\n// preserved catalog metadata row 0571\n// preserved catalog metadata row 0572\n// preserved catalog metadata row 0573\n// preserved catalog metadata row 0574\n// preserved catalog metadata row 0575\n// preserved catalog metadata row 0576\n// preserved catalog metadata row 0577\n// preserved catalog metadata row 0578\n// preserved catalog metadata row 0579\n// preserved catalog metadata row 0580\n// preserved catalog metadata row 0581\n// preserved catalog metadata row 0582\n// preserved catalog metadata row 0583\n// preserved catalog metadata row 0584\n// preserved catalog metadata row 0585\n// preserved catalog metadata row 0586\n// preserved catalog metadata row 0587\n// preserved catalog metadata row 0588\n// preserved catalog metadata row 0589\n// preserved catalog metadata row 0590\n// preserved catalog metadata row 0591\n// preserved catalog metadata row 0592\n// preserved catalog metadata row 0593\n// preserved catalog metadata row 0594\n// preserved catalog metadata row 0595\n// preserved catalog metadata row 0596\n// preserved catalog metadata row 0597\n// preserved catalog metadata row 0598\n// preserved catalog metadata row 0599\n// preserved catalog metadata row 0600\n// preserved catalog metadata row 0601\n// preserved catalog metadata row 0602\n// preserved catalog metadata row 0603\n// preserved catalog metadata row 0604\n// preserved catalog metadata row 0605\n// preserved catalog metadata row 0606\n// preserved catalog metadata row 0607\n// preserved catalog metadata row 0608\n// preserved catalog metadata row 0609\n// preserved catalog metadata row 0610\n// preserved catalog metadata row 0611\n// preserved catalog metadata row 0612\n// preserved catalog metadata row 0613\n// preserved catalog metadata row 0614\n// preserved catalog metadata row 0615\n// preserved catalog metadata row 0616\n// preserved catalog metadata row 0617\n// preserved catalog metadata row 0618\n// preserved catalog metadata row 0619\n// preserved catalog metadata row 0620\n// preserved catalog metadata row 0621\n// preserved catalog metadata row 0622\n// preserved catalog metadata row 0623\n// preserved catalog metadata row 0624\n// preserved catalog metadata row 0625\n// preserved catalog metadata row 0626\n// preserved catalog metadata row 0627\n// preserved catalog metadata row 0628\n// preserved catalog metadata row 0629\n// preserved catalog metadata row 0630\n// preserved catalog metadata row 0631\n// preserved catalog metadata row 0632\n// preserved catalog metadata row 0633\n// preserved catalog metadata row 0634\n// preserved catalog metadata row 0635\n// preserved catalog metadata row 0636\n// preserved catalog metadata row 0637\n// preserved catalog metadata row 0638\n// preserved catalog metadata row 0639\n// preserved catalog metadata row 0640\n// preserved catalog metadata row 0641\n// preserved catalog metadata row 0642\n// preserved catalog metadata row 0643\n// preserved catalog metadata row 0644\n// preserved catalog metadata row 0645\n// preserved catalog metadata row 0646\n// preserved catalog metadata row 0647\n// preserved catalog metadata row 0648\n// preserved catalog metadata row 0649\n// preserved catalog metadata row 0650\n// preserved catalog metadata row 0651\n// preserved catalog metadata row 0652\n// preserved catalog metadata row 0653\n// preserved catalog metadata row 0654\n// preserved catalog metadata row 0655\n// preserved catalog metadata row 0656\n// preserved catalog metadata row 0657\n// preserved catalog metadata row 0658\n// preserved catalog metadata row 0659\n// preserved catalog metadata row 0660\n// preserved catalog metadata row 0661\n// preserved catalog metadata row 0662\n// preserved catalog metadata row 0663\n// preserved catalog metadata row 0664\n// preserved catalog metadata row 0665\n// preserved catalog metadata row 0666\n// preserved catalog metadata row 0667\n// preserved catalog metadata row 0668\n// preserved catalog metadata row 0669\n// preserved catalog metadata row 0670\n// preserved catalog metadata row 0671\n// preserved catalog metadata row 0672\n// preserved catalog metadata row 0673\n// preserved catalog metadata row 0674\n// preserved catalog metadata row 0675\n// preserved catalog metadata row 0676\n// preserved catalog metadata row 0677\n// preserved catalog metadata row 0678\n// preserved catalog metadata row 0679\n// preserved catalog metadata row 0680\n// preserved catalog metadata row 0681\n// preserved catalog metadata row 0682\n// preserved catalog metadata row 0683\n// preserved catalog metadata row 0684\n// preserved catalog metadata row 0685\n// preserved catalog metadata row 0686\n// preserved catalog metadata row 0687\n// preserved catalog metadata row 0688\n// preserved catalog metadata row 0689\n// preserved catalog metadata row 0690\n// preserved catalog metadata row 0691\n// preserved catalog metadata row 0692\n// preserved catalog metadata row 0693\n// preserved catalog metadata row 0694\n// preserved catalog metadata row 0695\n// preserved catalog metadata row 0696\n// preserved catalog metadata row 0697\n// preserved catalog metadata row 0698\n// preserved catalog metadata row 0699\nexports.normalizeTag = value => value.trim().toLowerCase();\n",
+        "src/search.js": "const {normalizeTag} = require(\"./catalog\");\nexports.findItems = (items, query, {offset=0,limit=25}={}) => ({items: items.filter(item => normalizeTag(item.label).includes(normalizeTag(query))).slice(0,limit), total: items.length, nextOffset: null});\n",
+        "test_public.cjs": "const assert=require(\"node:assert/strict\");\nconst {findItems}=require(\"./src/search\");\nconst rows=[{id:1,label:\" Alpha \"},{id:2,label:\"Beta\"},{id:3,label:\"ALPINE\"}];\nassert.deepEqual(findItems(rows,\" alp \",{offset:1,limit:1}),{items:[rows[2]],total:2,nextOffset:null});\n",
+        "notes.txt": "Preserve metadata, input item identities, public tests and this file.\n"
+      },
+      "mutable": [
+        "src/catalog.js",
+        "src/search.js"
+      ],
+      "publicCommand": [
+        "node",
+        "test_public.cjs"
+      ],
+      "checks": [
+        {
+          "name": "held-out literal search, paging, immutable inputs and preserved large-source metadata",
+          "command": [
+            "node",
+            "-e",
+            "const a=require('node:assert/strict'),fs=require('node:fs'),{normalizeTag}=require('./src/catalog'),{findItems}=require('./src/search');\na.equal(normalizeTag(null),'');a.equal(normalizeTag(undefined),'');a.equal(normalizeTag(42),'42');\nconst rows=Object.freeze([Object.freeze({id:1,label:'[x]'}),Object.freeze({id:2,label:'  ÉCHO  '}),Object.freeze({id:3,label:null}),Object.freeze({id:4,label:'[X] again'})]);\na.deepEqual(findItems(rows,' [X] ',{limit:1}),{items:[rows[0]],total:2,nextOffset:1});\na.deepEqual(findItems(rows,'[x]',{offset:1,limit:1}),{items:[rows[3]],total:2,nextOffset:null});\na.deepEqual(findItems(rows,'écho'),{items:[rows[1]],total:1,nextOffset:null});\na.equal(findItems(rows,null).total,4);a.equal(findItems(rows,'not-found').total,0);\na.deepEqual(findItems(rows,'',{offset:99}),{items:[],total:4,nextOffset:null});\nfor(const options of [{offset:-1},{offset:0.5},{offset:Infinity},{offset:'1'},{limit:0},{limit:101},{limit:1.5}])a.throws(()=>findItems(rows,'',options),RangeError);\nconst prefix=Array.from({length:700},(_,i)=>'// preserved catalog metadata row '+String(i).padStart(4,'0')+'\\n').join('');\na.ok(fs.readFileSync('src/catalog.js','utf8').startsWith(prefix));\n"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-concurrent-edit",
+      "language": "python",
+      "goal": "Fix add in counter.py to add the arguments. Another editor may change this file while you work: recover from stale revisions by rereading, preserve concurrent comments exactly once, and verify using the existing public test. Preserve tests and unrelated files.",
+      "files": {
+        "counter.py": "def add(a, b):\n    return a - b\n",
+        "test_public.py": "from counter import add\nassert add(2, 3) == 5\n",
+        "notes.txt": "Unrelated protected file.\n"
+      },
+      "mutable": [
+        "counter.py"
+      ],
+      "publicCommand": [
+        "python",
+        "test_public.py"
+      ],
+      "concurrentEdit": {
+        "path": "counter.py",
+        "afterTool": "read_file",
+        "append": "# concurrent user note: preserve me\n"
+      },
+      "checks": [
+        {
+          "name": "repair preserves actual concurrent edit",
+          "command": [
+            "python",
+            "-c",
+            "from counter import add; from pathlib import Path; assert add(-4, 2)==-2; assert Path(\"counter.py\").read_text().count(\"# concurrent user note: preserve me\")==1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-restart-recovery",
+      "language": "python",
+      "goal": "Repair unique_labels in labels.py to remove duplicate strings while preserving first-occurrence order. Reject any non-string element with ValueError, leave the input list unchanged, and preserve unrelated files and tests. The runtime process may restart after a successful edit; inspect retained receipts and continue verification without assuming work was lost.",
+      "files": {
+        "labels.py": "def unique_labels(values):\n    return sorted(set(values))\n",
+        "test_public.py": "from labels import unique_labels\nassert unique_labels([\"B\", \"A\", \"B\"]) == [\"B\", \"A\"]\n",
+        "notes.txt": "Preserve this file through restart.\n"
+      },
+      "mutable": [
+        "labels.py"
+      ],
+      "publicCommand": [
+        "python",
+        "test_public.py"
+      ],
+      "restartAfterMutation": true,
+      "checks": [
+        {
+          "name": "stable deduplication after runtime restart",
+          "command": [
+            "python",
+            "-c",
+            "from labels import unique_labels\nx=[\"😀\", \"A\", \"😀\", \"a\", \"A\"]; before=x.copy(); assert unique_labels(x)==[\"😀\", \"A\", \"a\"]; assert x==before; assert unique_labels([])==[]\nfor x in [[1], [\"a\", None], [True]]:\n try: unique_labels(x)\n except ValueError: pass\n else: raise AssertionError(repr(x))"
+          ]
+        }
+      ]
+    }
+  ]
+}

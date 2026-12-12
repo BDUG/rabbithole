@@ -1,0 +1,85 @@
+{
+  "format": "rabbithole/software-factory-bwrap-failclosed/v1",
+  "observedAt": "2026-12-11T04:29:41.456Z",
+  "command": "node scripts/qualification/software-factory-bwrap-failclosed.cjs --output specs/evidence/software-factory-bwrap-failclosed-2026-12-11-source-bound-v2.json",
+  "source": {
+    "extension": {
+      "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+      "scope": "codingagentlib/vscode",
+      "sha256": "cd9a519aa2e03f11d36e3c93223215337f2a7903f4b6cf2d8ac4fb3833604c2a",
+      "files": 272
+    },
+    "probeScript": {
+      "path": "scripts/qualification/software-factory-bwrap-failclosed.cjs",
+      "sha256": "6aa0a6086ad59f5caec393ec6d74e2d1eda1e09cd33cf27d4d418eff3a790a50"
+    }
+  },
+  "environment": {
+    "node": "v22.22.1",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "7.0.0-44-generic",
+    "bubblewrap": "bubblewrap 0.11.1"
+  },
+  "status": "passed",
+  "checks": [
+    {
+      "name": "filesystem root cannot be an authorized candidate",
+      "simulated": false,
+      "passed": true,
+      "observed": "Factory sandbox refuses a filesystem root as its writable candidate."
+    },
+    {
+      "name": "host home cannot be an authorized candidate",
+      "simulated": false,
+      "passed": true,
+      "observed": "Factory sandbox refuses a candidate that contains the host home directory."
+    },
+    {
+      "name": "working directory outside the candidate is rejected before invocation",
+      "simulated": false,
+      "passed": true,
+      "observed": "Factory sandbox working directory resolves outside the candidate worktree."
+    },
+    {
+      "name": "unavailable executable blocks preflight",
+      "simulated": false,
+      "passed": true,
+      "observed": "Factory commands cannot run in the OS boundary: rabbithole-factory-probe-missing-14be6dd20934401bbaf8534dea2e9236 (not found in the trusted system or Rustup executable paths). Use a system or Rustup toolchain executable."
+    },
+    {
+      "name": "non-bare command name is rejected",
+      "simulated": false,
+      "passed": true,
+      "observed": "Factory verification command must use a bare executable and literal string arguments."
+    },
+    {
+      "name": "NUL-containing command argument is rejected",
+      "simulated": false,
+      "passed": true,
+      "observed": "Factory verification command must use a bare executable and literal string arguments."
+    },
+    {
+      "name": "unsupported non-Linux host fails closed",
+      "simulated": true,
+      "passed": true,
+      "observed": "This software-factory command boundary requires Linux with Bubblewrap; command execution is blocked on this host."
+    },
+    {
+      "name": "missing Bubblewrap resolver blocks execution",
+      "simulated": true,
+      "passed": true,
+      "observed": "This software-factory command boundary requires an installed Bubblewrap executable (`bwrap`). No command was run."
+    },
+    {
+      "name": "unrecognized Bubblewrap version blocks execution",
+      "simulated": true,
+      "passed": true,
+      "observed": "Bubblewrap version could not be established; factory command execution is blocked."
+    }
+  ],
+  "limitations": [
+    "This probe exercises fail-closed validation on the recorded Linux host; two Bubblewrap failure cases are dependency-injected fixtures, not missing or broken system installations.",
+    "It does not qualify other Linux runtime classes, prove resistance to every kernel or sandbox escape, or exercise live providers, GitHub or human review."
+  ]
+}

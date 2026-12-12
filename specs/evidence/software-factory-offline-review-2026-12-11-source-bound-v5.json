@@ -1,0 +1,110 @@
+{
+  "format": "rabbithole/software-factory-offline-review/v1",
+  "reviewedAt": "2026-12-11T05:10:55Z",
+  "reviewer": {
+    "role": "Flow Auditor",
+    "independent": true,
+    "method": "Read-only review of the current source, callbacks, documentation, reports, and targeted local regression tests."
+  },
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "7a418eaa8b8d6779c5568d78c698ba1244487a5cb965729d2e96989bc342560d",
+    "files": 272
+  },
+  "reviewScope": "Deterministic offline orchestration evidence only.",
+  "inputEvidence": [
+    {
+      "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v10.json",
+      "sha256": "549b1927ca9e1cf9ef02a677b93b09a0b9ce91a0a5193fd3765daaec4a0dc66a",
+      "sourceBound": true,
+      "observedScope": "Three planner fixtures, one task-executor fixture, one policy-check fixture, one reviewer fixture, three GitHub fixtures, eight confirmations; real temporary local Git/worktree operations; zero recorded external network attempts."
+    },
+    {
+      "path": "specs/evidence/software-factory-loopback-host-2026-12-11-source-bound-v7.json",
+      "sha256": "248e8697e193922cad40bdd0731fa3607d1f0f65beea0b1a0f721247a429f31b",
+      "sourceBound": true,
+      "observedScope": "Actual headless CLI/native worker with a loopback provider and local bare origin; one Bubblewrap check recorded as passed. Planning, review, and acceptance are fixtures."
+    },
+    {
+      "path": "specs/evidence/software-factory-webview-probe-2026-12-11-source-bound-v8.json",
+      "sha256": "3ba9ed079078385219b9b2f88d82b1c50b38dadba5f2b387cb2aebf11686cd89",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 4
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-probe-2026-12-11-source-bound-v7.json",
+      "sha256": "f6e9767672948f5c6ec1fc19793b3e484836ecc46862dee3110b8218b226165b",
+      "sourceBound": true,
+      "status": "passed",
+      "limitation": "Observed Linux Bubblewrap boundary only; not broad runtime or escape qualification."
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-failclosed-2026-12-11-source-bound-v3.json",
+      "sha256": "b6b18a848ce5acedecc0b83567b7c1abee148676f3ec7b33846c3fc3645e62bb",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 9,
+      "limitation": "Two Bubblewrap failure cases are dependency-injected fixtures."
+    },
+    {
+      "path": "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v12.json",
+      "sha256": "1cc81d913197a15d20ec1a7299e243885df80653b6679ff06499484ba47b5688",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 26,
+      "artifact": {
+        "sha256": "8c6642be17da58b925a7e965d5876435b9485d65f09703cc1b7999b58117aaba",
+        "bytes": 7129484
+      },
+      "harnessSha256": "c73c85b5b1c95472dd606ed3fecf663905ca61411ab2801757aeadf25e5d11f3",
+      "limitation": "Fixture provider and GitHub CLI; no real PR or live-provider quality qualification."
+    }
+  ],
+  "reviewedCriteria": [
+    {
+      "criterion": "All reviewed reports bind to the current extension source snapshot.",
+      "result": "pass",
+      "evidence": "Recomputed sourceIdentity() from release-provenance.cjs: commit ce3a2225886ae461e06474ef5176b7a18a6ba9d1, scope codingagentlib/vscode, SHA-256 7a418eaa8b8d6779c5568d78c698ba1244487a5cb965729d2e96989bc342560d, 272 files. Each of the six reports records the same identity. The offline demo, webview probe, Bubblewrap probes, VSIX, and installed harness nested hashes/artifact identity also match their current files."
+    },
+    {
+      "criterion": "The offline report and implementation clearly distinguish fixtures from real provider, check, review, and publication evidence.",
+      "result": "pass",
+      "evidence": "The offline report records zero network attempts and labels task execution, policy checks, review, publication, and reconciliation as fixture-simulated. The demo script installs HTTP(S), TCP, and fetch blockers, uses fixture callbacks, and creates only a temporary local bare Git origin."
+    },
+    {
+      "criterion": "The offline run covers the authorized lifecycle and uncertain-publication recovery without automatic retry.",
+      "result": "pass",
+      "evidence": "The report records plan, draft-only import, authorization, preparation, fixture execution, local integration, simulated verification/review, uncertain publication, not-found reconciliation, and matching-publication reconciliation with zero publication retries."
+    },
+    {
+      "criterion": "Factory Git operations fail closed on executable repository and linked-worktree configuration, and remote operations use the inspected URL.",
+      "result": "pass",
+      "evidence": "Current factoryGit scans effective repository configuration with system/global config disabled, including linked-worktree config. factoryGitRemote validates the configured URL and substitutes that pinned URL in fetch, ls-remote, and push arguments. Targeted task-worktrees tests passed 3/3 for host-hook disabling, linked-worktree merge/filter/textconv/uploadpack deny coverage, and origin URL pinning under a change-before-execution fixture."
+    },
+    {
+      "criterion": "Task, factory, and setup leases preserve stale leases and check owner identity on release.",
+      "result": "pass",
+      "evidence": "Current code leaves dead leases in place for manual inspection and assigns UUID lease IDs to new owners; release compares owner identity before removing a lease. Targeted lease tests passed 5/5, including concurrent stale setup/run recovery and replacement-owner preservation."
+    },
+    {
+      "criterion": "Documentation and evidence claims stay within the accepted offline scope.",
+      "result": "pass",
+      "evidence": "The Software Factory specification and status documentation say the offline demo was accepted for deterministic orchestration only and list live provider/GitHub, real PR and human acceptance, requirement-map quality, shared-board fencing, and broad sandbox qualification as open."
+    }
+  ],
+  "findings": [],
+  "verdict": "approved",
+  "recommendation": "Accept the source-bound deterministic offline orchestration evidence scope only.",
+  "requiredChecksRemaining": [
+    "For any broader promotion: qualify live provider behavior and quality, real policy-check execution through the configured bundle, independent review of a real candidate, actual human acceptance of live PR evidence, and GitHub publication/reconciliation.",
+    "For any shared-board claim: implement and qualify provider-enforced conditional writes, fencing, and shared run manifests/receipts.",
+    "For any sandbox-readiness claim: complete broader Linux runtime and escape qualification, plus supported-platform qualification."
+  ],
+  "limitations": [
+    "The offline demo uses fixture callbacks for planning, task execution, policy checks, review, GitHub behavior, and confirmations; only local Git/worktree operations are real.",
+    "Loopback, webview, Bubblewrap, and installed-VSIX reports are corroborating platform evidence with their stated fixture and platform limits; they do not upgrade the offline scope into live integration acceptance.",
+    "This review did not run full repository verification gates or the configured policy-check bundle."
+  ]
+}

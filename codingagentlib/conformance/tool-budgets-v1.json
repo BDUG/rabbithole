@@ -1,0 +1,106 @@
+{
+  "protocol": "codingagentlib/tool-budgets-v1",
+  "cases": [
+    {
+      "name": "per-tool refusal does not block another tool",
+      "tools": ["echo", "other"],
+      "toolBudgets": {"perTool": {"echo": 1}},
+      "actions": [
+        {"callId": "per-tool-1", "tool": "echo", "args": {"value": 1}},
+        {"callId": "per-tool-2", "tool": "echo", "args": {"value": 2}},
+        {"callId": "other-1", "tool": "other", "args": {"value": 3}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "complete",
+        "executed": ["per-tool-1", "other-1"],
+        "refusals": [
+          {"callId": "per-tool-2", "reason": "per_tool", "used": 1, "limit": 1}
+        ]
+      }
+    },
+    {
+      "name": "total refusal leaves a failed receipt and completes",
+      "tools": ["echo", "other"],
+      "toolBudgets": {"total": 2},
+      "actions": [
+        {"callId": "total-1", "tool": "echo", "args": {"value": 1}},
+        {"callId": "total-2", "tool": "other", "args": {"value": 2}},
+        {"callId": "total-3", "tool": "echo", "args": {"value": 3}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "complete",
+        "executed": ["total-1", "total-2"],
+        "refusals": [
+          {"callId": "total-3", "reason": "total", "used": 2, "limit": 2}
+        ]
+      }
+    },
+    {
+      "name": "exact successful repeats are refused but changed arguments run",
+      "tools": ["echo"],
+      "toolBudgets": {"perTool": {"echo": 5}, "total": 5, "refuseRepeats": ["echo"]},
+      "actions": [
+        {"callId": "repeat-1", "tool": "echo", "args": {"a": 1, "b": 2}},
+        {"callId": "repeat-2", "tool": "echo", "args": {"b": 2, "a": 1}},
+        {"callId": "repeat-3", "tool": "echo", "args": {"a": 2, "b": 2}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "complete",
+        "executed": ["repeat-1", "repeat-3"],
+        "refusals": [
+          {"callId": "repeat-2", "reason": "repeat"}
+        ]
+      }
+    },
+    {
+      "name": "a failed call with the same arguments can be retried",
+      "tools": ["echo"],
+      "toolBudgets": {"refuseRepeats": ["echo"]},
+      "failFirstExecution": true,
+      "actions": [
+        {"callId": "retry-1", "tool": "echo", "args": {"query": "same"}},
+        {"callId": "retry-2", "tool": "echo", "args": {"query": "same"}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "complete",
+        "executed": ["retry-1", "retry-2"],
+        "refusals": [],
+        "toolResults": [
+          {"callId": "retry-1", "ok": false, "errorCode": "tool_error"},
+          {"callId": "retry-2", "ok": true}
+        ]
+      }
+    },
+    {
+      "name": "exact-repeat history survives an agent resume",
+      "tools": ["echo"],
+      "toolBudgets": {"refuseRepeats": ["echo"]},
+      "resumeAfter": true,
+      "actions": [
+        {"callId": "resume-repeat-1", "tool": "echo", "args": {"query": "saved"}},
+        {"status": "ask"},
+        {"callId": "resume-repeat-2", "tool": "echo", "args": {"query": "saved"}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "initialStatus": "waiting",
+        "status": "complete",
+        "executed": ["resume-repeat-1"],
+        "refusals": [
+          {"callId": "resume-repeat-2", "reason": "repeat"}
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {"name": "zero per-tool limit", "toolBudgets": {"perTool": {"echo": 0}}},
+    {"name": "unknown per-tool tool", "toolBudgets": {"perTool": {"missing": 1}}},
+    {"name": "unknown repeat tool", "toolBudgets": {"refuseRepeats": ["missing"]}},
+    {"name": "zero total limit", "toolBudgets": {"total": 0}},
+    {"name": "unsupported option", "toolBudgets": {"unexpected": true}}
+  ]
+}

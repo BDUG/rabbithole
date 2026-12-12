@@ -1,0 +1,47 @@
+{
+  "format": "rabbithole/software-factory-webview-probe/v1",
+  "observedAt": "2026-12-11T08:31:07.653Z",
+  "command": "node scripts/qualification/software-factory-webview-probe.cjs --output specs/evidence/software-factory-webview-probe-2026-12-11-source-bound-v10.json",
+  "source": {
+    "extension": {
+      "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+      "scope": "codingagentlib/vscode",
+      "sha256": "d381ddbc9465a90c2a95f9c4e5a377c9a7b23c6750b77958919d1fd0e3fe37e9",
+      "files": 275
+    },
+    "probeScript": {
+      "path": "scripts/qualification/software-factory-webview-probe.cjs",
+      "sha256": "77adf64f28b3c1d777c961900d67ead3f979b5bc1e6b9c999af7dfc6010dd741"
+    }
+  },
+  "environment": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v22.22.1",
+    "browser": "/home/bdug/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome",
+    "browserVersion": "159.0.8154.6"
+  },
+  "status": "passed",
+  "checks": [
+    {
+      "name": "production webview initializes through the VS Code message bridge",
+      "status": "passed"
+    },
+    {
+      "name": "factory action is discoverable in the production More tools menu",
+      "status": "passed"
+    },
+    {
+      "name": "factory action posts the host command and prevents duplicate launch",
+      "status": "passed"
+    },
+    {
+      "name": "host settlement restores the factory action without webview errors",
+      "status": "passed"
+    }
+  ],
+  "limitations": [
+    "This verifies the production Multiplexer webview markup and client entrypoint in Chromium; it does not qualify the installed VS Code extension host or any factory backend stage.",
+    "The test sends no provider, GitHub or external network requests."
+  ]
+}

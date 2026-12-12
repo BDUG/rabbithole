@@ -1,0 +1,405 @@
+name: Repository quality gates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    name: JavaScript suite gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Jitapps app sources
+        uses: actions/checkout@v4
+        with:
+          repository: BDUG/jitapps
+          ref: main
+          path: webapps
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: codingagentlib/vscode/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser-test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: codingagentlib/vscode
+      - name: Install Chromium for browser-backed unit checks
+        run: npx playwright install --with-deps chromium
+        working-directory: codingagentlib/vscode
+      - name: Install PPTX browser-fixture dependency
+        run: python -m pip install python-pptx==1.0.2
+      - name: Run registered JavaScript gate
+        run: node scripts/verify-suite.cjs
+      - name: Run VS Code extension unit suite
+        run: npm test
+        working-directory: codingagentlib/vscode
+
+  python:
+    name: Python SDK and server gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Jitapps app sources
+        uses: actions/checkout@v4
+        with:
+          repository: BDUG/jitapps
+          ref: main
+          path: webapps
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Python SDK and server gate
+        run: >-
+          python -m unittest
+          codingagentlib.test_core
+          codingagentlib.test_profile_storage
+          codingagentlib.test_sdk_packages
+          codingagentlib.test_beyond_react
+          codingagentlib.test_react
+          codingagentlib.test_react_protocols
+          codingagentlib.test_memory_architectures
+          codingagentlib.test_memory_manager
+          codingagentlib.test_pyenv_harness
+          codingagentlib.test_providers
+          codingagentlib.test_extension_pack
+          server.agent_skills_test
+          server.skill_catalog_test
+          server.remote_control_test
+          server.mcp_http_test
+      - name: Verify desktop staging
+        run: python desktop-tauri/scripts/test_prepare.py
+
+  remote-control-pwa:
+    name: Remote control mobile PWA workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: codingagentlib/vscode/package-lock.json
+      - name: Install browser-test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: codingagentlib/vscode
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: codingagentlib/vscode
+      - name: Exercise the production PWA at a mobile viewport
+        run: node server/remote_control_browser_test.cjs
+
+  app-format-qualification:
+    name: App browser and format checks (Linux Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Jitapps app sources
+        uses: actions/checkout@v4
+        with:
+          repository: BDUG/jitapps
+          ref: main
+          path: webapps
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: codingagentlib/vscode/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser-test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: codingagentlib/vscode
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: codingagentlib/vscode
+      - name: Provide system Chromium paths used by app fixtures
+        run: |
+          browser=$(find "$HOME/.cache/ms-playwright" -type f -name chrome -perm -111 | head -n 1)
+          test -n "$browser"
+          sudo ln -sf "$browser" /usr/bin/chromium
+          sudo ln -sf "$browser" /usr/bin/google-chrome
+      - name: Install independent PPTX validation dependency
+        run: python -m pip install python-pptx==1.0.2 python-docx==1.1.2
+      - name: Run app browser flows and format round trips
+        run: node scripts/verify-app-formats.cjs --report artifacts/app-format-qualification.json
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-format-qualification-${{ github.sha }}
+          path: artifacts/app-format-qualification.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  docker-sandbox-boundary:
+    name: Pinned Docker sandbox boundary and host-crash cleanup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Record source identity and build the reviewed sandbox image
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          # Debian bookworm-slim linux/amd64 manifest, pinned by SHA-256.
+          docker build --build-arg BASE_IMAGE=debian@sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f \
+            --tag tlal-extension-sandbox:qualification codingagentlib/extension_pack/sandbox-image
+          docker image inspect --format='{{.Id}}' tlal-extension-sandbox:qualification > artifacts/sandbox-image-id.txt
+          read -r image_id < artifacts/sandbox-image-id.txt
+          if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Built sandbox image did not resolve to an immutable local image ID: $image_id" >&2
+            exit 1
+          fi
+          echo "TLAL_EXTENSION_SANDBOX_IMAGE=$image_id" >> "$GITHUB_ENV"
+          { python --version; docker version --format '{{.Client.Version}} / {{.Server.Version}}'; uname -sm; } > artifacts/sandbox-tool-versions.txt
+      - name: Qualify container isolation, no credential/socket mounts, browser action, and host SIGKILL cleanup
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m unittest -v \
+            codingagentlib.test_extension_pack.ProtocolAndSandboxTests.test_real_sandbox_and_code_action_round_trip_reduction \
+            codingagentlib.test_extension_pack.ProtocolAndSandboxTests.test_sandbox_deadline_survives_host_sigkill \
+            codingagentlib.test_extension_pack.ProtocolAndSandboxTests.test_real_browser_navigation_form_dom_and_trace_export \
+            2>&1 | tee artifacts/sandbox-boundary-tests.log
+      - name: Confirm no qualification containers remain
+        if: always()
+        run: |
+          docker ps -a --format '{{.ID}} {{.Names}}' | awk '/ (tlal-ext-|suite-agent-)/' > artifacts/sandbox-containers-left.txt
+          test ! -s artifacts/sandbox-containers-left.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-sandbox-boundary-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  rust:
+    name: Rust SDK gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust SDK tests
+        run: cargo test --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --test core --test beyond_react --test profile_storage
+
+  mcp-interoperability:
+    name: Independent MCP client interoperability
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp-server/interop-test/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned official MCP client
+        run: npm ci --ignore-scripts
+        working-directory: mcp-server/interop-test
+      - name: Check protocol test dependencies
+        run: npm audit
+        working-directory: mcp-server/interop-test
+      - name: Install pinned official A2A SDK
+        run: python -m pip install -r test/requirements.txt
+        working-directory: mcp-server/interop-test
+      - name: Build first-party MCP servers
+        run: cargo build --locked --manifest-path mcp-server/Cargo.toml --workspace --bins
+      - name: Exercise official MCP client over stdio
+        run: npm test
+        working-directory: mcp-server/interop-test
+        env:
+          TRACKER_MCP_BINARY: ../target/debug/tracker-mcp-server
+          CODE_HOSTING_MCP_BINARY: ../target/debug/service-mcp-server
+          MCP_INTEROP_REPORT: ../../artifacts/mcp-interop-report.json
+          MCP_HTTP_INTEROP_REPORT: ../../artifacts/mcp-http-interop-report.json
+          ACP_INTEROP_REPORT: ../../artifacts/acp-interop-report.json
+          A2A_V1_INTEROP_REPORT: ../../artifacts/a2a-v1-interop-report.json
+      - name: Exercise official A2A SDK peers over HTTP JSON-RPC
+        run: python test/a2a_interop.py
+        working-directory: mcp-server/interop-test
+        env:
+          A2A_INTEROP_REPORT: ../../artifacts/a2a-interop-report.json
+      - name: Exercise stateless MCP 2026 SuiteDB peers over stdio and HTTP
+        run: node scripts/verify-database-mcp.cjs
+        env:
+          NODE_PATH: ${{ github.workspace }}/mcp-server/interop-test/node_modules
+          DATABASE_MCP_INTEROP_REPORT: artifacts/database-mcp-interop-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: protocol-interoperability-${{ github.sha }}
+          path: artifacts/*-interop-report.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  vscode-multiplexer-platform:
+    name: VS Code multiplexer lifecycle and package (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: windows-latest
+            target: win32-x64
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: codingagentlib/vscode/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install extension test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: codingagentlib/vscode
+      - name: Install Playwright Chromium and Linux display dependencies
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            npx playwright install --with-deps chromium
+            sudo apt-get install --yes xvfb
+          else
+            npx playwright install chromium
+          fi
+        working-directory: codingagentlib/vscode
+      - name: Build native worker for extension-host integration
+        run: npm run build:native
+        working-directory: codingagentlib/vscode
+      - name: Run multiplexer model, host, worktree and process lifecycle tests
+        run: >-
+          node --test
+          test/extension.test.cjs
+          test/worker-lifecycle.test.cjs
+          test/multiplexer-model.test.cjs
+          test/multiplexer-view.test.cjs
+          test/multiplexer-cli.test.cjs
+          test/multiplexer-cli-supervisor.test.cjs
+          test/multiplexer-cli-terminal.test.cjs
+          test/task-worktrees.test.cjs
+          test/task-worktree-run.test.cjs
+        working-directory: codingagentlib/vscode
+      - name: Build host-matched VSIX and provenance
+        shell: bash
+        run: |
+          mkdir -p ../../artifacts
+          npm run package -- --target "${{ matrix.target }}" --out "../../artifacts/rabbithole-${{ matrix.target }}.vsix"
+          node scripts/release-provenance.cjs --artifact "../../artifacts/rabbithole-${{ matrix.target }}.vsix" --out "../../artifacts/rabbithole-${{ matrix.target }}.provenance.json"
+        working-directory: codingagentlib/vscode
+      - name: Install Linux virtual display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes xvfb
+      - name: Download VS Code test host
+        run: node scripts/download-vscode-test.cjs
+        working-directory: codingagentlib/vscode
+      - name: Qualify installed codeiX, Tab, worktree and TRAILS paths
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            xvfb-run --auto-servernum node scripts/test-installed.cjs --vsix "../../artifacts/rabbithole-${{ matrix.target }}.vsix" --report "../../artifacts/installed-ui-${{ matrix.target }}.json"
+          else
+            node scripts/test-installed.cjs --vsix "../../artifacts/rabbithole-${{ matrix.target }}.vsix" --report "../../artifacts/installed-ui-${{ matrix.target }}.json"
+          fi
+        working-directory: codingagentlib/vscode
+        env:
+          PYTHON: python
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rabbithole-${{ matrix.target }}-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  browser-qualification:
+    name: Browser qualification (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Jitapps app sources
+        uses: actions/checkout@v4
+        with:
+          repository: BDUG/jitapps
+          ref: main
+          path: webapps
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: codingagentlib/vscode/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser-test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: codingagentlib/vscode
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: codingagentlib/vscode
+      - name: Provide Chromium executable paths expected by browser checks
+        run: |
+          browser=$(find "$HOME/.cache/ms-playwright" -type f -name chrome -perm -111 | head -n 1)
+          test -n "$browser"
+          sudo ln -sf "$browser" /usr/bin/chromium
+          sudo ln -sf "$browser" /usr/bin/google-chrome
+      - name: Install presentation verification dependency
+        run: python -m pip install python-pptx==1.0.2
+      - name: Start local suite server
+        run: |
+          python server/server.py --bind 127.0.0.1 --port 8000 --skills-offline > /tmp/tlal-suite-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/architex/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/tlal-suite-server.log
+          exit 1
+      - name: Run registered browser gate
+        run: node scripts/verify-suite.cjs --browser --base-url http://127.0.0.1:8000 --report artifacts/browser-qualification.json
+        env:
+          NODE_PATH: ${{ github.workspace }}/codingagentlib/vscode/node_modules
+          CHROMIUM_PATH: /usr/bin/google-chrome
+      - name: Record source identity
+        if: always()
+        run: |
+          mkdir -p artifacts
+          git rev-parse HEAD > artifacts/source-commit.txt
+          git status --short > artifacts/worktree-status.txt
+          sha256sum artifacts/browser-qualification.json > artifacts/browser-report.sha256 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-qualification-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+

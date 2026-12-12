@@ -1,0 +1,11 @@
+{
+  "game": "Neuland",
+  "accessed": null,
+  "sources": [],
+  "unresolved": [
+    "Find authoritative published rules and verify setup, turn order, conquest, settlement, trophy, and scoring details.",
+    "Obtain verified axial layouts for all landscape tiles and the complete upgrade tile catalog.",
+    "Verify current official Three.js, React Three Fiber, React, TypeScript, Vite, and browser support guidance.",
+    "Treat frame-rate targets as acceptance goals to measure on declared hardware, not established guarantees."
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "format": "rabbithole/software-factory-offline-review/v1",
+  "reviewedAt": "2026-12-11T07:02:12Z",
+  "reviewer": {
+    "role": "Flow Auditor",
+    "independent": true,
+    "method": "Read-only review of current factory callbacks, qualification runner, regression test, policy and documentation. Recomputed source and artifact hashes; replayed the candidate bundle in a no-checkout clone and rebuilt its manifest from Git objects; extracted the dependency archive after validating its contained paths and reproduced its tree digest. Did not run candidate code, full repository gates, providers, GitHub or external services.",
+    "externalProviderReview": false
+  },
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c",
+    "files": 274
+  },
+  "reviewScope": "The user accepted deterministic offline orchestration only. This review approves that scope and checks whether its current evidence is bound and accurately described. It does not approve production or release readiness.",
+  "inputEvidence": [
+    {
+      "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v11.json",
+      "sha256": "fd347ed6c0c14b228990ca28ff39d7642c8d322129a1dee40de1b19912fcf4ab",
+      "sourceBound": true,
+      "outcome": "0 network request attempts; temporary local Git repository, bare origin and task worktree operations; planner, task execution, checks, reviewer, GitHub behavior and confirmations are fixture controlled; uncertain publication and two read-only reconciliation outcomes had no retry."
+    },
+    {
+      "path": "specs/evidence/software-factory-loopback-host-2026-12-11-source-bound-v8.json",
+      "sha256": "578a2c84dd8d6c55c48cf404927e40eb03d49bbe9b41da383bb3baa2dde47c45",
+      "sourceBound": true,
+      "limitation": "Actual headless CLI/native worker used a loopback provider fixture; planning, review and acceptance were fixture controlled; GitHub was not contacted."
+    },
+    {
+      "path": "specs/evidence/software-factory-webview-probe-2026-12-11-source-bound-v9.json",
+      "sha256": "95a1683d03078918ebae88c6d8bed5be48083a26513af6e0caba3b4df7de1366",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 4
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-probe-2026-12-11-source-bound-v8.json",
+      "sha256": "18d3db54c7da63f7fd669c9e9e07545c47ee58b53203d60e2673da0733cd5c85",
+      "sourceBound": true,
+      "status": "passed",
+      "limitation": "Observed Linux Bubblewrap boundary only; broader escape and platform qualification remain open."
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-failclosed-2026-12-11-source-bound-v4.json",
+      "sha256": "46763e7a2600bbe66ba1ae500e99b8e9dd4b8d952451aa3208953961c7a061c5",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 9,
+      "dependencyInjectedCases": 3
+    },
+    {
+      "path": "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v13.json",
+      "sha256": "e86f6e71ffcf23595408ed5c438288d97b3b197a1900fadd2dd31b65b1800b12",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 26,
+      "vsix": {
+        "sha256": "23c5e5a0faff03624d4d7848965f8af235691649872e31e83a6bdac32c491e25",
+        "bytes": 7130705,
+        "independentlyRehashed": true
+      },
+      "limitation": "Local model and GitHub CLI fixtures; no real PR or human release decision."
+    },
+    {
+      "path": "specs/evidence/software-factory-policy-bundle-2026-12-11-source-bound-v9.json",
+      "sha256": "b7c19d3164ddd39cd52eecf3c96cb1622a361f6b0888427662382f0ef5179e74",
+      "sourceBound": true,
+      "status": "passed_as_recorded",
+      "runner": {
+        "path": "scripts/qualification/software-factory-policy-bundle.cjs",
+        "sha256": "313fb07d18a0cc28ec4df1711ec17ed394269f81c26abf8e4f26e0354bf84660"
+      },
+      "regressionTest": {
+        "path": "scripts/qualification/software-factory-policy-bundle.test.cjs",
+        "sha256": "fa2f278140c1e6fbb815a823159e4801a5aedab500c44e98ee6bc3cd03c79488",
+        "recordedInSuite": "Passed; injected fs.cp mutates package-lock and the post-copy guard rejects it."
+      },
+      "candidate": {
+        "commit": "2b094573056e100f2ff5eefe47590c031d9eb189",
+        "tree": "178d320583568335787ea678201b8613b33b4d16",
+        "files": 1739,
+        "manifestSha256": "31bb57b0723ae0dd6b785b6d4380bfb45e2fba2a2ec9085d16174ff5d58f561a",
+        "sourceFileListSha256": "2aecc2cdd842a74ed2ba6ce73ddcee769da04a023bf263e023e6da65f641b9fe",
+        "untrackedFilesExplicitlyIncluded": 120,
+        "priorPolicyArtifactsExcluded": 11,
+        "credentialScan": "Clean for 1,739 candidate source files under the runner's known-path/high-confidence-pattern scan."
+      },
+      "bundle": {
+        "path": "specs/evidence/software-factory-policy-candidate-2026-12-11-source-bound-v9.bundle",
+        "sha256": "b28bc60850142130b17107cfdbd1aff427434f721b8a10f440163b73bc350bbb",
+        "independentReplay": "No-checkout clone restored the exact candidate commit/tree and manifest from Git objects; this review receipt is absent from the candidate snapshot."
+      },
+      "dependencyArchive": {
+        "path": "specs/evidence/software-factory-policy-dependencies-2026-12-11-source-bound-v9.tar.gz",
+        "sha256": "7800d5bc419968d482303e90dadbbb3bd2f0834e5ce8fa907c2faa66378621bf",
+        "independentReplay": "Extraction reproduced 8,641 entries, 8,633 files and dependency-tree SHA-256 0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb."
+      },
+      "runtimeDependencies": {
+        "packageLockSha256": "a4085b889bf96537e48ac4d5d0d213428289bedf2f50e1fa9167225ba6f6333d",
+        "candidateBlobMatched": true,
+        "treeSha256": "0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb"
+      },
+      "recordedChecks": {
+        "javascriptSandboxCompatibleSuite": "161 checks, 0 failures; output includes the updated runner regression as passed.",
+        "python": "51 tests passed",
+        "rust": "7 tests passed"
+      },
+      "limitations": [
+        "This review replayed the artifacts but did not rerun policy commands.",
+        "Credential scanning covers the candidate source files and high-confidence patterns; it is not exhaustive."
+      ]
+    }
+  ],
+  "reviewedCriteria": [
+    {
+      "criterion": "All seven current reports bind to the current extension source and embedded file/artifact identities match.",
+      "result": "pass",
+      "evidence": "Recomputed commit ce3a2225886ae461e06474ef5176b7a18a6ba9d1, scope codingagentlib/vscode, SHA-256 c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c, 274 files. Each report records that identity. Recomputed report, runner, regression, policy, Git bundle, dependency archive and VSIX hashes; candidate runner, policy and package-lock blobs match their recorded hashes."
+    },
+    {
+      "criterion": "Offline demo behavior stays inside the user-accepted deterministic scope.",
+      "result": "pass_with_limit",
+      "evidence": "The demo blocks HTTP, HTTPS, TCP and fetch calls and records zero network attempts while doing real local Git/worktree operations. Model planning, execution, checks, review, GitHub behavior and confirmations are fixtures; no simulated receipt is real provider, check, review, publication or human acceptance evidence."
+    },
+    {
+      "criterion": "Authorization, execution, checks, review and publication uncertainty are guarded by current callbacks.",
+      "result": "pass_with_limit",
+      "evidence": "The CLI pins specification, policy, task graph, origin base and sandbox before authorization, then revalidates inputs and task state during prepare/run/integrate. Factory checks require a clean committed candidate, run literal commands in Bubblewrap, and compare candidate HEAD/cleanliness before and after each check. Review binds to the integrated SHA and explicit acceptance. Publication rechecks the candidate and inputs, records uncertain writes, and reconciliation inspects for a match without automatic create retry. Factory Git uses a sanitized environment, rejects executable local Git configuration and pins validated remotes. Task/setup/run leases fail closed on stale ownership and release only the matching lease token. Shared-board fencing is not implemented."
+    },
+    {
+      "criterion": "The hardened v9 policy runner closes prior environment, source-snapshot and package-lock findings.",
+      "result": "pass_with_limit",
+      "evidence": "Static inspection confirms the explicit Git environment, fixed temporary storage, candidate-copy scanning/fingerprinting, and before/after package-lock checks. The regression injects a lockfile mutation during fs.cp and checks post-copy rejection; the v9 suite output records the updated test as passed. Independent replay matched candidate commit 2b094573056e100f2ff5eefe47590c031d9eb189, tree 178d320583568335787ea678201b8613b33b4d16, its 1,739-file manifest, candidate package-lock, and dependency archive/tree hashes. Full checks were not rerun by this review."
+    },
+    {
+      "criterion": "Documentation accurately reports v9 evidence and keeps broader acceptance gates open.",
+      "result": "pass_with_limit",
+      "evidence": "The spec and status report link the v9 report and retained artifacts, distinguish fixture outcomes, and keep requirement-map benchmarking, shared-board fencing/state, live model/GitHub publication, real human acceptance, broader Linux sandbox and other-platform qualification open. They identify this v8 review as pending before this receipt is added."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "location": "specs/README.md:56; specs/APPS-STATUS-REPORT.md:29; specs/SOFTWARE-FACTORY-SPEC.md:342-348",
+      "evidence": "The current links point to historical receipt v7 and say a fresh review of v9 is pending. That was accurate before this receipt was written.",
+      "impact": "Readers will not find the current offline-scope decision from the documentation index until these links are refreshed.",
+      "correction": "After adopting this receipt, update the three documentation entries to link to software-factory-offline-review-2026-12-11-source-bound-v8.json, state that it approves deterministic offline scope only, and leave the open release gates intact."
+    }
+  ],
+  "verdict": "approved",
+  "recommendation": "Accept the deterministic offline orchestration scope only. The offline demo's zero-network-attempt result and local Git/worktree lifecycle are fixture bounded as described. The v9 policy-bundle report is tied to an independently reconstructed candidate and dependency tree, with all three host gates recorded as passing. This is not live-provider, real GitHub, real PR, human acceptance, production, broad sandbox or release readiness approval.",
+  "requiredChecksRemaining": [
+    "Refresh the spec, README and status-report links to this v8 receipt, then run the documentation link/index and diff checks on those documentation-only edits.",
+    "Complete the independent requirement-map quality benchmark.",
+    "Implement and qualify provider-enforced shared-board fencing and shared run state before shared-board execution.",
+    "Qualify live model quality, real GitHub publication/reconciliation and human acceptance of live PR evidence; independent live review is impossible because the current artifacts are fixture only and this audit made no external requests.",
+    "Complete broader Linux sandbox runtime/escape and supported-platform qualification, including installed-editor coverage beyond the recorded Linux x64 host."
+  ],
+  "limitations": [
+    "This review independently replayed hashes and artifacts but did not rerun policy commands, UI flow or boundary probes.",
+    "The zero-network-attempt result applies only to the deterministic offline demo; loopback and VSIX reports use local fixtures and do not establish live service behavior.",
+    "The credential scan uses known paths and high-confidence patterns over the candidate source snapshot; it is not exhaustive.",
+    "No independent live-provider, GitHub, real-PR or human release review is possible because no such live evidence exists and this review made no external requests."
+  ]
+}

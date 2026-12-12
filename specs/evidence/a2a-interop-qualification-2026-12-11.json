@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T18:20:47.735362+00:00",
+  "source": {
+    "gitCommit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/javascript/a2a.js",
+      "codingagentlib/python/a2a.py",
+      "server/relay.py",
+      "server/server.py",
+      "mcp-server/interop-test/test/a2a_interop.py",
+      "mcp-server/interop-test/test/requirements.txt"
+    ],
+    "fileCount": 6,
+    "sha256": "6e350e0f0b03c4bc2b686979b0bcc70597d17a5e7f2c1f6271189985cd52cdb4"
+  },
+  "environment": {
+    "python": "3.14.4",
+    "client": "a2a-sdk",
+    "clientVersion": "1.4.1",
+    "httpxVersion": "0.28.1",
+    "uvicornVersion": "0.34.3"
+  },
+  "protocol": "A2A v0.3",
+  "transport": "HTTP JSON-RPC",
+  "checks": [
+    {
+      "direction": "official SDK client -> production Python server",
+      "transport": "HTTP JSON-RPC A2A v0.3",
+      "status": "passed",
+      "coverage": [
+        "typed Agent Card",
+        "send/get task",
+        "terminal cancellation rejection",
+        "malformed params"
+      ]
+    },
+    {
+      "direction": "repository Python client -> official SDK server",
+      "transport": "HTTP JSON-RPC A2A v0.3 compatibility",
+      "status": "passed",
+      "coverage": [
+        "Bearer auth",
+        "send task",
+        "typed task response"
+      ]
+    },
+    {
+      "direction": "repository JavaScript client -> official SDK server",
+      "transport": "HTTP JSON-RPC A2A v0.3 compatibility",
+      "status": "passed",
+      "coverage": [
+        "Bearer auth",
+        "send task",
+        "unauthorized rejection"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0
+  },
+  "limitations": [
+    "Does not qualify A2A v1.0, streaming or push notifications, cross-platform hosting or remote CI."
+  ]
+}

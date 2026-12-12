@@ -1,0 +1,78 @@
+{
+  "format": "installed-vsix-qualification/v1",
+  "passed": false,
+  "platform": "linux",
+  "arch": "x64",
+  "tools": {
+    "node": "v22.22.1"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/test-installed-flow.cjs"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "cd9a519aa2e03f11d36e3c93223215337f2a7903f4b6cf2d8ac4fb3833604c2a",
+    "files": 272
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/codingagentlib/vscode/rabbithole-linux-x64-0.30.0.vsix",
+    "sha256": "8d06f78eff72d0e5c11e8e8d7387b65f0aa7d96f77351a7cf46e0ac1ffb15f3f",
+    "bytes": 7125942
+  },
+  "checks": [
+    {
+      "name": "exact VSIX installed into a disposable profile",
+      "passed": true
+    },
+    {
+      "name": "RabbitHole shows its welcome screen and composer in the installed sidebar",
+      "passed": true
+    },
+    {
+      "name": "installed VSIX exposes planning, draft-import and pipeline choices, then settles after cancellation",
+      "passed": true
+    },
+    {
+      "name": "installed factory planning uses three bounded fixture rounds and writes an inert, source-pinned plan",
+      "passed": true
+    },
+    {
+      "name": "installed reviewed-plan import adds a draft task without starting it",
+      "passed": true
+    },
+    {
+      "name": "installed factory authorization pins the plan, policy, task DAG, origin base and sandbox",
+      "passed": true
+    },
+    {
+      "name": "installed factory preparation creates the authorized task worktree",
+      "passed": true
+    },
+    {
+      "name": "installed factory runner executes the authorized task and host-commits its file",
+      "passed": true
+    },
+    {
+      "name": "installed factory integration assembles the isolated task commit into a candidate",
+      "passed": true
+    },
+    {
+      "name": "installed factory verification runs the required check in Bubblewrap against the candidate SHA",
+      "passed": true
+    },
+    {
+      "name": "installed factory review records fixture findings and requires explicit candidate acceptance",
+      "passed": true
+    }
+  ],
+  "error": "Fake GitHub did not record its single ambiguous draft-create attempt",
+  "diagnostics": {
+    "modelCalls": 6,
+    "browserModelCalls": 0,
+    "browserResultObserved": false,
+    "browserTaskId": ""
+  },
+  "workspace": "/tmp/installed-rabbithole-GYCfeu"
+}

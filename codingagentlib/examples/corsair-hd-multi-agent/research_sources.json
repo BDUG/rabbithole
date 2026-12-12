@@ -1,0 +1,11 @@
+{
+  "game": "Corsair HD (Sid Meier's Pirates! 2004 adaptation)",
+  "accessed": null,
+  "sources": [],
+  "unresolved": [
+    "Find authoritative or primary references for the original game's mechanics and distinguish them from adaptation proposals.",
+    "Verify current official runtime, framework, database, renderer, WebGPU/WebGL, and asset-format documentation.",
+    "Validate all stated formulae, entity counts, scoring weights, and phased quality targets before implementation.",
+    "Measure rendering and memory targets on named hardware; do not present targets as achieved results."
+  ]
+}

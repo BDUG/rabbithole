@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Remote Agents">
+  <rect width="64" height="64" rx="18" fill="#181e2e"/>
+  <path d="M16 20h32v7H16zm0 17h20v7H16z" fill="#80e0c1"/>
+  <circle cx="44" cy="40.5" r="8" fill="#f2b56c"/>
+  <path d="M44 36v9m-4.5-4.5h9" stroke="#181e2e" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

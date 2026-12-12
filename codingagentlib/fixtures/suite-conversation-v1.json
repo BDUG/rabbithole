@@ -1,0 +1,20 @@
+{
+  "format": "suite-conversation/v1",
+  "tool": "textiX",
+  "exportedAt": "2026-01-02T03:05:05Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "Earlier design goal",
+      "media": [
+        { "name": "brief.txt", "kind": "file", "mimeType": "text/plain", "dataUrl": "data:text/plain;base64,SGk=" }
+      ],
+      "content": "PRIVATE provider request and document context"
+    },
+    {
+      "role": "assistant",
+      "text": "Earlier suggested update\n\nProposal (pending): Draft only",
+      "proposalStatus": "pending"
+    }
+  ]
+}

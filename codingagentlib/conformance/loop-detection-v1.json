@@ -1,0 +1,120 @@
+{
+  "protocol": "codingagentlib/loop-detection-v1",
+  "cases": [
+    {
+      "name": "repeated calls stop before another model request",
+      "tools": ["echo"],
+      "loopDetection": {
+        "action": "error",
+        "window": 4,
+        "repeatedCallThreshold": 2,
+        "repeatedResultThreshold": null,
+        "alternatingCallsThreshold": null
+      },
+      "actions": [
+        {"callId": "repeated-1", "tool": "echo", "args": {"query": "same"}},
+        {"callId": "repeated-2", "tool": "echo", "args": {"query": "same"}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "waiting",
+        "reason": "loop_detected",
+        "pattern": "repeated_call",
+        "tools": ["echo"],
+        "count": 2,
+        "window": 2,
+        "modelRequests": 2,
+        "executed": ["repeated-1", "repeated-2"]
+      }
+    },
+    {
+      "name": "identical results detect a repeated-result loop",
+      "tools": ["echo"],
+      "loopDetection": {
+        "action": "error",
+        "window": 4,
+        "repeatedCallThreshold": null,
+        "repeatedResultThreshold": 2,
+        "alternatingCallsThreshold": null
+      },
+      "actions": [
+        {"callId": "result-1", "tool": "echo", "args": {"query": "same"}},
+        {"callId": "result-2", "tool": "echo", "args": {"query": "same"}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "waiting",
+        "reason": "loop_detected",
+        "pattern": "repeated_result",
+        "tools": ["echo"],
+        "count": 2,
+        "window": 2,
+        "modelRequests": 2,
+        "executed": ["result-1", "result-2"]
+      }
+    },
+    {
+      "name": "alternating tool calls detect a repeated cycle",
+      "tools": ["echo", "other"],
+      "loopDetection": {
+        "action": "error",
+        "window": 4,
+        "repeatedCallThreshold": null,
+        "repeatedResultThreshold": null,
+        "alternatingCallsThreshold": 2
+      },
+      "actions": [
+        {"callId": "alternate-1", "tool": "echo", "args": {"value": 1}},
+        {"callId": "alternate-2", "tool": "other", "args": {"value": 1}},
+        {"callId": "alternate-3", "tool": "echo", "args": {"value": 1}},
+        {"callId": "alternate-4", "tool": "other", "args": {"value": 1}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "waiting",
+        "reason": "loop_detected",
+        "pattern": "alternating_calls",
+        "tools": ["echo", "other"],
+        "count": 2,
+        "window": 4,
+        "modelRequests": 4,
+        "executed": ["alternate-1", "alternate-2", "alternate-3", "alternate-4"]
+      }
+    },
+    {
+      "name": "nudge mode adds a loop instruction and lets the model continue",
+      "tools": ["echo"],
+      "loopDetection": {
+        "action": "nudge",
+        "window": 4,
+        "repeatedCallThreshold": 2,
+        "repeatedResultThreshold": null,
+        "alternatingCallsThreshold": null
+      },
+      "actions": [
+        {"callId": "nudge-1", "tool": "echo", "args": {"query": "same"}},
+        {"callId": "nudge-2", "tool": "echo", "args": {"query": "same"}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "complete",
+        "loopEvent": {
+          "pattern": "repeated_call",
+          "tools": ["echo"],
+          "count": 2,
+          "window": 2
+        },
+        "modelRequests": 3,
+        "loopInstruction": true,
+        "executed": ["nudge-1", "nudge-2"]
+      }
+    }
+  ],
+  "invalid": [
+    {"name": "unsupported action", "loopDetection": {"action": "ignore"}},
+    {"name": "too-small window", "loopDetection": {"window": 1}},
+    {"name": "threshold larger than window", "loopDetection": {"window": 2, "repeatedCallThreshold": 3}},
+    {"name": "alternating cycles exceed window", "loopDetection": {"window": 3, "alternatingCallsThreshold": 2}},
+    {"name": "unsupported option", "loopDetection": {"unknown": true}}
+  ]
+}

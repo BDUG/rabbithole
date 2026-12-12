@@ -1,0 +1,31 @@
+{
+  "format": "release-provenance/v1",
+  "createdAt": "2026-12-11T18:48:36.100Z",
+  "platform": "linux",
+  "arch": "x64",
+  "tools": {
+    "node": "v22.22.1",
+    "npm": "9.2.0",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/release-provenance.cjs",
+    "--artifact",
+    "/tmp/rabbithole-current-linux-x64-isolated-v2.vsix",
+    "--out",
+    "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v26.json"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "275323cfafb0ad0c34ef29587e2775400585fdd555c29a2582db841d9a3a2e2b",
+    "files": 299
+  },
+  "artifact": {
+    "path": "/tmp/rabbithole-current-linux-x64-isolated-v2.vsix",
+    "sha256": "4353d85e5cefd33dbb8adfcae7e6abbd6d449dc345efad9dfc6990603373420f",
+    "bytes": 10171691
+  }
+}

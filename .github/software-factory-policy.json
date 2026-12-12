@@ -1,0 +1,97 @@
+{
+  "format": "rabbithole/software-factory-policy/v1",
+  "name": "TLAL OS coding agent factory policy",
+  "baseBranch": "main",
+  "limits": {
+    "maxTasks": 20,
+    "maxRunSeconds": 28800,
+    "maxModelCalls": 500
+  },
+  "permissions": {
+    "edits": true,
+    "commands": true,
+    "nativeTools": [
+      "read_project_instructions",
+      "list_files", "find_files", "read_file", "read_files", "search_text", "grep_search",
+      "code_symbols", "code_definition", "code_references", "code_diagnostics",
+      "git_status", "git_diff", "git_log", "changes",
+      "write_file", "replace_text", "apply_edits", "apply_patch", "delete_file",
+      "run_command", "read_command_output", "nodejs", "python3"
+    ],
+    "executables": ["node", "python3", "cargo"]
+  },
+  "independentReviewRequired": true,
+  "requiredChecks": [
+    {
+      "name": "Suite JavaScript unit gate (sandbox-compatible mode, part 1/3)",
+      "command": "node",
+      "args": ["scripts/verify-suite.cjs", "--factory-policy-check", "--factory-policy-part", "1/3"],
+      "cwd": ".",
+      "timeout": 120000
+    },
+    {
+      "name": "Suite JavaScript unit gate (sandbox-compatible mode, part 2/3)",
+      "command": "node",
+      "args": ["scripts/verify-suite.cjs", "--factory-policy-check", "--factory-policy-part", "2/3"],
+      "cwd": ".",
+      "timeout": 120000
+    },
+    {
+      "name": "Suite JavaScript unit gate (sandbox-compatible mode, part 3/3)",
+      "command": "node",
+      "args": ["scripts/verify-suite.cjs", "--factory-policy-check", "--factory-policy-part", "3/3"],
+      "cwd": ".",
+      "timeout": 120000
+    },
+    {
+      "name": "Python SDK and server gate",
+      "command": "python3",
+      "args": [
+        "-m", "unittest",
+        "codingagentlib.test_core",
+        "codingagentlib.test_profile_storage",
+        "codingagentlib.test_sdk_packages",
+        "codingagentlib.test_beyond_react",
+        "codingagentlib.test_react",
+        "codingagentlib.test_react_protocols",
+        "codingagentlib.test_memory_architectures",
+        "codingagentlib.test_memory_manager",
+        "codingagentlib.test_pyenv_harness",
+        "codingagentlib.test_providers",
+        "codingagentlib.test_extension_pack",
+        "server.agent_skills_test",
+        "server.skill_catalog_test",
+        "server.remote_control_test",
+        "server.mcp_http_test",
+        "desktop-tauri/scripts/test_prepare.py"
+      ],
+      "cwd": ".",
+      "timeout": 120000
+    },
+    {
+      "name": "Rust SDK gate",
+      "command": "cargo",
+      "args": [
+        "test", "--locked", "--no-default-features",
+        "--manifest-path", "codingagentlib/rust/Cargo.toml",
+        "--test", "core", "--test", "beyond_react", "--test", "profile_storage"
+      ],
+      "cwd": ".",
+      "timeout": 120000
+    }
+  ],
+  "protectedPaths": [
+    "AGENTS.md",
+    ".agents/agents",
+    ".agents/skills",
+    ".github/software-factory-policy.json",
+    ".github/workflows"
+  ],
+  "deniedPaths": [
+    ".env",
+    ".env.local",
+    ".env.production",
+    "credentials",
+    "secrets"
+  ]
+}

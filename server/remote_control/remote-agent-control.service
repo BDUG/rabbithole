@@ -1,0 +1,18 @@
+[Unit]
+Description=TLAL Remote Agent Control
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/src/jitapps
+EnvironmentFile=%h/.config/tlal-remote-control.env
+Environment=DOCKER_HOST=unix://%t/docker.sock
+ExecStart=/usr/bin/python3 %h/src/jitapps/server/remote_control_server.py --config %h/.config/tlal-remote-control.json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=false
+
+[Install]
+WantedBy=default.target

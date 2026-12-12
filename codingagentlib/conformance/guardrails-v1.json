@@ -1,0 +1,87 @@
+{
+  "protocol": "codingagentlib/guardrails-v1",
+  "cases": [
+    {
+      "name": "input denial pauses before inference",
+      "guardrails": [{"id": "deny-input", "phases": ["input"], "behavior": "deny", "reason": "Input requires review."}],
+      "tools": ["echo"],
+      "actions": [{"status": "done"}],
+      "expected": {"status": "paused", "reason": "guardrail_denied", "modelRequests": 0, "executed": [], "denialPhases": ["input"]}
+    },
+    {
+      "name": "tool-call denial produces a guardrail receipt before side effects",
+      "guardrails": [{"id": "deny-call", "phases": ["tool_call"], "behavior": "deny", "reason": "This action needs review."}],
+      "tools": ["echo"],
+      "actions": [
+        {"callId": "denied-call", "tool": "echo", "args": {"value": "blocked"}},
+        {"status": "done"}
+      ],
+      "expected": {"status": "complete", "modelRequests": 2, "executed": [], "denialPhases": ["tool_call"], "receipts": [{"callId": "denied-call", "errorCode": "guardrail_denied"}]}
+    },
+    {
+      "name": "an allowed guardrail does not relabel a host policy denial",
+      "guardrails": [{"id": "allow-call", "phases": ["tool_call"], "behavior": "allow"}],
+      "hostPolicy": "deny_authorize",
+      "tools": ["echo"],
+      "actions": [
+        {"callId": "host-denied-call", "tool": "echo", "args": {"value": "blocked"}},
+        {"status": "done"}
+      ],
+      "expected": {"status": "complete", "modelRequests": 2, "executed": [], "denialPhases": [], "receipts": [{"callId": "host-denied-call", "errorCode": "tool_denied"}]}
+    },
+    {
+      "name": "tool-result denial withholds sensitive output from later model context",
+      "guardrails": [{"id": "deny-result", "phases": ["tool_result"], "behavior": "deny", "reason": "The result cannot be shared."}],
+      "tools": ["echo"],
+      "actions": [
+        {"callId": "denied-result", "tool": "echo", "args": {"value": "private"}},
+        {"status": "done"}
+      ],
+      "secretResult": true,
+      "expected": {"status": "complete", "modelRequests": 2, "executed": ["denied-result"], "denialPhases": ["tool_result"], "receipts": [{"callId": "denied-result", "errorCode": "guardrail_denied"}], "resultWithheld": true, "callbackValueRedacted": true}
+    },
+    {
+      "name": "model-output denial stops after three failed checks",
+      "guardrails": [{"id": "deny-output", "phases": ["model_output"], "behavior": "deny", "reason": "Output needs review."}],
+      "tools": ["echo"],
+      "actions": [{"status": "done"}, {"status": "done"}, {"status": "done"}],
+      "expected": {"status": "waiting", "reason": "guardrail_denied", "modelRequests": 3, "executed": [], "denialPhases": ["model_output", "model_output", "model_output"]}
+    },
+    {
+      "name": "completion denial stops after three failed checks",
+      "guardrails": [{"id": "deny-completion", "phases": ["completion"], "behavior": "deny", "reason": "Completion needs review."}],
+      "tools": ["echo"],
+      "actions": [{"status": "done"}, {"status": "done"}, {"status": "done"}],
+      "expected": {"status": "waiting", "reason": "guardrail_denied", "modelRequests": 3, "executed": [], "denialPhases": ["completion", "completion", "completion"]}
+    },
+    {
+      "name": "guardrail exceptions fail closed and redact their diagnostic",
+      "guardrails": [{"id": "error-input", "phases": ["input"], "behavior": "throw"}],
+      "tools": ["echo"],
+      "actions": [{"status": "done"}],
+      "secretError": true,
+      "expected": {"status": "paused", "reason": "guardrail_denied", "modelRequests": 0, "executed": [], "denialPhases": ["input"], "redactedDiagnostic": true}
+    },
+    {
+      "name": "input and provider callbacks receive redacted credentials",
+      "guardrails": [{"id": "inspect-input", "phases": ["input"], "behavior": "allow"}],
+      "tools": ["echo"],
+      "actions": [{"status": "done"}],
+      "secretGoal": true,
+      "expected": {"status": "complete", "modelRequests": 1, "executed": [], "denialPhases": [], "inputRedacted": true, "providerRequestRedacted": true}
+    }
+  ],
+  "destructiveActions": [
+    {"name": "root filesystem wipe is blocked", "tool": "run_command", "args": {"command": "rm -rf /"}, "blocked": true, "rule": "root_wipe"},
+    {"name": "filesystem format is blocked", "tool": "run_script", "args": {"script": "mkfs.ext4 /dev/sda"}, "blocked": true, "rule": "filesystem_format"},
+    {"name": "force-with-lease push is blocked", "tool": "run_command", "args": {"command": "git push --force-with-lease origin main"}, "blocked": true, "rule": "git_force_push"},
+    {"name": "project build directory cleanup remains available", "tool": "run_command", "args": {"command": "rm -rf ./build"}, "blocked": false},
+    {"name": "ordinary push remains available", "tool": "run_command", "args": {"command": "git push origin main"}, "blocked": false}
+  ],
+  "invalid": [
+    {"name": "invalid guardrail identifier", "guardrails": [{"id": "bad id", "phases": ["input"]}]},
+    {"name": "empty phase list", "guardrails": [{"id": "empty", "phases": []}]},
+    {"name": "unsupported phase", "guardrails": [{"id": "unknown", "phases": ["tool_output"]}]},
+    {"name": "duplicate identifiers", "guardrails": [{"id": "duplicate", "phases": ["input"]}, {"id": "duplicate", "phases": ["completion"]}]}
+  ]
+}

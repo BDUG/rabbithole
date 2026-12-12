@@ -1,0 +1,130 @@
+{
+  "format": "installed-vsix-qualification/v1",
+  "passed": false,
+  "platform": "linux",
+  "arch": "x64",
+  "tools": {
+    "node": "v22.22.1"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/test-installed-flow.cjs"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "7a418eaa8b8d6779c5568d78c698ba1244487a5cb965729d2e96989bc342560d",
+    "files": 272
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/codingagentlib/vscode/rabbithole-linux-x64-0.30.0.vsix",
+    "sha256": "3eadb881b72c60f14ae0c7f02f3260349ecbeea61890a4a86c741c2747a17976",
+    "bytes": 7129484
+  },
+  "checks": [
+    {
+      "name": "exact VSIX installed into a disposable profile",
+      "passed": true
+    },
+    {
+      "name": "RabbitHole shows its welcome screen and composer in the installed sidebar",
+      "passed": true
+    },
+    {
+      "name": "installed VSIX exposes planning, draft-import and pipeline choices, then settles after cancellation",
+      "passed": true
+    },
+    {
+      "name": "installed factory planning uses three bounded fixture rounds and writes an inert, source-pinned plan",
+      "passed": true
+    },
+    {
+      "name": "installed reviewed-plan import adds a draft task without starting it",
+      "passed": true
+    },
+    {
+      "name": "installed factory authorization pins the plan, policy, task DAG, origin base and sandbox",
+      "passed": true
+    },
+    {
+      "name": "installed factory preparation creates the authorized task worktree",
+      "passed": true
+    },
+    {
+      "name": "installed factory runner executes the authorized task and host-commits its file",
+      "passed": true
+    },
+    {
+      "name": "installed factory integration assembles the isolated task commit into a candidate",
+      "passed": true
+    },
+    {
+      "name": "installed factory verification runs the required check in Bubblewrap against the candidate SHA",
+      "passed": true
+    },
+    {
+      "name": "installed factory review records fixture findings and requires explicit candidate acceptance",
+      "passed": true
+    },
+    {
+      "name": "installed factory publication preserves an uncertain write as publishing without retrying",
+      "passed": true
+    },
+    {
+      "name": "installed factory reconciliation records the matching draft identity without a duplicate create attempt",
+      "passed": true
+    },
+    {
+      "name": "installed multiplexer opens, persists a rich task draft, and renders its graph node without inference",
+      "passed": true
+    },
+    {
+      "name": "browser configuration persists as an unrun draft without inference",
+      "passed": true
+    },
+    {
+      "name": "Kanban queue action advances a saved draft without starting inference",
+      "passed": true
+    },
+    {
+      "name": "installed Plan mode makes no edit when the model proposes a write",
+      "passed": true
+    },
+    {
+      "name": "Plan blocks a model-proposed write in the installed package",
+      "passed": true
+    },
+    {
+      "name": "composer page reference reaches the actual provider request intact",
+      "passed": true
+    },
+    {
+      "name": "approved Build edits source and satisfies actual configured verification",
+      "passed": true
+    },
+    {
+      "name": "Stop cancels an installed native command",
+      "passed": true
+    },
+    {
+      "name": "editor restart restores a paused edited session and resumes verification",
+      "passed": true
+    },
+    {
+      "name": "actual Save dialog exports a ZIP containing the retained edited artifact",
+      "passed": true
+    },
+    {
+      "name": "dirty-buffer denial preserves unsaved work and sends no model request",
+      "passed": true
+    }
+  ],
+  "error": "The input did not match the regular expression /dirty editor marker/. Input:\n\n'exports.add = (a,b) => a+b;\\n'\n",
+  "diagnostics": {
+    "modelCalls": 24,
+    "browserModelCalls": 0,
+    "browserResultObserved": false,
+    "browserTaskId": "mux_4f7d9cffaf385f50ef2fdc40"
+  },
+  "workspace": "/tmp/installed-rabbithole-m6yAIg"
+}

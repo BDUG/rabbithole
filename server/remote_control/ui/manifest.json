@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Remote Agents",
+  "short_name": "Agents",
+  "description": "Securely monitor and review remote Coding Agent tasks.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#10131c",
+  "theme_color": "#10131c",
+  "orientation": "any",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

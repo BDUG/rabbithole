@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T21:03:46.887Z",
+  "source": {
+    "gitCommit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/python/a2a.py",
+      "server/relay.py",
+      "server/server.py",
+      "mcp-server/interop-test/package.json",
+      "mcp-server/interop-test/package-lock.json",
+      "mcp-server/interop-test/test/a2a-v1.test.mjs"
+    ],
+    "fileCount": 6,
+    "sha256": "edb67ddffc7b488fbc89ea8f3ff6891e6a303481c80b47223d52da5c5e1ddb62"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.22.1",
+    "client": "@a2a-js/sdk",
+    "clientVersion": "1.3.0"
+  },
+  "protocolVersion": "1.0",
+  "transport": "HTTP JSON-RPC",
+  "checks": [
+    {
+      "status": "passed",
+      "server": "TLAL Python A2A v1.0 endpoint",
+      "client": "@a2a-js/sdk official ClientFactory",
+      "coverage": [
+        "Agent Card discovery and unadvertised streaming/push capabilities",
+        "A2A-Version 1.0 negotiation",
+        "server-assigned task IDs",
+        "SendMessage/GetTask",
+        "unknown task ID rejection",
+        "mismatched contextId rejection",
+        "completed-task continuation and cancellation rejection",
+        "malformed params",
+        "unsupported streaming rejection",
+        "same-origin authorization"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0
+  },
+  "limitations": [
+    "A2A server streaming, task listing and push notifications are unsupported.",
+    "No remote CI result is included."
+  ]
+}

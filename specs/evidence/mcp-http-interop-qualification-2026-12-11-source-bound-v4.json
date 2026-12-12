@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T20:44:58.809Z",
+  "source": {
+    "gitCommit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/rpc.py",
+      "codingagentlib/test_react_protocols.py",
+      "server/mcp_http.py",
+      "server/mcp_http_test.py",
+      "server/relay.py",
+      "server/server.py",
+      "mcp-server/interop-test/package.json",
+      "mcp-server/interop-test/package-lock.json",
+      "mcp-server/interop-test/test/mcp-http.test.mjs"
+    ],
+    "fileCount": 9,
+    "sha256": "bc62e1204817dba8b095cb097981b69d28d572ce9690f31f8d3af369aea1ee74"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.22.1",
+    "client": "@modelcontextprotocol/client",
+    "clientVersion": "2.5.0"
+  },
+  "checks": [
+    {
+      "status": "passed",
+      "negotiatedProtocolVersion": "2025-11-25",
+      "protocolEra": "legacy",
+      "server": "TLAL local relay MCP HTTP endpoint",
+      "protocolCoverage": [
+        "official client initialize negotiation",
+        "Streamable HTTP session creation",
+        "tools/list",
+        "read-only tools/call",
+        "same-origin authorization",
+        "unauthorized rejection",
+        "GET requires same-origin authorization",
+        "GET requires text/event-stream Accept",
+        "negotiated protocol header required and enforced on POST/DELETE",
+        "request-scoped progress SSE through an official-client callback",
+        "malformed JSON and JSON-RPC frame rejection",
+        "replayed request identity rejection",
+        "cancellation notification acknowledgement",
+        "session-bound server-initiated SSE stream",
+        "unknown and closed session rejection",
+        "session DELETE and fresh-session reconnect"
+      ],
+      "requestMethods": [
+        "POST",
+        "POST",
+        "GET",
+        "POST",
+        "POST",
+        "POST",
+        "POST",
+        "DELETE",
+        "DELETE",
+        "GET",
+        "GET",
+        "POST",
+        "POST",
+        "POST",
+        "POST",
+        "POST",
+        "POST",
+        "DELETE",
+        "GET",
+        "GET",
+        "POST",
+        "POST",
+        "POST",
+        "GET",
+        "POST"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0
+  },
+  "limitations": [
+    "This check covers local same-origin HTTP only. It does not qualify public OAuth, remote deployment, failure recovery, cross-platform hosting or remote CI. The test covers request-scoped progress over POST SSE; the separate GET event stream still has no independent production event source."
+  ]
+}

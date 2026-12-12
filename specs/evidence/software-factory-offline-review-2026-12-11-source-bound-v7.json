@@ -1,0 +1,186 @@
+{
+  "format": "rabbithole/software-factory-offline-review/v1",
+  "reviewedAt": "2026-12-11T06:15:15Z",
+  "reviewer": {
+    "role": "Flow Auditor",
+    "independent": true,
+    "method": "Read-only review of current source, callbacks, policy, documentation and seven reports; recomputed extension source identity and report/artifact hashes; replayed the retained candidate bundle in a no-checkout clone and independently rebuilt its tree manifest from Git objects without executing candidate code. No full repository gate or external service was run.",
+    "liveCandidateReview": false
+  },
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c",
+    "files": 274
+  },
+  "reviewScope": "The user-accepted deterministic offline orchestration scope: local Git/worktree lifecycle and fail-closed stage behavior under deterministic fixtures. Policy-bundle v2 is reviewed as recorded host-check evidence; its candidate commit/tree and the dependency tree produced by the recorded copy procedure were independently reproduced, but the runner's inherited Git environment remains a qualification-runner limitation.",
+  "inputEvidence": [
+    {
+      "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v11.json",
+      "sha256": "fd347ed6c0c14b228990ca28ff39d7642c8d322129a1dee40de1b19912fcf4ab",
+      "sourceBound": true,
+      "recordedOutcome": {
+        "networkRequestAttempts": 0,
+        "realOperations": "temporary local Git repository, bare origin and task worktree operations",
+        "fixtures": ["planner", "task executor", "policy check", "reviewer", "GitHub behavior", "confirmations"],
+        "lifecycle": ["plan", "draft-only import", "authorize", "prepare", "execution", "integrate", "checks", "review", "uncertain publication", "not-found reconciliation", "found reconciliation"],
+        "publicationRetries": 0
+      },
+      "demoScriptSha256": "f5a5e9c60c913c2cef5eeb16966e450a67eae7a6df072d1f88331c93ff4a244a"
+    },
+    {
+      "path": "specs/evidence/software-factory-loopback-host-2026-12-11-source-bound-v8.json",
+      "sha256": "578a2c84dd8d6c55c48cf404927e40eb03d49bbe9b41da383bb3baa2dde47c45",
+      "sourceBound": true,
+      "recordedOutcome": "Actual headless CLI/native-worker task execution made two calls to a loopback provider fixture, integrated a local candidate and passed one Bubblewrap Node check; planning, review and acceptance were deterministic fixtures; GitHub was not contacted."
+    },
+    {
+      "path": "specs/evidence/software-factory-webview-probe-2026-12-11-source-bound-v9.json",
+      "sha256": "95a1683d03078918ebae88c6d8bed5be48083a26513af6e0caba3b4df7de1366",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 4,
+      "probeScriptSha256": "77adf64f28b3c1d777c961900d67ead3f979b5bc1e6b9c999af7dfc6010dd741"
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-probe-2026-12-11-source-bound-v8.json",
+      "sha256": "18d3db54c7da63f7fd669c9e9e07545c47ee58b53203d60e2673da0733cd5c85",
+      "sourceBound": true,
+      "status": "passed",
+      "probeScriptSha256": "66767cfb87def0d47351ef559fd8a7006f0401374d091adbfd60c9f8d7da7eaa",
+      "limitation": "Observed Linux Bubblewrap boundary only; broad escape and cross-runtime/platform qualification remain open."
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-failclosed-2026-12-11-source-bound-v4.json",
+      "sha256": "46763e7a2600bbe66ba1ae500e99b8e9dd4b8d952451aa3208953961c7a061c5",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 9,
+      "dependencyInjectedCases": 3,
+      "probeScriptSha256": "6aa0a6086ad59f5caec393ec6d74e2d1eda1e09cd33cf27d4d418eff3a790a50"
+    },
+    {
+      "path": "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v13.json",
+      "sha256": "e86f6e71ffcf23595408ed5c438288d97b3b197a1900fadd2dd31b65b1800b12",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 26,
+      "artifact": {
+        "sha256": "23c5e5a0faff03624d4d7848965f8af235691649872e31e83a6bdac32c491e25",
+        "bytes": 7130705
+      },
+      "harnessSha256": "c73c85b5b1c95472dd606ed3fecf663905ca61411ab2801757aeadf25e5d11f3",
+      "limitation": "The model endpoint and GitHub CLI are local fixtures; no real PR or human release decision occurred."
+    },
+    {
+      "path": "specs/evidence/software-factory-policy-bundle-2026-12-11-source-bound-v2.json",
+      "sha256": "8acc6d1b84cd8f91ac579d71ac911064ee3a4bd5f25ef25fc5bafd5e930830cf",
+      "sourceBound": true,
+      "status": "passed_as_recorded",
+      "runner": {
+        "path": "scripts/qualification/software-factory-policy-bundle.cjs",
+        "sha256": "4fdc92b512e28b8bd29261f819230319af21be5c57f7838ad47262a79b69314e"
+      },
+      "candidate": {
+        "commit": "63217d9b34d5dc6cf036c083f9ffa1c3be260466",
+        "tree": "681dc0db8564f0f15ccc54c699295a5dded49def",
+        "files": 1729,
+        "manifestSha256": "4014b3ce777c86102e38c5f594eb3b84443fa511107e41891324cbc39f769b47",
+        "sourceFileListSha256": "05c1ec81f056bd4754ee050182e784ecdde93300ad6f0493b128a8a9d3c08abe"
+      },
+      "bundle": {
+        "path": "specs/evidence/software-factory-policy-candidate-2026-12-11-source-bound-v2.bundle",
+        "sha256": "a3b1877f044d4f7a613c855a79c7a57d0c717678b6927c1f4b630beddb67bc0f",
+        "bytes": 15413035,
+        "independentReplay": "git bundle verification and no-checkout clone matched the commit, tree, 1,729-file manifest digest and source-file-list digest"
+      },
+      "recordedChecks": {
+        "javascriptSandboxCompatibleSuite": "160 checks, 0 failures; nested-Bubblewrap integration skipped in this mode and separately recorded on host",
+        "python": "51 tests passed",
+        "rust": "7 tests passed"
+      },
+      "runtimeDependencies": {
+        "packageLockSha256": "a4085b889bf96537e48ac4d5d0d213428289bedf2f50e1fa9167225ba6f6333d",
+        "reportedTreeSha256": "651da383e240bdc04be7e0e38f8eb05b25ea802338a956da3f2802ce4018857b",
+        "currentSourceTreeSha256": "0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb",
+        "recreatedCopiedTreeSha256": "651da383e240bdc04be7e0e38f8eb05b25ea802338a956da3f2802ce4018857b",
+        "currentEntries": 8641,
+        "currentFiles": 8633,
+      "copyProcedure": "Recreated with fs.cp recursive=true, preserveTimestamps=true, dereference=false into a temporary directory, then hashed with the runner's dependencyTree algorithm. fs.cp normalized all eight node_modules/.bin symlink targets from relative to absolute paths, explaining the different direct-source digest.",
+        "reproduced": true
+      },
+      "limitations": ["The candidate bundle retains the Git source tree, not a node_modules archive. The current installed dependencies and the recorded fs.cp procedure reproduce the recorded tree digest, but this audit did not rerun the full policy checks.", "The bundle runner inherits ambient Git environment variables and snapshots every tracked or nonignored untracked regular file; see findings."]
+    }
+  ],
+  "reviewedCriteria": [
+    {
+      "criterion": "All seven current reports bind to the current extension source and nested artifact hashes match.",
+      "result": "pass",
+      "evidence": "Recomputed release-provenance sourceIdentity() as commit ce3a2225886ae461e06474ef5176b7a18a6ba9d1, scope codingagentlib/vscode, SHA-256 c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c, 274 files. Each report records this identity. The offline demo, webview, Bubblewrap, fail-closed, VSIX, harness, runner, policy, candidate bundle and package-lock hashes match the actual files."
+    },
+    {
+      "criterion": "The offline demo is deterministic local orchestration, not live model/check/review/GitHub evidence.",
+      "result": "pass",
+      "evidence": "The report records zero network request attempts and labels planner, executor, check, reviewer, GitHub behavior and confirmations as fixtures. The demo installs HTTP, HTTPS, TCP and fetch deny callbacks, while performing local Git/worktree operations in a temporary repository. Its fixture check callback does not execute the configured command."
+    },
+    {
+      "criterion": "Factory authorization, execution, checks, review and publication uncertainty are guarded by current callbacks.",
+      "result": "pass_with_limit",
+      "evidence": "Current CLI authorization pins spec, policy, task graph, origin base and executable/sandbox permissions; run checks the pinned manifest and leases, and stops on incomplete task outcomes. Integration rechecks task receipts, path policy and cumulative budget. runRequiredChecks executes literal argument vectors in Bubblewrap and verifies candidate head/cleanliness before and after each check. Review binds to the integrated SHA and explicit human acceptance. Publishing records uncertainty and reconciliation inspects for a match without automatic create retry. Shared-board run-level execution remains blocked; this audit inspected callbacks and receipts but did not contact external providers."
+    },
+    {
+      "criterion": "Factory Git, lease ownership and sandbox behavior support the bounded offline scope.",
+      "result": "pass_with_limit",
+      "evidence": "Product factoryGit supplies a sanitized environment, disables system/global config and hooks, inspects effective repository/worktree configuration, and pins inspected remote URLs into network operations. Task, factory and setup leases preserve stale locks for manual recovery and release only the matching owner token. Bubblewrap uses an unshared network namespace, cleared environment, read-only runtime mounts and a writable candidate plus private /tmp; current-host probes pass with stated limitations."
+    },
+    {
+      "criterion": "The retained policy bundle independently reconstructs its candidate snapshot.",
+      "result": "pass_with_limit",
+      "evidence": "A no-checkout clone of the retained bundle restored commit 63217d9b34d5dc6cf036c083f9ffa1c3be260466 and tree 681dc0db8564f0f15ccc54c699295a5dded49def. Reading Git objects only, the reconstructed 1,729-file manifest SHA-256 is 4014b3ce777c86102e38c5f594eb3b84443fa511107e41891324cbc39f769b47 and the file-list digest is 05c1ec81f056bd4754ee050182e784ecdde93300ad6f0493b128a8a9d3c08abe. The un-copied current node_modules digest is 0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb; fs.cp changes all eight .bin symlink targets from relative to absolute, and recreating that copy yields the report's 8,641-entry/8,633-file digest 651da383e240bdc04be7e0e38f8eb05b25ea802338a956da3f2802ce4018857b. This independently binds the recorded runtime tree; this review did not rerun the check commands."
+    },
+    {
+      "criterion": "Documentation accurately limits acceptance and names remaining qualification work.",
+      "result": "pass_with_limit",
+      "evidence": "The spec and status report keep requirement-map benchmarking, provider-enforced shared-board fencing/state, live model/GitHub publication, real human acceptance, broader Linux sandbox coverage and other platforms open. They explicitly limit the accepted demo to deterministic offline orchestration. Existing links still identify v6 as the latest receipt and must be refreshed after this v7 receipt is adopted."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "location": "scripts/qualification/software-factory-policy-bundle.cjs:53-68, 206-212",
+      "evidence": "safeGitEnv() spreads all of process.env and overrides only GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL and a few identity variables. Later host Git operations stage the copied repository with `git add --all`. An inherited GIT_CONFIG_COUNT/KEY/VALUE can provide an executable clean filter selected by candidate .gitattributes; inherited GIT_DIR, GIT_INDEX_FILE and related variables can redirect Git state. The current review process had only GIT_PAGER among GIT_* variables, but report v2 does not record the runner environment, so the historical environment cannot be independently confirmed.",
+      "impact": "Under a polluted invoking environment, candidate snapshot creation can execute a configured host command before Bubblewrap checks begin or produce a redirected snapshot. This is a risk in the qualification runner; the reviewed product factoryGit path uses a sanitized environment and is not affected by this specific implementation.",
+      "correction": "Use an explicit Git environment allowlist for every runner Git invocation, clear all inherited GIT_* variables, set a fixed PATH/HOME, and add regression coverage for config-count filters and Git directory/index overrides before generating a replacement report."
+    },
+    {
+      "severity": "low",
+      "location": "scripts/qualification/software-factory-policy-bundle.cjs:66-94",
+      "evidence": "The snapshot includes every tracked and nonignored untracked file in the repository and copies each regular file into the commit bundle. A read-only path-name scan of the current candidate found no .env or private-key-like names; it does not scan file contents for credentials, and the runner has no positive allowlist or review gate for untracked files.",
+      "impact": "An accidental nonignored local secret or private data file can be copied into the retained candidate bundle and later shared with qualification evidence. No such file was identified in the current candidate by the performed path-name scan.",
+      "correction": "Require an explicit reviewed snapshot manifest or otherwise gate unexpected untracked files and check secret-bearing paths before retaining a candidate bundle."
+    },
+    {
+      "severity": "low",
+      "location": "specs/SOFTWARE-FACTORY-SPEC.md:342-350; specs/README.md:47",
+      "evidence": "These links and status sentences still identify v6 as the latest Flow Auditor receipt and correctly say it predates policy-bundle v2. This v7 receipt now reviews that report and the retained bundle.",
+      "impact": "The docs will be stale once v7 is accepted into the evidence set.",
+      "correction": "Update the receipt links and review-status text to point to v7, state its narrow offline verdict, and preserve the v2 dependency-tree limitation."
+    }
+  ],
+  "verdict": "approved",
+  "recommendation": "Accept the source-bound deterministic offline orchestration demo scope only. The policy-bundle candidate tree and copied dependency-tree digest are independently reproduced; treat its pass results as recorded Linux-host qualification until the runner's Git environment is allowlisted and the policy bundle is regenerated. This verdict does not mean release readiness.",
+  "requiredChecksRemaining": [
+    "Harden the policy-bundle runner's Git environment, gate the snapshot file list, and regenerate its report and bundle using the corrected runner before relying on v2 as hardened qualification evidence.",
+    "Rerun the policy checks against the independently reconstructed candidate and copied dependency tree when updating the runner; this audit reproduced their hashes but did not rerun the full checks.",
+    "Complete the independent requirement-map quality benchmark.",
+    "Qualify provider-enforced shared-board fencing/state and multi-install race behavior before shared-board execution.",
+    "Qualify live model quality, real GitHub publication/reconciliation and human acceptance of live PR evidence.",
+    "Complete broader Linux sandbox runtime/escape and supported-platform qualification."
+  ],
+  "limitations": [
+    "Offline demo planning, task execution, policy check, review, GitHub behavior and confirmations are fixture-controlled; only temporary local Git/worktree orchestration is real.",
+    "Loopback provider, installed VSIX model/GitHub, webview, Bubblewrap and fail-closed reports cover only their recorded fixtures and Linux runtime; none is live PR or human acceptance evidence.",
+    "Policy-bundle v2 test outcomes are recorded as passed. Its isolated candidate commit, source manifest and copied dependency-tree hash were independently reproduced; this audit did not rerun the full policy checks.",
+    "This receipt does not establish live-provider or GitHub acceptance, a real pull request, human acceptance of live evidence, production readiness, shared-board ownership, broad sandbox qualification or cross-platform readiness."
+  ]
+}

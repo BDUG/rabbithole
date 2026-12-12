@@ -1,0 +1,71 @@
+{
+  "format": "rabbithole/software-factory-board-cas-review/v1",
+  "reviewedAt": "2026-12-11T08:51:47Z",
+  "reviewer": {
+    "profile": ".agents/agents/flow-auditor.md",
+    "mode": "independent read-only review"
+  },
+  "scope": "Limited Multiplexer board coordination-head CAS safety, source-bound offline orchestration evidence, and installed VSIX fixture evidence. This review does not qualify shared factory run execution or production release.",
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "3d2b9156255cd445a2352b1dce26db79d86f25285e6953181019559dbf879ab6",
+    "files": 275
+  },
+  "evidence": [
+    {
+      "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v13.json",
+      "sha256": "04629e2cb3dae16aa2fb67131f224b94fbaaaef322fb5a5476b2e9099e0eef53",
+      "result": "zero network attempts; model, checks, review, GitHub behavior, and acceptance are fixture-controlled"
+    },
+    {
+      "path": "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v15.json",
+      "sha256": "bc3b3072e910459e1e15beec82b440dafa52ebd016522140da4e2aa60ccb5bf7",
+      "result": "26 of 26 installed VS Code checks passed; no real GitHub PR or human release decision"
+    },
+    {
+      "path": "codingagentlib/vscode/rabbithole-linux-x64-0.30.0-v15.vsix",
+      "sha256": "af70bf790e26aaaa7609fedbc9134c3cf879fdba296e7ed187b86b5ce68f959d",
+      "bytes": 7136855
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "topic": "CAS-losing board revisions",
+      "status": "closed",
+      "evidence": "When a coordination head exists, UI conflict detection now hides unreferenced revisions; merge and resolve refuse to promote them. A regression test covers both mutation paths."
+    },
+    {
+      "severity": "high for shared factory execution",
+      "topic": "Active run takeover",
+      "status": "closed for the implemented validator",
+      "evidence": "The coordination-head validator rejects owner takeover before lease expiry, and an adapter test verifies rejection before any provider write. Shared factory execution remains disabled."
+    },
+    {
+      "severity": "medium",
+      "topic": "Shared factory stage-gate explanation",
+      "status": "closed",
+      "evidence": "The UI identifies provider CAS for supported board providers and explains that shared run ownership, lifecycle transitions, and portable artifacts are still unavailable."
+    },
+    {
+      "severity": "medium",
+      "topic": "Coordination test registration",
+      "status": "closed",
+      "evidence": "The coordination test is registered in scripts/verify-suite.cjs; the orphan regression is in the existing Multiplexer view suite."
+    },
+    {
+      "severity": "medium",
+      "topic": "Current-source evidence index",
+      "status": "closed",
+      "evidence": "specs/README.md now indexes loopback v10, offline v13, webview v11, and installed VSIX v15 as current, and labels offline review v9/v10 historical."
+    }
+  ],
+  "verdict": "approved for limited board-CAS and offline/installed fixture scope",
+  "limitations": [
+    "No live database/provider calls were made; provider CAS behavior is covered by request fixtures.",
+    "Shared run ownership, transition persistence, portable task/candidate artifacts, and cross-install recovery are not implemented or qualified.",
+    "The installed VSIX provider and GitHub CLI are deterministic fixtures; no real PR or human release acceptance occurred.",
+    "The reviewer did not run tests; current verification results are recorded in specs/APPS-STATUS-REPORT.md."
+  ]
+}

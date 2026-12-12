@@ -1,0 +1,13 @@
+[package]
+name = "tracker-mcp-server"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Rust MCP server for task tracker integrations"
+
+[dependencies]
+serde_json = "1"
+ureq = { version = "2.12", features = ["json"] }
+url = "2"
+

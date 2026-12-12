@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const Factory = require('../../codingagentlib/vscode/src/software-factory.cjs');
+const Provenance = require('../../codingagentlib/vscode/scripts/release-provenance.cjs');
+
+const execFileAsync = promisify(execFile);
+const ROOT = path.resolve(__dirname, '../..');
+const POLICY_PATH = '.github/software-factory-policy.json';
+
+function parseArgs(argv) {
+  if (argv.length === 1 && argv[0] === '--help') return null;
+  if (argv.length !== 4 || argv[0] !== '--output' || argv[2] !== '--bundle' || !argv[1] || !argv[3]) {
+    throw Error('Use node scripts/qualification/software-factory-policy-bundle.cjs --output specs/evidence/REPORT.json --bundle specs/evidence/CANDIDATE.bundle.');
+  }
+  const paths = [argv[1], argv[3]].map(value => path.resolve(ROOT, value));
+  for (const output of paths) {
+    const relative = path.relative(path.join(ROOT, 'specs/evidence'), output);
+    if (!relative || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw Error('Report and bundle outputs must be new files under specs/evidence/.');
+  }
+  if (paths[0] === paths[1]) throw Error('Report and candidate bundle need separate paths.');
+  return { report: paths[0], bundle: paths[1] };
+}
+
+function sha256(bytes) {
+  return crypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+function comparePaths(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+async function ensureNewFile(file) {
+  try { await fs.lstat(file); throw Error('Evidence output already exists: ' + path.relative(ROOT, file)); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+
+async function exec(command, args, { cwd, env = process.env, timeout = 60000, maxBuffer = 8 * 1024 * 1024 } = {}) {
+  return execFileAsync(command, args, { cwd, env, timeout, maxBuffer, windowsHide: true, shell: false });
+}
+
+async function git(root, args, options = {}) {
+  return exec('git', ['-C', root, ...args], { cwd: ROOT, ...options });
+}
+
+function safeGitEnv() {
+  return {
+    ...process.env,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_AUTHOR_NAME: 'Software Factory Evidence',
+    GIT_AUTHOR_EMAIL: 'factory-evidence@example.invalid',
+    GIT_COMMITTER_NAME: 'Software Factory Evidence',
+    GIT_COMMITTER_EMAIL: 'factory-evidence@example.invalid',
+  };
+}
+
+async function trackedAndUntrackedFiles(root) {
+  const { stdout } = await exec('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, env: safeGitEnv() });
+  return [...new Set(stdout.split('\0').filter(Boolean))].sort(comparePaths);
+}
+
+function normalizeRelative(file) {
+  const normalized = file.split(path.sep).join('/');
+  if (!normalized || normalized.startsWith('/') || normalized.split('/').some(part => !part || part === '.' || part === '..' || part === '.git')) {
+    throw Error('Candidate file list contains an unsafe repository path.');
+  }
+  return normalized;
+}
+
+async function copySourceFiles(sourceRoot, candidateRoot, files) {
+  const entries = [];
+  for (const file of files) {
+    const relative = normalizeRelative(file);
+    const source = path.join(sourceRoot, file);
+    const destination = path.join(candidateRoot, file);
+    const sourceStat = await fs.lstat(source);
+    if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw Error('Policy candidate snapshot accepts only regular files: ' + relative);
+    const contents = await fs.readFile(source);
+    const gitMode = sourceStat.mode & 0o111 ? 0o755 : 0o644;
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.writeFile(destination, contents, { mode: gitMode });
+    await fs.chmod(destination, gitMode);
+    entries.push({ path: relative, mode: gitMode, sha256: sha256(contents) });
+  }
+  return entries;
+}
+
+function manifestDigest(entries) {
+  const sorted = [...entries].sort((a, b) => comparePaths(a.path, b.path));
+  const body = sorted.map(item => `${item.mode.toString(8)}\t${item.sha256}\t${item.path}\n`).join('');
+  return { fileCount: sorted.length, sha256: sha256(Buffer.from(body, 'utf8')) };
+}
+
+async function committedManifest(root) {
+  const { stdout } = await git(root, ['ls-files', '--stage', '-z'], { env: safeGitEnv() });
+  const entries = [];
+  for (const record of stdout.split('\0').filter(Boolean)) {
+    const tab = record.indexOf('\t');
+    if (tab < 0) throw Error('Git returned an invalid staged-file record.');
+    const metadata = record.slice(0, tab).split(' ');
+    const relative = normalizeRelative(record.slice(tab + 1));
+    if (metadata.length !== 3 || metadata[2] !== '0' || !['100644', '100755'].includes(metadata[0])) throw Error('Candidate tree contains an unsupported file entry: ' + relative);
+    const contents = await fs.readFile(path.join(root, record.slice(tab + 1)));
+    entries.push({ path: relative, mode: metadata[0] === '100755' ? 0o755 : 0o644, sha256: sha256(contents) });
+  }
+  return { entries, ...manifestDigest(entries) };
+}
+
+async function dependencyTree(root) {
+  const entries = [];
+  async function visit(directory, prefix = '') {
+    const names = (await fs.readdir(directory)).sort(comparePaths);
+    for (const name of names) {
+      const absolute = path.join(directory, name);
+      const relative = prefix ? prefix + '/' + name : name;
+      const stat = await fs.lstat(absolute);
+      if (stat.isSymbolicLink()) {
+        entries.push({ path: relative, type: 'symlink', value: await fs.readlink(absolute) });
+      } else if (stat.isDirectory()) {
+        await visit(absolute, relative);
+      } else if (stat.isFile()) {
+        entries.push({ path: relative, type: 'file', mode: stat.mode & 0o777, sha256: sha256(await fs.readFile(absolute)) });
+      } else {
+        throw Error('Dependency tree contains an unsupported filesystem entry: ' + relative);
+      }
+    }
+  }
+  await visit(root);
+  const body = entries.map(item => item.type === 'file'
+    ? `${item.type}\t${item.mode.toString(8)}\t${item.sha256}\t${item.path}\n`
+    : `${item.type}\t${item.value}\t${item.path}\n`).join('');
+  return { files: entries.filter(item => item.type === 'file').length, entries: entries.length, sha256: sha256(Buffer.from(body, 'utf8')) };
+}
+
+async function prepareRuntimeDependencies(sourceRoot, candidateRoot) {
+  const source = path.join(sourceRoot, 'codingagentlib/vscode/node_modules');
+  const destination = path.join(candidateRoot, 'codingagentlib/vscode/node_modules');
+  const sourceStat = await fs.lstat(source);
+  if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw Error('Installed VS Code dependencies are required to run the policy bundle offline.');
+  await fs.cp(source, destination, { recursive: true, preserveTimestamps: true, dereference: false, errorOnExist: true, force: false });
+  const packageLock = await fs.readFile(path.join(sourceRoot, 'codingagentlib/vscode/package-lock.json'));
+  return {
+    packageLockSha256: sha256(packageLock),
+    packageLockPath: 'codingagentlib/vscode/package-lock.json',
+    copiedFrom: 'codingagentlib/vscode/node_modules',
+    copiedIntoIgnoredRuntimeDirectory: 'codingagentlib/vscode/node_modules',
+    tree: await dependencyTree(destination),
+  };
+}
+
+async function writeReport(file, report) {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(report, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args) {
+    process.stdout.write('Create a committed, content-addressed workspace snapshot, run the configured factory check bundle in Bubblewrap, and retain a Git bundle for replay.\n\nUsage: node scripts/qualification/software-factory-policy-bundle.cjs --output specs/evidence/REPORT.json --bundle specs/evidence/CANDIDATE.bundle\n');
+    return;
+  }
+  await Promise.all([ensureNewFile(args.report), ensureNewFile(args.bundle)]);
+  if (process.platform !== 'linux') throw Error('This policy-bundle qualification currently requires Linux with Bubblewrap.');
+
+  const observedAt = new Date().toISOString();
+  const source = await Provenance.sourceIdentity();
+  const scriptBytes = await fs.readFile(__filename);
+  const policyBytes = await fs.readFile(path.join(ROOT, POLICY_PATH));
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'software-factory-policy-bundle-'));
+  const candidateRoot = path.join(temporary, 'candidate');
+  const hooksPath = path.join(temporary, 'empty-hooks');
+  const report = {
+    format: 'software-factory-policy-bundle-run/v2',
+    observedAt,
+    command: 'node scripts/qualification/software-factory-policy-bundle.cjs --output ' + path.relative(ROOT, args.report).split(path.sep).join('/') + ' --bundle ' + path.relative(ROOT, args.bundle).split(path.sep).join('/'),
+    source,
+    script: { path: path.relative(ROOT, __filename).split(path.sep).join('/'), sha256: sha256(scriptBytes) },
+    policy: { path: POLICY_PATH, sha256: sha256(policyBytes), checks: 0 },
+    host: { platform: process.platform, arch: process.arch, node: process.version, git: '', npm: '', bubblewrap: '' },
+    candidate: { sha: '', fileCount: 0, treeManifestSha256: '', commitBundle: { path: path.relative(ROOT, args.bundle).split(path.sep).join('/'), sha256: '', bytes: 0, verified: false } },
+    runtimeDependencies: null,
+    checks: [],
+    passed: false,
+    scope: 'Configured repository policy checks executed through Factory.runRequiredChecks in Bubblewrap against a committed source snapshot. The standalone Git bundle contains the exact candidate commit and tree; node_modules are copied into an ignored runtime directory and pinned by the package-lock and dependency-tree hashes. No model provider or GitHub CLI is invoked.',
+    limitations: [
+      'The report qualifies this Linux x64 host and the exact retained source snapshot only.',
+      'It does not qualify live provider quality, shared-board fencing, GitHub publication, actual human acceptance, other platforms, or resistance to every sandbox escape.',
+    ],
+  };
+
+  try {
+    await fs.mkdir(candidateRoot, { recursive: true });
+    await fs.mkdir(hooksPath, { recursive: true });
+    const files = await trackedAndUntrackedFiles(ROOT);
+    const sourceEntries = await copySourceFiles(ROOT, candidateRoot, files);
+    const sourceManifest = manifestDigest(sourceEntries);
+    const initialGit = await exec('git', ['init', '--quiet', '--initial-branch=main', candidateRoot], { cwd: ROOT, env: safeGitEnv() });
+    void initialGit;
+    await git(candidateRoot, ['config', 'user.name', 'Software Factory Evidence'], { env: safeGitEnv() });
+    await git(candidateRoot, ['config', 'user.email', 'factory-evidence@example.invalid'], { env: safeGitEnv() });
+    await git(candidateRoot, ['config', 'core.hooksPath', hooksPath], { env: safeGitEnv() });
+    await git(candidateRoot, ['add', '--all'], { env: safeGitEnv() });
+    await git(candidateRoot, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Create software factory policy-check snapshot'], { env: safeGitEnv() });
+    report.candidate.sha = (await git(candidateRoot, ['rev-parse', '--verify', 'HEAD'], { env: safeGitEnv() })).stdout.trim();
+    const committed = await committedManifest(candidateRoot);
+    assert.equal(committed.sha256, sourceManifest.sha256, 'committed candidate differs from the copied source manifest');
+    report.candidate.fileCount = committed.fileCount;
+    report.candidate.treeManifestSha256 = committed.sha256;
+    report.candidate.sourceFileListSha256 = sha256(Buffer.from(files.map(normalizeRelative).join('\0') + '\0', 'utf8'));
+    report.candidate.commitTree = (await git(candidateRoot, ['rev-parse', 'HEAD^{tree}'], { env: safeGitEnv() })).stdout.trim();
+
+    report.runtimeDependencies = await prepareRuntimeDependencies(ROOT, candidateRoot);
+    report.host.git = (await exec('git', ['--version'])).stdout.trim();
+    report.host.npm = (await exec('npm', ['--version'])).stdout.trim();
+    report.host.bubblewrap = (await exec('bwrap', ['--version'])).stdout.trim();
+
+    const policySource = await Factory.loadPolicy(candidateRoot, POLICY_PATH);
+    report.policy.checks = policySource.policy.requiredChecks.length;
+    const inspectHead = async root => (await git(root, ['rev-parse', '--verify', 'HEAD'], { env: safeGitEnv() })).stdout.trim();
+    const inspectClean = async root => !(await git(root, ['status', '--porcelain', '--untracked-files=normal'], { env: safeGitEnv() })).stdout.trim();
+    const result = await Factory.runRequiredChecks(candidateRoot, policySource.policy, { inspectHead, inspectClean });
+    report.sandbox = result.sandbox;
+    report.checks = result.checks;
+    report.passed = result.passed;
+
+    await git(candidateRoot, ['bundle', 'create', args.bundle, 'HEAD'], { env: safeGitEnv() });
+    await git(candidateRoot, ['bundle', 'verify', args.bundle], { env: safeGitEnv() });
+    const bundleStat = await fs.stat(args.bundle);
+    report.candidate.commitBundle.sha256 = sha256(await fs.readFile(args.bundle));
+    report.candidate.commitBundle.bytes = bundleStat.size;
+    const replayRoot = path.join(temporary, 'bundle-replay');
+    await exec('git', ['clone', '--quiet', args.bundle, replayRoot], { cwd: ROOT, env: safeGitEnv() });
+    const replaySha = (await git(replayRoot, ['rev-parse', '--verify', 'HEAD'], { env: safeGitEnv() })).stdout.trim();
+    const replayManifest = await committedManifest(replayRoot);
+    report.candidate.commitBundle.verified = replaySha === report.candidate.sha && replayManifest.sha256 === report.candidate.treeManifestSha256;
+    if (!report.candidate.commitBundle.verified) throw Error('Retained Git bundle did not reconstruct the exact candidate commit and content manifest.');
+  } catch (error) {
+    report.error = String(error.message || error).slice(0, 2000);
+    report.passed = false;
+  } finally {
+    await fs.rm(temporary, { recursive: true, force: true });
+    await writeReport(args.report, report);
+  }
+
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  if (!report.passed) process.exitCode = 1;
+}
+
+main().catch(error => {
+  process.stderr.write('software-factory policy bundle: ' + String(error.message || error) + '\n');
+  process.exitCode = 1;
+});

@@ -1,0 +1,85 @@
+{
+  "format": "rabbithole/software-factory-loopback-host-evidence/v1",
+  "recordedAt": "2026-12-11T04:29:43.804Z",
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "cd9a519aa2e03f11d36e3c93223215337f2a7903f4b6cf2d8ac4fb3833604c2a",
+    "files": 272
+  },
+  "environment": {
+    "platform": "linux",
+    "release": "7.0.0-44-generic",
+    "node": "v22.22.1",
+    "bubblewrap": "bubblewrap 0.11.1"
+  },
+  "repository": {
+    "origin": "temporary local bare Git repository",
+    "githubIdentity": "fixture/native-host"
+  },
+  "planning": {
+    "route": "deterministic injected fixture callback",
+    "importedDrafts": 1,
+    "authorization": "authorized",
+    "preparation": "prepared"
+  },
+  "taskRun": {
+    "command": "multiplexer factory run",
+    "engine": "actual headless CLI and native worker",
+    "provider": "OpenAI-compatible loopback HTTP fixture",
+    "modelCalls": 2,
+    "status": "completed",
+    "taskStatus": "completed",
+    "commit": "1962318e2e1df906f0bce2597532ebf768e76d25",
+    "changedPaths": [
+      "implementation.txt"
+    ]
+  },
+  "integration": {
+    "status": "integrated",
+    "candidateSha": "931eaef777dec5be25379b1f9942e82b5f7467c4"
+  },
+  "verification": {
+    "status": "verified",
+    "checks": [
+      {
+        "name": "Node runtime identity",
+        "status": "passed",
+        "exitCode": 0,
+        "candidateSha": "931eaef777dec5be25379b1f9942e82b5f7467c4"
+      }
+    ],
+    "sandbox": {
+      "profile": "linux-bubblewrap-workspace-v1",
+      "bubblewrapPath": "/usr/bin/bwrap",
+      "bubblewrapVersion": "bubblewrap 0.11.1",
+      "executables": [
+        {
+          "name": "node",
+          "path": "/usr/bin/node"
+        }
+      ],
+      "writablePaths": [
+        "/workspace",
+        "/tmp"
+      ],
+      "network": "unshared"
+    }
+  },
+  "review": {
+    "status": "reviewed",
+    "verdict": "approve",
+    "calls": 1,
+    "route": "deterministic injected no-tools fixture",
+    "acceptance": "fixture confirmation returned true"
+  },
+  "serviceBoundaries": {
+    "provider": "loopback only",
+    "git": "local bare origin",
+    "github": "not contacted"
+  },
+  "limitations": [
+    "Fixture provider, plan model, independent review and confirmations are deterministic; no live model quality or human acceptance is qualified.",
+    "This report qualifies the current Linux host only; it does not qualify shared-board fencing, installed VS Code UI, or live GitHub publication."
+  ]
+}

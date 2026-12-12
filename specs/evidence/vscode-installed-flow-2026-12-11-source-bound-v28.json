@@ -1,0 +1,196 @@
+{
+  "format": "installed-vsix-qualification/v1",
+  "passed": true,
+  "createdAt": "2026-12-11T23:00:16.801Z",
+  "platform": "linux",
+  "arch": "x64",
+  "editorVersion": "1.148.0",
+  "tools": {
+    "node": "v22.22.1"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/test-installed-flow.cjs"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "dependencies": [
+      "codingagentlib/javascript/handoff.js",
+      "codingagentlib/javascript/executable.js",
+      "codingagentlib/javascript/mcp-transports.js",
+      "codingagentlib/javascript/result-judge.js",
+      "codingagentlib/javascript/guardrails.js",
+      "codingagentlib/rust"
+    ],
+    "sha256": "feb2a9768c3c616c0909f144b06d9bf717f4359d69a8f0331701f3c5d328c585",
+    "files": 373
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/codingagentlib/vscode/rabbithole-0.30.0.vsix",
+    "sha256": "ad9e08428e5a52f53140c6ae3ed6a1d5251d45f041401cb4bdd8e748dec536e4",
+    "bytes": 10179392
+  },
+  "harnessSha256": "af641ef09c331ff559edaf6ebf6778dcca1e6370dcff715d58b83c111efb0afa",
+  "checks": [
+    {
+      "name": "exact VSIX installed into a disposable profile",
+      "passed": true
+    },
+    {
+      "name": "RabbitHole shows its welcome screen and composer in the installed sidebar",
+      "passed": true
+    },
+    {
+      "name": "installed VSIX exposes planning, draft-import and pipeline choices, then settles after cancellation",
+      "passed": true
+    },
+    {
+      "name": "installed factory planning uses three bounded fixture rounds and writes an inert, source-pinned plan",
+      "passed": true
+    },
+    {
+      "name": "installed reviewed-plan import adds a draft task without starting it",
+      "passed": true
+    },
+    {
+      "name": "installed factory authorization pins the plan, policy, task DAG, origin base and sandbox",
+      "passed": true
+    },
+    {
+      "name": "installed factory preparation creates the authorized task worktree",
+      "passed": true
+    },
+    {
+      "name": "installed factory runner executes the authorized task and host-commits its file",
+      "passed": true
+    },
+    {
+      "name": "installed factory integration assembles the isolated task commit into a candidate",
+      "passed": true
+    },
+    {
+      "name": "installed factory verification runs the required check in Bubblewrap against the candidate SHA",
+      "passed": true
+    },
+    {
+      "name": "installed factory review records fixture findings and requires explicit candidate acceptance",
+      "passed": true
+    },
+    {
+      "name": "installed factory publication preserves an uncertain write as publishing without retrying",
+      "passed": true
+    },
+    {
+      "name": "installed factory reconciliation records the matching draft identity without a duplicate create attempt",
+      "passed": true
+    },
+    {
+      "name": "installed multiplexer opens, persists a rich task draft, and renders its graph node without inference",
+      "passed": true
+    },
+    {
+      "name": "installed Evals tab saves a workspace suite and deterministic check without creating tasks or calling a model",
+      "passed": true
+    },
+    {
+      "name": "browser configuration persists as an unrun draft without inference",
+      "passed": true
+    },
+    {
+      "name": "Kanban queue action advances a saved draft without starting inference",
+      "passed": true
+    },
+    {
+      "name": "installed Plan mode makes no edit when the model proposes a write",
+      "passed": true
+    },
+    {
+      "name": "Plan blocks a model-proposed write in the installed package",
+      "passed": true
+    },
+    {
+      "name": "composer page reference reaches the actual provider request intact",
+      "passed": true
+    },
+    {
+      "name": "approved Build edits source and satisfies actual configured verification",
+      "passed": true
+    },
+    {
+      "name": "Stop cancels an installed native command",
+      "passed": true
+    },
+    {
+      "name": "editor restart restores a paused edited session and resumes verification",
+      "passed": true
+    },
+    {
+      "name": "actual Save dialog exports a ZIP containing the retained edited artifact",
+      "passed": true
+    },
+    {
+      "name": "dirty-buffer denial preserves unsaved work and sends no model request",
+      "passed": true
+    },
+    {
+      "name": "explicit Save all resolves dirty buffers before run approval and inspection",
+      "passed": true
+    },
+    {
+      "name": "installed browser tool reaches real Chrome only after its modal action approval",
+      "passed": true
+    }
+  ],
+  "modelCalls": 27,
+  "factory": {
+    "status": "published",
+    "runId": "factory_c66ab30c5b7f3670571c31d6",
+    "candidateSha": "0925a577d35f74ac7482cdaf9db39414774aad0f",
+    "check": {
+      "name": "Factory output",
+      "command": "node",
+      "args": [
+        "tools/check-factory-output.cjs"
+      ],
+      "cwd": ".",
+      "resolvedExecutable": "/usr/bin/node",
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "startedAt": 1797029996643,
+      "finishedAt": 1797029996764,
+      "candidateSha": "0925a577d35f74ac7482cdaf9db39414774aad0f",
+      "output": "",
+      "reason": ""
+    },
+    "review": {
+      "model": "installed-review-fixture",
+      "decision": "approved",
+      "calls": 1
+    },
+    "pullRequest": {
+      "number": 731,
+      "url": "https://github.com/fixture/installed-ui/pull/731",
+      "isDraft": true,
+      "fixtureOnly": true
+    },
+    "createAttempts": 1,
+    "modelCalls": {
+      "planning": 3,
+      "task": 2,
+      "review": 1
+    },
+    "gitOrigin": "local bare repository behind a test-only Git URL rewrite",
+    "limitations": [
+      "Provider responses were deterministic local fixtures.",
+      "The gh command was a local fixture; no real GitHub request or pull request was created.",
+      "This Linux run does not qualify other Linux runtime classes, Windows, macOS or live-model quality."
+    ]
+  },
+  "limitations": [
+    "The HTTP provider and GitHub CLI were deterministic local fixtures; no live model quality or real GitHub PR is qualified.",
+    "VS Code startup may perform unauthenticated service lookups; this does not qualify live GitHub actions.",
+    "Only the recorded platform and runtime are qualified."
+  ]
+}

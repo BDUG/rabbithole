@@ -1,0 +1,155 @@
+{
+  "format": "rabbithole/software-factory-offline-review/v1",
+  "reviewedAt": "2026-12-11T03:54:39Z",
+  "reviewer": {
+    "role": "implementation-agent evidence audit",
+    "independent": false
+  },
+  "inputReport": {
+    "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v6.json",
+    "sha256": "7d14741469636de0de8105d2a2d95088efbe464a074149a52f694108f21e55d0"
+  },
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "ac4f08f9cef5ee5ca9d675b0c357e286df14f4144e22b74849a3cde48f4415a7",
+    "files": 263
+  },
+  "findings": [
+    {
+      "criterion": "Fixture-backed orchestration uses deterministic planning, task, check, review and GitHub substitutes.",
+      "result": "pass",
+      "evidence": {
+        "fixtureCalls": {
+          "planner": 3,
+          "taskExecutor": 1,
+          "policyCheck": 1,
+          "reviewer": 1,
+          "githubFixtures": 3,
+          "confirmations": 8
+        },
+        "mode": "deterministic fixture orchestration over a temporary local Git repository and bare origin"
+      }
+    },
+    {
+      "criterion": "No external service is contacted.",
+      "result": "pass",
+      "evidence": {
+        "networkRequestAttempts": 0
+      }
+    },
+    {
+      "criterion": "The run covers plan validation, draft-only import, authorization, preparation, simulated execution, integration, checks, review, uncertain publication and both reconciliation outcomes.",
+      "result": "pass",
+      "evidence": {
+        "plan": {
+          "status": "planned",
+          "fixturePlannerCalls": 3,
+          "taskCount": 1
+        },
+        "import": {
+          "status": "drafts_imported",
+          "executed": false,
+          "draftCount": 1
+        },
+        "authorize": {
+          "status": "authorized",
+          "runId": "factory_fixture_demo"
+        },
+        "prepare": {
+          "status": "prepared",
+          "taskWorktrees": 1
+        },
+        "execution": {
+          "engineStatus": "completed",
+          "evidence": "fixture-simulated; not a real agent execution receipt"
+        },
+        "integration": {
+          "status": "integrated",
+          "candidateSha": "49178fe8f900c7e5fc67ceae5c055ce02ce3c6af"
+        },
+        "policyChecks": {
+          "engineStatus": "verified",
+          "evidence": "fixture-simulated; the configured command was not run"
+        },
+        "independentReview": {
+          "engineStatus": "reviewed",
+          "evidence": "fixture-simulated; not a real independent review"
+        },
+        "publication": {
+          "engineStatus": "uncertain",
+          "fixtureCreateAttempts": 1,
+          "evidence": "fixture-simulated; no GitHub request or remote write occurred"
+        },
+        "reconciliationNotFound": {
+          "engineStatus": "not_found",
+          "automaticRetry": false,
+          "publicationRetries": 0,
+          "evidence": "fixture GitHub inspection"
+        },
+        "reconciliationFound": {
+          "engineStatus": "published",
+          "reconciled": true,
+          "readOnlyInspections": 2,
+          "publicationRetries": 0,
+          "evidence": "fixture GitHub inspection; no real PR exists"
+        }
+      }
+    },
+    {
+      "criterion": "Simulated execution, checks, review and publication are explicitly labelled and are not represented as real receipts.",
+      "result": "pass",
+      "evidence": {
+        "execution": {
+          "engineStatus": "completed",
+          "evidence": "fixture-simulated; not a real agent execution receipt"
+        },
+        "checks": {
+          "engineStatus": "verified",
+          "evidence": "fixture-simulated; the configured command was not run"
+        },
+        "review": {
+          "engineStatus": "reviewed",
+          "evidence": "fixture-simulated; not a real independent review"
+        },
+        "publication": {
+          "engineStatus": "uncertain",
+          "fixtureCreateAttempts": 1,
+          "evidence": "fixture-simulated; no GitHub request or remote write occurred"
+        },
+        "finalPR": "fixture identity only; no real PR was created"
+      }
+    },
+    {
+      "criterion": "Report and demo script are bound to the current source snapshot and script hash.",
+      "result": "pass",
+      "evidence": {
+        "extension": {
+          "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+          "scope": "codingagentlib/vscode",
+          "sha256": "ac4f08f9cef5ee5ca9d675b0c357e286df14f4144e22b74849a3cde48f4415a7",
+          "files": 263
+        },
+        "demoScript": {
+          "path": "scripts/demo-software-factory-offline.cjs",
+          "sha256": "f5a5e9c60c913c2cef5eeb16966e450a67eae7a6df072d1f88331c93ff4a244a"
+        }
+      }
+    }
+  ],
+  "recommendation": "Accept only the offline deterministic orchestration evidence scope.",
+  "humanReleaseDecision": "accepted_offline_deterministic_orchestration_scope_only",
+  "humanDecisionAt": "2026-12-11T03:26:02Z",
+  "humanDecisionSource": "Explicit user acceptance in this session",
+  "humanAcceptanceRequired": true,
+  "releaseScope": "Offline fixture demonstration only; this does not establish production readiness.",
+  "limitations": [
+    "Planner, task execution, policy check, reviewer and GitHub outcomes are fixture-simulated; local Git/worktree operations are real.",
+    "No live provider quality, real policy-check execution, independent review, GitHub PR, human acceptance, editor workflow or broad sandbox behavior is qualified.",
+    "Acceptance is limited to the offline deterministic orchestration scope; live integration and production release decisions remain open."
+  ],
+  "humanDecisionEvidence": {
+    "report": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v5.json",
+    "scope": "offline deterministic orchestration only"
+  }
+}

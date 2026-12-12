@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T17:15:10.455Z",
+  "source": {
+    "gitCommit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "mcp-server/** excluding node_modules and target",
+    "fileCount": 21,
+    "sha256": "ce2ffe192ec5766c1d70fd994f073dda776507e0a06e09f3d40c2022918ecd7d"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.22.1",
+    "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "client": "@modelcontextprotocol/client",
+    "clientVersion": "2.5.0"
+  },
+  "checks": [
+    {
+      "server": "suite-task-trackers",
+      "binary": "mcp-server/target/debug/tracker-mcp-server",
+      "status": "passed",
+      "binarySha256": "bb13014651436c6a38fb6dd366e7c873c16f61eb50053deb31f30c8a945e5c07",
+      "serverInfo": {
+        "name": "suite-task-trackers",
+        "version": "0.1.0"
+      },
+      "protocolEra": "legacy",
+      "protocolVersion": "2025-11-25",
+      "discoveredTools": [
+        "github_projects_add_item",
+        "github_projects_update_item_field",
+        "tracker_create_issue",
+        "tracker_list_issues",
+        "tracker_update_issue"
+      ],
+      "preflightError": "Enter the tracker HTTPS base URL."
+    },
+    {
+      "server": "suite-code-hosting",
+      "binary": "mcp-server/target/debug/service-mcp-server",
+      "status": "passed",
+      "binarySha256": "aad7d78b4555950723340232e1abff54ff658f2dc4d73e8d6872da7169352914",
+      "serverInfo": {
+        "name": "suite-code-hosting",
+        "version": "0.1.0"
+      },
+      "protocolEra": "legacy",
+      "protocolVersion": "2025-11-25",
+      "discoveredTools": [
+        "code_host_get_pull_request",
+        "code_host_list_ci_runs",
+        "code_host_list_pull_requests",
+        "code_host_list_repository_files",
+        "code_host_read_file"
+      ],
+      "preflightError": "Choose GitHub or GitLab."
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0
+  },
+  "protocolCoverage": [
+    "initialize negotiation 2025-11-25",
+    "tools/list",
+    "preflight tool error over stdio"
+  ],
+  "limitations": [
+    "Does not qualify MCP HTTP, authentication, malformed frames, streaming, cancellation, reconnects, A2A, ACP or live provider APIs."
+  ]
+}

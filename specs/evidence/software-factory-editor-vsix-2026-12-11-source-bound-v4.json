@@ -1,0 +1,46 @@
+{
+  "format": "installed-vsix-qualification/v1",
+  "passed": false,
+  "platform": "linux",
+  "arch": "x64",
+  "tools": {
+    "node": "v22.22.1"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/test-installed-flow.cjs"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "18656fa43de6695bb9428693cc86c2d52d21431a44b17c1a726fa12067d8cbf1",
+    "files": 262
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/codingagentlib/vscode/rabbithole-0.30.0.vsix",
+    "sha256": "e9fc2ab9e4db774f140bdae235d60923f2706e6c76505bbff10e439e9597b991",
+    "bytes": 7117403
+  },
+  "checks": [
+    {
+      "name": "exact VSIX installed into a disposable profile",
+      "passed": true
+    },
+    {
+      "name": "RabbitHole shows its welcome screen and composer in the installed sidebar",
+      "passed": true
+    },
+    {
+      "name": "installed VSIX exposes planning, draft-import and pipeline choices, then settles after cancellation",
+      "passed": true
+    }
+  ],
+  "error": "locator.fill: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('textbox', { name: 'Folder path - Choose a new factory plan file', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <input wrap=\"off\" type=\"text\" class=\"input\" autocorrect=\"off\" spellcheck=\"false\" autocapitalize=\"off\" placeholder=\"Folder path\" aria-controls=\"quickInput_list\" aria-describedby=\"quickInput_message\" aria-label=\"Folder path - Choose a new factory plan file\"/>\u001b[22m\n\u001b[2m    - fill(\"/tmp/installed-rabbithole-fdY0F7/workspace/docs/SOFTWARE-FACTORY-PLAN.json\")\u001b[22m\n\u001b[2m  - attempting fill action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and editable\u001b[22m\n\u001b[2m      - element is inert\u001b[22m\n\u001b[2m    - retrying fill action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and editable\u001b[22m\n\u001b[2m      - element is inert\u001b[22m\n\u001b[2m    - retrying fill action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    60 × waiting for element to be visible, enabled and editable\u001b[22m\n\u001b[2m       - element is not visible\u001b[22m\n\u001b[2m     - retrying fill action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n",
+  "diagnostics": {
+    "modelCalls": 0,
+    "browserModelCalls": 0,
+    "browserResultObserved": false,
+    "browserTaskId": ""
+  },
+  "workspace": "/tmp/installed-rabbithole-fdY0F7"
+}

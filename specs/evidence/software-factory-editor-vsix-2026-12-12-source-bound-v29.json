@@ -1,0 +1,39 @@
+{
+  "format": "release-provenance/v1",
+  "createdAt": "2026-12-11T23:16:03.513Z",
+  "platform": "linux",
+  "arch": "x64",
+  "tools": {
+    "node": "v22.22.1",
+    "npm": "9.2.0",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/release-provenance.cjs",
+    "--artifact",
+    "rabbithole-0.30.0.vsix",
+    "--out",
+    "../../specs/evidence/software-factory-editor-vsix-2026-12-12-source-bound-v29.json"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "dependencies": [
+      "codingagentlib/javascript/handoff.js",
+      "codingagentlib/javascript/executable.js",
+      "codingagentlib/javascript/mcp-transports.js",
+      "codingagentlib/javascript/result-judge.js",
+      "codingagentlib/javascript/guardrails.js",
+      "codingagentlib/rust"
+    ],
+    "sha256": "ff8792eb61f4134c0461f6577169b6bb857af33e5a1e76899d297afed7d0a82e",
+    "files": 373
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/codingagentlib/vscode/rabbithole-0.30.0.vsix",
+    "sha256": "7d9e18324bbe555b9d9757ddd33f7bb7b5585ebc26bc34b57296133a8728b76a",
+    "bytes": 10179392
+  }
+}

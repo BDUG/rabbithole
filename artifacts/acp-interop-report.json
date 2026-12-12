@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T18:14:23.581Z",
+  "source": {
+    "gitCommit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/javascript/streaming.js",
+      "codingagentlib/python/streaming.py",
+      "mcp-server/interop-test/package.json",
+      "mcp-server/interop-test/package-lock.json",
+      "mcp-server/interop-test/test/acp-peer.cjs",
+      "mcp-server/interop-test/test/acp-peer.py",
+      "mcp-server/interop-test/test/acp-stdio.test.mjs"
+    ],
+    "fileCount": 7,
+    "sha256": "dc17f1cea4c8135e44c6baf8ee88cb84f77c14461f8fa6750c59d51edd518391"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.22.1",
+    "client": "@agentclientprotocol/sdk",
+    "clientVersion": "2.14.0",
+    "protocolVersion": 1
+  },
+  "checks": [
+    {
+      "implementation": "javascript",
+      "transport": "stdio NDJSON",
+      "status": "passed",
+      "protocolVersion": 1,
+      "coverage": [
+        "initialize",
+        "session/new",
+        "session/prompt",
+        "session/update notification",
+        "unknown session rejection",
+        "cancellation",
+        "new turn after cancellation"
+      ]
+    },
+    {
+      "implementation": "python",
+      "transport": "stdio NDJSON",
+      "status": "passed",
+      "protocolVersion": 1,
+      "coverage": [
+        "initialize",
+        "session/new",
+        "session/prompt",
+        "session/update notification",
+        "unknown session rejection",
+        "cancellation",
+        "new turn after cancellation"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0
+  },
+  "limitations": [
+    "Does not qualify ACP authentication, cross-platform editor hosts or remote CI."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "validCases": [
+    { "name": "no profile", "profilePresent": false, "profile": null, "backend": "inherit" },
+    { "name": "profile without worktree management", "profilePresent": true, "profile": { "format": "rabbithole-agent-profile/v1" }, "backend": "inherit" },
+    { "name": "empty worktree management", "profilePresent": true, "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": {} }, "backend": "inherit" },
+    { "name": "explicit inherited backend", "profilePresent": true, "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": "inherit" } }, "backend": "inherit" },
+    { "name": "local backend", "profilePresent": true, "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": "local" } }, "backend": "local" },
+    { "name": "database backend", "profilePresent": true, "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": "database" } }, "backend": "database" }
+  ],
+  "invalidCases": [
+    { "name": "wrong profile format", "profile": { "format": "rabbithole-agent-profile/v2" } },
+    { "name": "non-object profile", "profile": "rabbithole-agent-profile/v1" },
+    { "name": "null worktree management", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": null } },
+    { "name": "array worktree management", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": [] } },
+    { "name": "extra management field", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": "local", "endpoint": "not-allowed" } } },
+    { "name": "null backend", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": null } } },
+    { "name": "non-string backend", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": 3 } } },
+    { "name": "array backend", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": [] } } },
+    { "name": "object backend", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": {} } } },
+    { "name": "unknown backend", "profile": { "format": "rabbithole-agent-profile/v1", "worktreeManagement": { "backend": "remote" } } }
+  ]
+}

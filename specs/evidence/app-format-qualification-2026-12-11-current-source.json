@@ -1,0 +1,344 @@
+{
+  "format": "tlal/app-format-qualification/v1",
+  "startedAt": "2026-12-11T22:20:59.905Z",
+  "finishedAt": "2026-12-11T22:24:53.770Z",
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/vscode/package-lock.json",
+      "scripts/verify-app-formats.cjs",
+      "scripts/verify-app-formats.test.cjs",
+      "server",
+      "shared-suite",
+      "specs/APP-FORMAT-MATRIX.md",
+      "webapps"
+    ],
+    "sha256": "9567c4d3223e7299615600ff533eac1fb20af9dd4fffcb5bfb59762b85b54282",
+    "files": 683
+  },
+  "sourceStable": true,
+  "finishedSource": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/vscode/package-lock.json",
+      "scripts/verify-app-formats.cjs",
+      "scripts/verify-app-formats.test.cjs",
+      "server",
+      "shared-suite",
+      "specs/APP-FORMAT-MATRIX.md",
+      "webapps"
+    ],
+    "sha256": "9567c4d3223e7299615600ff533eac1fb20af9dd4fffcb5bfb59762b85b54282",
+    "files": 683
+  },
+  "environment": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v22.22.1",
+    "python": "Python 3.14.4",
+    "pythonPptx": "1.0.2",
+    "pythonDocx": "1.1.2",
+    "playwright": "1.65.1",
+    "chromium": "Google Chrome for Testing 159.0.8154.6"
+  },
+  "apps": 20,
+  "checks": 29,
+  "passed": 29,
+  "failed": 0,
+  "results": [
+    {
+      "app": "automatextiX",
+      "coverage": "workflow JSON",
+      "file": "webapps/automatextiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1705,
+      "output": "PASS automatextiX JSON: import → native step edit → export → reopen preserves graph IDs, connections, node configuration and edited input; importing the workflow never runs it.\n"
+    },
+    {
+      "app": "cncfiX",
+      "coverage": "JSON, SVG, YAML and PNG",
+      "file": "webapps/cncfiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 5041,
+      "output": "PASS cncfiX formats: JSON/SVG/YAML import, native edit, export and reopen; YAML loss limits; high-DPI PNG dimensions and browser decode.\n"
+    },
+    {
+      "app": "codeiX",
+      "coverage": "source files, JSON and ZIP",
+      "file": "webapps/codeiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1501,
+      "output": "PASS codeiX formats: imported HTML/CSS/JS source survives native edits, individual file download/reimport, JSON backup reopen and ZIP reopen with exact file paths and contents.\n"
+    },
+    {
+      "app": "colabriX",
+      "coverage": "board JSON and image interchange",
+      "file": "webapps/colabriX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 6486,
+      "output": "PASS colabriX local editing, exports, project ZIP, AI review and draft persistence without Google integration.\n"
+    },
+    {
+      "app": "designiX",
+      "coverage": "native JSON, brand kit and image exports",
+      "file": "webapps/designiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 3734,
+      "output": "PASS designiX native JSON and brand-kit import/edit/export/reopen; SVG semantics; PNG/JPEG/WebP decoded pixels; two-page raster PDF; and per-page SVG/PNG ZIP contents.\n"
+    },
+    {
+      "app": "formiX",
+      "coverage": "LaTeX, SVG and native JSON",
+      "file": "webapps/formiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 6756,
+      "output": "PASS formiX: desktop launch, 12 local math templates, editing/undo/reorder, invalid TeX handling, standalone SVG/LaTeX/JSON exports and imports, reviewed Project ZIP, virtual-disk exchange, reviewed AI edits/undo, schema, persistence, recovery and mobile layout; no external renderer requests.\n"
+    },
+    {
+      "app": "graphiX",
+      "coverage": "SVG sanitization and raster export",
+      "file": "webapps/graphiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 2961,
+      "output": "PASS: six drawing tools, properties, resize, duplication, undo/redo, local persistence, SVG/PNG downloads, sanitized SVG input, atomic malformed-source rejection and no browser errors.\n"
+    },
+    {
+      "app": "graphiX",
+      "coverage": "native SVG round trip",
+      "file": "webapps/graphiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1121,
+      "output": "PASS graphiX SVG/PNG: import → native fill edit → SVG export → reopen preserves supported shape/style; PNG is decoded at the exact artboard dimensions.\n"
+    },
+    {
+      "app": "markiX",
+      "coverage": "Markdown, RST and native JSON",
+      "file": "webapps/markiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1406,
+      "output": "PASS markiX formats: Markdown, RST and native JSON import → native edit → export → reopen preserve tested content; HTML is a safe export-only reading copy and TXT is import-only.\n"
+    },
+    {
+      "app": "mergiX",
+      "coverage": "text, binary, folders, comparison JSON and ZIP",
+      "file": "webapps/mergiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 4994,
+      "output": "PASS mergiX browser: folder-root pairing, text/binary comparison, hunk/manual merge, source preservation, draft round-trip, scoped semantic AI and reviewed merge/Undo/stale gates, explicit ZIP deletions, shared native workspace and mobile layout.\n"
+    },
+    {
+      "app": "mindiX",
+      "coverage": "native mind-map JSON",
+      "file": "webapps/mindiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1289,
+      "output": "PASS mindiX JSON: import → native topic, note and owner edits → JSON backup → reopen preserves hierarchy, relationships and full task details.\n"
+    },
+    {
+      "app": "mindiX",
+      "coverage": "diagram exports",
+      "file": "webapps/mindiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 3194,
+      "output": "PASS: python-pptx opens editable mind-map topics and native branch connectors.\nPASS: topic/branch editing, notes/tasks, reparent/Undo, collapse, keyboard, layouts, search, drag, persistence, three exports, independent PPTX, invalid import isolation and AI review/apply/Undo.\n"
+    },
+    {
+      "app": "muxiX",
+      "coverage": "versioned task-board JSON",
+      "file": "webapps/muxiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1095,
+      "output": "PASS muxiX JSON: import → native edit → export → reopen; scheduled work imports as a draft and never auto-runs.\n"
+    },
+    {
+      "app": "photiX",
+      "coverage": "PNG, JPEG, WebP and edit-recipe JSON",
+      "file": "webapps/photiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1904,
+      "output": "PASS photiX PNG/JPEG/WebP: import → native fill → same-format export → reimport preserves dimensions and decoded output; JSON preserves source pixels and recipe through import → edit → export → reopen.\n"
+    },
+    {
+      "app": "photiX",
+      "coverage": "pixel selection, scope validation and reviewed edits",
+      "file": "webapps/photiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 2459,
+      "output": "PASS: photiX scope selection, exact pixel containment, validation, undo/redo, PNG download, persistence and chat.\n"
+    },
+    {
+      "app": "presentiX",
+      "coverage": "native JSON and PPTX",
+      "file": "webapps/presentiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1338,
+      "output": "PASS presentiX native JSON full-deck import/edit/export/reopen preserves slide order, editable objects, text, dimensions and speaker notes.\n"
+    },
+    {
+      "app": "presentiX",
+      "coverage": "independent PPTX import/export",
+      "file": "webapps/presentiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 2702,
+      "output": "PASS: python-pptx opens exported deck, editable text, notes and slide relationships.\nPASS: slide editing, drag, history, images, ordering, presentation, persistence, independent PPTX import/export validation, notes, atomic invalid import and reviewed AI edits/Undo.\n"
+    },
+    {
+      "app": "projectiX",
+      "coverage": "MS Project XML and native JSON",
+      "file": "webapps/projectiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1909,
+      "output": "PASS projectiX XML/JSON: native edit → export → reopen preserves task IDs, hierarchy, notes, resources and dependencies; XLSX/SVG/draw.io exports retain their documented schedule or diagram content.\n"
+    },
+    {
+      "app": "reportiX",
+      "coverage": "report and research-backup JSON",
+      "file": "webapps/reportiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 2138,
+      "output": "PASS reportiX research backup JSON and report JSON import/edit/export/reopen; self-contained cited HTML; Markdown claims, table/chart values and sources; searchable browser PDF output.\n"
+    },
+    {
+      "app": "sheetiX",
+      "coverage": "XLSX, CSV and workbook JSON",
+      "file": "webapps/sheetiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 4524,
+      "output": "PASS sheetiX formats: JSON full workbook and XLSX supported sheets/formulas/styles survive import → native edit → export → reopen; CSV preserves quoted values and native edits with documented one-sheet/value-only limits.\n"
+    },
+    {
+      "app": "shelliX",
+      "coverage": "audit, command inventory, snippets and workflows",
+      "file": "webapps/shelliX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 3978,
+      "output": "PASS shelliX command-snippet and prompt-workflow JSON import/edit/export/reopen; literal placeholders insert as an unsent draft and no command/session execution starts.\nPASS shelliX session-audit JSON, filtered-history JSON, offline-review HTML, command-inventory JSON/CSV, and quality-baseline import/export/comparison; no runtime command was executed.\n"
+    },
+    {
+      "app": "sketchiX",
+      "coverage": "native and common diagram formats",
+      "file": "webapps/sketchiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 3077,
+      "output": "PASS sketchiX draw.io/SVG/SysML v2/PlantUML/PPTX/VSDX/JSON and both artwork editors: native edits survive import/export/reopen; PNG output dimensions and decoded pixels match.\n"
+    },
+    {
+      "app": "sketchiX",
+      "coverage": "independent interchange parsers",
+      "file": "webapps/sketchiX/interchange-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1243,
+      "output": "PASS drawio editable round trip\nPASS svg editable round trip\nPASS puml editable round trip\nPASS pptx editable round trip\nPASS vsdx editable round trip\nPASS json editable round trip\nPASS independent pptx fixture\nPASS independent vsdx fixture\nPASS: native compressed draw.io, SVG transforms/safety, PlantUML subset/directive isolation, changed metadata and native PPTX/VSDX without metadata.\n"
+    },
+    {
+      "app": "sketchiX",
+      "coverage": "artwork JSON, SVG and PNG",
+      "file": "webapps/sketchiX/artwork-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 102557,
+      "output": "PASS: drawing tools, erase/Undo, canceled strokes, Bézier handles, persistence and library save.\nPASS: SVG/PNG exports and guarded imports.\nPASS: separate AI review/apply/Undo.\nPASS: independent sketch/shape editing, Bézier handles, history, autosave, SVG/PNG interchange, invalid import isolation, separate AI review/apply/Undo, virtual disk and reusable diagram shapes.\n"
+    },
+    {
+      "app": "textiX",
+      "coverage": "JSON, HTML, Markdown and text",
+      "file": "webapps/textiX/format-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1740,
+      "output": "PASS textiX formats: JSON and HTML rich content, Markdown headings/lists, and plain-text values survive import → native edit → export → reopen within each format’s documented limits.\n"
+    },
+    {
+      "app": "textiX",
+      "coverage": "DOCX structure",
+      "file": "webapps/textiX/docx-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 2407,
+      "output": "PASS: python-docx reads headings, bold, table, image, links, page breaks and lists.\nPASS: edited independent DOCX retains headings, bold, lists, table and page break.\nPASS: DOCX import → native edit → export → reopen preserves imported headings, bold text, lists, table and page break; local/virtual exchange, images, Undo and atomic invalid import also passed.\n"
+    },
+    {
+      "app": "textiX",
+      "coverage": "PDF text and reopen behavior",
+      "file": "webapps/textiX/pdf-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 1989,
+      "output": "PASS: independent PDF text import → native edit → image-rendered PDF export → lossy page-image reimport, with corrupt-file atomicity and Undo.\n"
+    },
+    {
+      "app": "vidiX",
+      "coverage": "video, GIF, SVG, image and native JSON",
+      "file": "webapps/vidiX/browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 5272,
+      "output": "PASS: timeline editing/history/persistence, real GIF/SVG/PNG/WebM export and MP4 export with media reimport, project local/virtual round trip, atomic rejection, AI review/apply/Undo and mobile layout.\n"
+    },
+    {
+      "app": "shared-suite",
+      "coverage": "native Project ZIP adapter",
+      "file": "shared-suite/project-zip-browser-test.cjs",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 52811,
+      "output": "PASS markiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS formiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS cncfiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS mergiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS colabriX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS designiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS photiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS vidiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS graphiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS textiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS sheetiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS automatextiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS reportiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS presentiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS sketchiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS mindiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS projectiX/ project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS webapps/sketchiX/sketch.html project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\nPASS webapps/sketchiX/shape.html project ZIP export, reviewed exact restore, recovery, corrupt import isolation, virtual-disk round trip and mobile dialog\n"
+    }
+  ],
+  "limitations": [
+    "Checks cover the listed app-format round trips and Project ZIP adapter; they do not prove every possible document can be imported.",
+    "Live model providers, production hosting and browser/codec combinations outside this Linux Chromium run are not qualified."
+  ]
+}

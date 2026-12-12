@@ -1,0 +1,10 @@
+test/**
+scripts/**
+.gitignore
+package-lock.json
+*.vsix
+
+.vscode/**
+bin/.gitkeep
+.codingagentlib-rust/**
+.suite-agent/**

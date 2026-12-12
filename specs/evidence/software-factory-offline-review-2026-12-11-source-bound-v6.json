@@ -1,0 +1,153 @@
+{
+  "format": "rabbithole/software-factory-offline-review/v1",
+  "reviewedAt": "2026-12-11T05:52:48Z",
+  "reviewer": {
+    "role": "Flow Auditor",
+    "independent": true,
+    "method": "Read-only review of the current source, callbacks, policy, documentation, seven reports, and targeted local regression tests.",
+    "liveCandidateReview": false
+  },
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c",
+    "files": 274
+  },
+  "reviewScope": "Deterministic offline orchestration evidence only.",
+  "inputEvidence": [
+    {
+      "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v11.json",
+      "sha256": "fd347ed6c0c14b228990ca28ff39d7642c8d322129a1dee40de1b19912fcf4ab",
+      "sourceBound": true,
+      "recordedOutcome": {
+        "networkRequestAttempts": 0,
+        "localGit": "temporary local repository and bare origin",
+        "fixtures": ["planner", "task executor", "policy check", "reviewer", "GitHub", "confirmations"],
+        "lifecycle": ["plan", "draft-only import", "authorize", "prepare", "execution", "integrate", "checks", "review", "uncertain publication", "not-found reconciliation", "found reconciliation"],
+        "publicationRetries": 0
+      },
+      "demoScriptSha256": "f5a5e9c60c913c2cef5eeb16966e450a67eae7a6df072d1f88331c93ff4a244a"
+    },
+    {
+      "path": "specs/evidence/software-factory-loopback-host-2026-12-11-source-bound-v8.json",
+      "sha256": "578a2c84dd8d6c55c48cf404927e40eb03d49bbe9b41da383bb3baa2dde47c45",
+      "sourceBound": true,
+      "recordedOutcome": "Actual headless CLI/native worker, two local-provider calls, local candidate integration, and one passed Bubblewrap Node check; planning, review, and acceptance use fixtures."
+    },
+    {
+      "path": "specs/evidence/software-factory-webview-probe-2026-12-11-source-bound-v9.json",
+      "sha256": "95a1683d03078918ebae88c6d8bed5be48083a26513af6e0caba3b4df7de1366",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 4,
+      "probeScriptSha256": "77adf64f28b3c1d777c961900d67ead3f979b5bc1e6b9c999af7dfc6010dd741"
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-probe-2026-12-11-source-bound-v8.json",
+      "sha256": "18d3db54c7da63f7fd669c9e9e07545c47ee58b53203d60e2673da0733cd5c85",
+      "sourceBound": true,
+      "status": "passed",
+      "probeScriptSha256": "66767cfb87def0d47351ef559fd8a7006f0401374d091adbfd60c9f8d7da7eaa",
+      "limitation": "Observed Linux Bubblewrap boundary only; broad escape and cross-runtime/platform qualification remain open."
+    },
+    {
+      "path": "specs/evidence/software-factory-bwrap-failclosed-2026-12-11-source-bound-v4.json",
+      "sha256": "46763e7a2600bbe66ba1ae500e99b8e9dd4b8d952451aa3208953961c7a061c5",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 9,
+      "simulatedFailureCases": 3,
+      "probeScriptSha256": "6aa0a6086ad59f5caec393ec6d74e2d1eda1e09cd33cf27d4d418eff3a790a50"
+    },
+    {
+      "path": "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v13.json",
+      "sha256": "e86f6e71ffcf23595408ed5c438288d97b3b197a1900fadd2dd31b65b1800b12",
+      "sourceBound": true,
+      "status": "passed",
+      "checks": 26,
+      "artifact": {
+        "sha256": "23c5e5a0faff03624d4d7848965f8af235691649872e31e83a6bdac32c491e25",
+        "bytes": 7130705
+      },
+      "harnessSha256": "c73c85b5b1c95472dd606ed3fecf663905ca61411ab2801757aeadf25e5d11f3",
+      "limitation": "Local model and GitHub CLI fixtures; no real PR, live-provider quality, or human release decision."
+    },
+    {
+      "path": "specs/evidence/software-factory-policy-bundle-2026-12-11-source-bound-v1.json",
+      "sha256": "b8baaa532b940fa414e0ba5c77bd2e850315b43fe2dc4f1597f770fd542da281",
+      "sourceBound": true,
+      "recordedStatus": "passed",
+      "recordedCandidateSha": "99ba494c93fcbf3990d05a2c93abb359ae536395",
+      "recordedChecks": {
+        "javascriptSandboxCompatibleSuite": 160,
+        "python": 51,
+        "rust": 7
+      },
+      "policySha256": "02a9d8497aebe725126abd0f4a45a3b3dd90f1429876e4ebffb11a60e35df29b",
+      "limitation": "The report records the outputs and hashes, but the isolated scratch candidate commit is not present in this checkout for independent tree reconstruction."
+    }
+  ],
+  "reviewedCriteria": [
+    {
+      "criterion": "The reports bind to the current extension source and nested artifact hashes match.",
+      "result": "pass",
+      "evidence": "Recomputed release-provenance sourceIdentity(): commit ce3a2225886ae461e06474ef5176b7a18a6ba9d1, scope codingagentlib/vscode, SHA-256 c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c, 274 files. All seven reports record the same source identity. The offline, webview, Bubblewrap, fail-closed, VSIX, harness, and policy-file hashes match the current files."
+    },
+    {
+      "criterion": "The offline report is correctly scoped as fixture orchestration and does not misstate simulated receipts as live evidence.",
+      "result": "pass",
+      "evidence": "The report records zero network attempts, real temporary local Git/worktree actions, and explicit fixture labels for model, task, check, review, GitHub, and confirmation behavior. The demo script replaces HTTP(S), TCP, and fetch entry points with a deny callback and uses a temporary local bare origin."
+    },
+    {
+      "criterion": "The offline lifecycle covers publication uncertainty and safe reconciliation without automatic retry.",
+      "result": "pass",
+      "evidence": "The report records both not-found and matching-publication reconciliation outcomes, with zero publication retries; no real PR is represented as created."
+    },
+    {
+      "criterion": "Factory Git, sandbox, and lease safety paths are supported by current code and targeted tests.",
+      "result": "pass",
+      "evidence": "Factory Git scans effective repository and linked-worktree configuration, disables host hooks, and pins the inspected remote URL into network-operation arguments. Targeted current-source tests passed 3/3 for hooks, worktree-config deny coverage, and URL pinning. Task, factory, and setup stale leases are preserved for manual recovery and owner identity is checked on release; lease tests passed 5/5. Sandbox tests passed 3/3 for trusted Rustup executable resolution, read-only toolchain exposure, and the read-only Playwright cache."
+    },
+    {
+      "criterion": "The configured Bubblewrap policy bundle is reported without promoting it into broader release qualification.",
+      "result": "pass_with_limit",
+      "evidence": "The source-bound policy-bundle report records all three configured commands passing against candidate SHA 99ba494c93fcbf3990d05a2c93abb359ae536395. Its JS suite used sandbox-compatible mode and skipped only the nested-Bubblewrap integration case; the current-source loopback host report and test callback separately exercise the real host integration. The scratch candidate commit is unavailable here, so its full tree was not reconstructed."
+    },
+    {
+      "criterion": "Documentation names the remaining qualification gates and limits acceptance to offline orchestration.",
+      "result": "pass",
+      "evidence": "The spec/status report leave requirement-map quality, shared-board fencing and shared run state, live provider/GitHub behavior, real human acceptance, broader Linux sandbox qualification, and other platforms open."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "location": "specs/evidence/software-factory-policy-bundle-2026-12-11-source-bound-v1.json: candidate.sha",
+      "evidence": "The report records candidate SHA 99ba494c93fcbf3990d05a2c93abb359ae536395 as an isolated scratch snapshot, but `git cat-file` cannot resolve that commit in the reviewed checkout. The report source and policy hashes match; the full candidate tree is not retained here for independent reconstruction.",
+      "impact": "The recorded 160 JavaScript, 51 Python, and 7 Rust pass results cannot be independently replayed against the exact scratch tree from this checkout. This does not affect the separate offline-demo evidence or its accepted scope.",
+      "correction": "For future policy-bundle qualification, retain the isolated candidate snapshot or an independently verifiable full-tree digest/provenance record alongside the report."
+    },
+    {
+      "severity": "low",
+      "location": "specs/SOFTWARE-FACTORY-SPEC.md:342-343",
+      "evidence": "After this v6 receipt was written, the spec still says the Flow Auditor review 'is being refreshed'.",
+      "impact": "The status sentence becomes stale once the current review receipt exists; it does not change the offline evidence or its scope.",
+      "correction": "When updating documentation, replace the in-progress wording with the v6 receipt's offline-only verdict and limitations."
+    }
+  ],
+  "verdict": "approved",
+  "recommendation": "Accept the source-bound deterministic offline orchestration evidence scope only. The policy-bundle results remain recorded, host-specific evidence and do not establish release readiness.",
+  "requiredChecksRemaining": [
+    "Requirement-map quality benchmark and independent evaluation.",
+    "Provider-enforced shared-board fencing plus shared run-state/manifests and multi-install race qualification.",
+    "Live model quality, real candidate review, actual human acceptance of live PR evidence, and real GitHub publication/reconciliation.",
+    "Broader Linux sandbox escape/runtime qualification and supported-platform qualification.",
+    "Retain or independently reconstruct the policy-bundle scratch candidate before relying on its reported passes as reproducible full-repository evidence."
+  ],
+  "limitations": [
+    "The offline demo uses fixture callbacks for planning, task execution, policy checks, review, GitHub outcomes, and confirmations; only temporary local Git/worktree operations are real.",
+    "The loopback, webview, Bubblewrap, fail-closed, VSIX, and policy-bundle reports provide only the platform and fixture coverage stated in each report.",
+    "The policy bundle report embeds command receipts and hashes, but its isolated candidate tree is absent from this checkout; this review did not rerun the full policy bundle.",
+    "This receipt does not establish production readiness, live-provider/GitHub acceptance, a real PR, live human acceptance, shared-board ownership, or broad sandbox qualification."
+  ]
+}

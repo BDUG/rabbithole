@@ -1,0 +1,147 @@
+{
+  "format": "software-factory-policy-bundle-run/v1",
+  "createdAt": "2026-12-11T05:44:06.701Z",
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c",
+    "files": 274
+  },
+  "candidate": {
+    "sha": "99ba494c93fcbf3990d05a2c93abb359ae536395",
+    "snapshotCommit": true,
+    "repository": "isolated local scratch snapshot",
+    "branch": "main"
+  },
+  "policy": {
+    "path": ".github/software-factory-policy.json",
+    "sha256": "02a9d8497aebe725126abd0f4a45a3b3dd90f1429876e4ebffb11a60e35df29b",
+    "checks": 3
+  },
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v22.22.1"
+  },
+  "sandbox": {
+    "profile": "linux-bubblewrap-workspace-v1",
+    "bubblewrapPath": "/usr/bin/bwrap",
+    "bubblewrapVersion": "bubblewrap 0.11.1",
+    "executables": [
+      {
+        "name": "cargo",
+        "path": "/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo"
+      },
+      {
+        "name": "node",
+        "path": "/usr/bin/node"
+      },
+      {
+        "name": "python3",
+        "path": "/usr/bin/python3.14"
+      }
+    ],
+    "readOnlyRuntimePaths": [
+      {
+        "name": "Playwright browser cache",
+        "hostPath": "/home/bdug/.cache/ms-playwright",
+        "sandboxPath": "/tmp/home/.cache/ms-playwright"
+      },
+      {
+        "name": "Rustup toolchain",
+        "hostPath": "/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin",
+        "sandboxPath": "/rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin"
+      },
+      {
+        "name": "Rustup toolchain",
+        "hostPath": "/home/bdug/.rustup/toolchains/nightly-2026-06-01-x86_64-unknown-linux-gnu/bin",
+        "sandboxPath": "/rustup/toolchains/nightly-2026-06-01-x86_64-unknown-linux-gnu/bin"
+      },
+      {
+        "name": "Rustup toolchain",
+        "hostPath": "/home/bdug/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/bin",
+        "sandboxPath": "/rustup/toolchains/nightly-x86_64-unknown-linux-gnu/bin"
+      }
+    ],
+    "writablePaths": [
+      "/workspace",
+      "/tmp"
+    ],
+    "network": "unshared"
+  },
+  "checks": [
+    {
+      "name": "Suite JavaScript unit gate (sandbox-compatible mode)",
+      "command": "node",
+      "args": [
+        "scripts/verify-suite.cjs",
+        "--factory-policy-check"
+      ],
+      "cwd": ".",
+      "resolvedExecutable": "/usr/bin/node",
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "startedAt": 1796967713399,
+      "finishedAt": 1796967830830,
+      "candidateSha": "99ba494c93fcbf3990d05a2c93abb359ae536395",
+      "output": "Prepared canonical host JavaScript helpers.\nPASS scripts/verify-configmanager.cjs (13885 ms)\nPASS codingagentlib/vscode/test/software-factory-cli.test.cjs (913 ms)\nPASS scripts/demo-software-factory-offline.cjs (985 ms)\nPASS codingagentlib/vscode/test/extension.test.cjs (117 ms)\nPASS codingagentlib/vscode/test/multiplexer-browser-host.test.cjs (111 ms)\nPASS codingagentlib/vscode/test/multiplexer-model.test.cjs (150 ms)\nPASS codingagentlib/vscode/test/multiplexer-cli-supervisor.test.cjs (1983 ms)\nPASS codingagentlib/vscode/test/multiplexer-view.test.cjs (1247 ms)\nPASS codingagentlib/vscode/test/task-worktrees.test.cjs (1494 ms)\nPASS codingagentlib/vscode/test/web-models.test.cjs (138 ms)\nPASS codingagentlib/vscode/test/web-browser.test.cjs (43005 ms)\nPASS codingagentlib/vscode/test/web-response-picker.test.cjs (187 ms)\nPASS scripts/verify-web-provider-browser.cjs (13334 ms)\nPASS codingagentlib/javascript/result-judge-test.cjs (102 ms)\nPASS codingagentlib/javascript/local-judge-test.cjs (239 ms)\nPASS codingagentlib/javascript/database-test.cjs (94 ms)\nPASS shared-suite/review-delta-test.cjs (85 ms)\nPASS shared-suite/notebook-draft-test.cjs (95 ms)\nPASS shared-suite/catalogue/preferences-test.cjs (90 ms)\nPASS codingagentlib/javascript/task-planning-test.cjs (118 ms)\nPASS codingagentlib/javascript/revision-conflict-test.cjs (234 ms)\nPASS shared-suite/change-review-test.cjs (121 ms)\nPASS shared-agent/failures-test.cjs (118 ms)\nPASS shared-agent/launch-recovery-test.cjs (89 ms)\nPASS webapps/mergiX/model-test.cjs (144 ms)\nPASS shared-suite/skill-flow/library-test.cjs (86 ms)\nPASS codingagentlib/javascript/graph-query-test.cjs (91 ms)\nPASS codingagentlib/javascript/graph-store-test.cjs (178 ms)\nPASS shared-suite/skill-flow/model-test.cjs (84 ms)\nPASS codingagentlib/javascript/mosaic-memory-test.cjs (109 ms)\nPASS codingagentlib/javascript/mcp-frame-test.cjs (758 ms)\nPASS codingagentlib/javascript/mcp-transports-test.cjs (196 ms)\nPASS codingagentlib/javascript/coding-test.cjs (398 ms)\nPASS codingagentlib/javascript/core-test.cjs (122 ms)\nPASS codingagentlib/javascript/node-store-test.cjs (117 ms)\nPASS codingagentlib/javascript/executable-test.cjs (89 ms)\nPASS codingagentlib/javascript/command-resolution-test.cjs (288 ms)\nPASS shared-suite/catalogue/core-test.cjs (93 ms)\nPASS shared-agent/evidence-performance-test.cjs (93 ms)\nPASS shared-ai/attachment-performance-test.cjs (85 ms)\nPASS shared-agent/context-performance-test.cjs (88 ms)\nPASS codingagentlib/vscode/test/history-performance.test.cjs (195 ms)\nPASS codingagentlib/vscode/test/specification.test.cjs (160 ms)\nPASS shared-suite/office-catalogue-test.cjs (104 ms)\nPASS shared-ai/native-starters-test.cjs (82 ms)\nPASS shared-suite/review-test.cjs (94 ms)\nPASS shared-suite/task-board-test.cjs (92 ms)\nPASS codingagentlib/javascript/collaboration-context-test.cjs (105 ms)\nPASS codingagentlib/javascript/collaboration-test.cjs (124 ms)\nPASS shared-agent/decision-guidance-test.cjs (118 ms)\nPASS shared-agent/completion-state-test.cjs (115 ms)\nPASS shared-suite/notebook-test.cjs (83 ms)\nPASS shared-agent/failure-budget-test.cjs (92 ms)\nPASS shared-agent/batch-recovery-test.cjs (92 ms)\nPASS shared-agent/parallel-read-test.cjs (84 ms)\nPASS codingagentlib/javascript/tool-routing-test.cjs (99 ms)\nPASS shared-suite/native-refinements-test.cjs (91 ms)\nPASS shared-suite/quality-baseline-test.cjs (86 ms)\nPASS webapps/shelliX/resolutions-test.cjs (131 ms)\nPASS shared-agent/cycle-detection-test.cjs (273 ms)\nPASS shared-agent/output-review-test.cjs (90 ms)\nPASS shared-agent/failure-recovery-test.cjs (96 ms)\nPASS shared-suite/content-hub-test.cjs (105 ms)\nPASS shared-suite/offline-review-test.cjs (84 ms)\nPASS shared-ai/prompt-library-test.cjs (87 ms)\nPASS shared-suite/selective-review-test.cjs (86 ms)\nPASS shared-suite/templates-test.cjs (85 ms)\nPASS shared-suite/quality-test.cjs (86 ms)\nPASS shared-suite/search-options-test.cjs (94 ms)\nPASS shared-agent/http-trace-test.cjs (903 ms)\nPASS shared-agent/execution-budget-test.cjs (100 ms)\nPASS shared-agent/follow-up-evidence-test.cjs (90 ms)\nPASS shared-agent/model-transport-test.cjs (122 ms)\nPASS shared-agent/request-log-test.cjs (128 ms)\nPASS webapps/shelliX/cycle-test.cjs (90 ms)\nPASS shared-suite/hub-core-test.cjs (90 ms)\nPASS codingagentlib/javascript/embedded-test.cjs (129 ms)\nPASS codingagentlib/javascript/integration-test.cjs (126 ms)\nPASS webapps/codeiX/ai-exclusions-test.cjs (82 ms)\nPASS codingagentlib/javascript/local-test.cjs (2186 ms)\nPASS webapps/colabriX/model-test.cjs (152 ms)\nPASS shared-ai/multimodal-test.cjs (138 ms)\nPASS shared-agent/response-recovery-test.cjs (93 ms)\nPASS webapps/designiX/model-test.cjs (92 ms)\nPASS shared-agent/planning-test.cjs (83 ms)\nPASS shared-agent/independent-review-test.cjs (85 ms)\nPASS evaluations/coding-agent/test.cjs (8850 ms)\nPASS evaluations/coding-agent/fixtures-test.cjs (1362 ms)\nPASS evaluations/coding-agent/metrics-test.cjs (89 ms)\nPASS webapps/presentiX/animation-test.cjs (108 ms)\nPASS shared-ai/input-ste-test.cjs (88 ms)\nPASS webapps/sheetiX/functions-test.cjs (93 ms)\nPASS shared-agent/context-recovery-test.cjs (84 ms)\nPASS shared-suite/command-preferences-test.cjs (88 ms)\nPASS shared-suite/disk-zip-test.cjs (111 ms)\nPASS shared-suite/project-zip-test.cjs (3770 ms)\nPASS shared-suite/editing-workflows-test.cjs (84 ms)\nPASS webapps/photiX/model-test.cjs (82 ms)\nPASS shared-suite/action-sequence-test.cjs (83 ms)\nPASS shared-suite/action-presets-test.cjs (80 ms)\nPASS webapps/codeiX/tauri-export-test.cjs (83 ms)\nPASS shared-agent/brief-test.cjs (82 ms)\nPASS shared-agent/trace-test.cjs (98 ms)\nPASS shared-agent/response-parse-test.cjs (151 ms)\nPASS shared-ai/paging-takeover-test.cjs (158 ms)\nPASS shared-ai/paging-normalize-test.cjs (145 ms)\nPASS shared-ai/paging-final-test.cjs (148 ms)\nPASS shared-ai/paging-resilience-test.cjs (2421 ms)\nPASS shared-ai/paging-repair-test.cjs (143 ms)\nPASS shared-agent/acceptance-test.cjs (99 ms)\nPASS shared-agent/workflows-test.cjs (93 ms)\nPASS webapps/automatextiX/contract-test.cjs (90 ms)\nPASS webapps/automatextiX/ai-rounds-test.cjs (185 ms)\nPASS webapps/automatextiX/task-configuration-test.cjs (148 ms)\nPASS webapps/automatextiX/agent-task-test.cjs (96 ms)\nPASS webapps/automatextiX/agent-task-runtime-test.cjs (156 ms)\nPASS webapps/automatextiX/performance-test.cjs (267 ms)\nPASS webapps/automatextiX/call-steps-test.cjs (166 ms)\nPASS webapps/automatextiX/engine-test.cjs (384 ms)\nPASS webapps/automatextiX/workspace-files-test.cjs (180 ms)\nPASS webapps/codeiX/project-test.cjs (118 ms)\nPASS webapps/mindiX/model-test.cjs (96 ms)\nPASS webapps/presentiX/project-test.cjs (120 ms)\nPASS webapps/projectiX/model-test.cjs (95 ms)\nPASS webapps/reportiX/report-test.cjs (105 ms)\nPASS webapps/sheetiX/formulas-test.cjs (90 ms)\nPASS webapps/sketchiX/artwork-model-test.cjs (92 ms)\nPASS webapps/sketchiX/model-test.cjs (95 ms)\nPASS webapps/sketchiX/uml-test.cjs (88 ms)\nPASS webapps/sketchiX/gsn-test.cjs (96 ms)\nPASS webapps/sketchiX/sysml-test.cjs (111 ms)\nPASS webapps/vidiX/model-test.cjs (90 ms)\nPASS webapps/vidiX/editing-test.cjs (91 ms)\nPASS shared-ai/paging-test.cjs (150 ms)\nPASS shared-ai/paging-workflow-test.cjs (1183 ms)\nPASS shared-agent/loop-test.cjs (1489 ms)\nPASS shared-agent/react-test.cjs (103 ms)\nPASS shared-agent/resume-test.cjs (100 ms)\nPASS shared-agent/checks-test.cjs (101 ms)\nPASS shared-agent/context-test.cjs (652 ms)\nPASS shared-agent/progress-test.cjs (96 ms)\nPASS shared-agent/steering-test.cjs (94 ms)\nPASS webapps/vidiX/designs-test.cjs (93 ms)\nPASS shared-suite/workspace-core-test.cjs (86 ms)\nPASS shared-suite/capabilities-test.cjs (109 ms)\nPASS shared-suite/editing-actions-test.cjs (98 ms)\nPASS shared-suite/bulk-edit-test.cjs (96 ms)\nPASS shared-suite/bulk-transfer-test.cjs (94 ms)\nPASS shared-suite/productivity-test.cjs (93 ms)\nPASS shared-suite/variants-test.cjs (95 ms)\nPASS webapps/sheetiX/fill-test.cjs (83 ms)\nPASS webapps/textiX/embedded-test.cjs (356 ms)\nPASS webapps/markiX/model-test.cjs (113 ms)\nPASS webapps/cncfiX/model-test.cjs (123 ms)\nPASS webapps/graphiX/model-test.cjs (83 ms)\nPASS codingagentlib/javascript/providers-test.cjs (96 ms)\nPASS codingagentlib/javascript/protocols-test.cjs (99 ms)\nPASS codingagentlib/javascript/beyond-react-test.cjs (91 ms)\nPASS webapps/formiX/model-test.cjs (119 ms)\nPASS webapps/muxiX/model-test.cjs (94 ms)\n160 checks, 0 failures.\n",
+      "reason": ""
+    },
+    {
+      "name": "Python SDK and server gate",
+      "command": "python3",
+      "args": [
+        "-m",
+        "unittest",
+        "codingagentlib.test_core",
+        "codingagentlib.test_beyond_react",
+        "codingagentlib.test_react",
+        "codingagentlib.test_memory_architectures",
+        "codingagentlib.test_memory_manager",
+        "codingagentlib.test_pyenv_harness",
+        "codingagentlib.test_providers",
+        "server.agent_skills_test",
+        "server.skill_catalog_test",
+        "desktop-tauri/scripts/test_prepare.py"
+      ],
+      "cwd": ".",
+      "resolvedExecutable": "/usr/bin/python3.14",
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "startedAt": 1796967830830,
+      "finishedAt": 1796967846603,
+      "candidateSha": "99ba494c93fcbf3990d05a2c93abb359ae536395",
+      "output": "...................................................\n----------------------------------------------------------------------\nRan 51 tests in 15.635s\n\nOK\n",
+      "reason": ""
+    },
+    {
+      "name": "Rust SDK gate",
+      "command": "cargo",
+      "args": [
+        "test",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "codingagentlib/rust/Cargo.toml",
+        "--test",
+        "core",
+        "--test",
+        "beyond_react"
+      ],
+      "cwd": ".",
+      "resolvedExecutable": "/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+      "status": "passed",
+      "exitCode": 0,
+      "timedOut": false,
+      "startedAt": 1796967846603,
+      "finishedAt": 1796967846701,
+      "candidateSha": "99ba494c93fcbf3990d05a2c93abb359ae536395",
+      "output": "\nrunning 1 test\ntest state_graph_and_tree_search_and_agentless_work ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 6 tests\ntest internet_research_ssrf_focus_injection_and_budget ... ok\ntest mcp_requires_trust_and_command_permission ... ok\ntest embedded_migration_preserves_host_context ... ok\ntest decision_mode_assist_and_gate ... ok\ntest replay_streams_uncertainty_and_delegation ... ok\ntest shared_sdk_conformance ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s\n\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s\n     Running tests/beyond_react.rs (codingagentlib/rust/target/debug/build/codingagentlib/c36168502004e937/out/beyond_react-c36168502004e937)\n     Running tests/core.rs (codingagentlib/rust/target/debug/build/codingagentlib/95784305a502019e/out/core-95784305a502019e)\n",
+      "reason": ""
+    }
+  ],
+  "passed": true,
+  "scope": "Configured policy commands executed by software-factory.cjs runRequiredChecks against a clean isolated source snapshot using the real Linux Bubblewrap sandbox. The JavaScript suite used its sandbox-compatible mode and skipped only the nested-Bubblewrap integration case, which was run separately on the host. No model provider or GitHub CLI was invoked. This is local-host check-bundle evidence; it does not qualify provider quality, shared-board fencing, live PR publication, or human release acceptance."
+}

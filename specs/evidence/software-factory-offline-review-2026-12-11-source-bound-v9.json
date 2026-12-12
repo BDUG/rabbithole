@@ -1,0 +1,185 @@
+{
+  "format": "rabbithole/software-factory-offline-review/v1",
+  "reviewedAt": "2026-12-11T07:30:09Z",
+  "reviewer": {
+    "role": "Flow Auditor",
+    "independent": true,
+    "method": "Read-only review of the current offline-flow evidence, policy-bundle runner/report, benchmark scorer, regression test, template and documentation. Recomputed the current extension source identity; verified report, runner, scorer, test, template, policy, Git bundle and dependency archive hashes; fetched the bundle into an isolated bare repository without checkout and reconstructed its candidate manifest from Git objects; safely extracted the dependency archive after validating paths and symlink targets, then recomputed the dependency-tree digest. Inspected but did not execute candidate code or rerun policy commands, repository tests, providers, GitHub or external services.",
+    "externalProviderReview": false
+  },
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c",
+    "files": 274
+  },
+  "reviewScope": "The user accepted deterministic offline orchestration only. This review approves that bounded scope and the recorded Linux x64 policy-check qualification as supporting offline evidence. It does not approve production or release readiness.",
+  "priorReview": {
+    "path": "specs/evidence/software-factory-offline-review-2026-12-11-source-bound-v8.json",
+    "sha256": "69304b16dbfc5b1c36f17ef5e34b397aa0e23ce8033162161c9ac0e1a980795c",
+    "verdict": "approved",
+    "scope": "Deterministic offline orchestration only; reviewed the current factory callbacks and the preceding v9 policy-bundle candidate."
+  },
+  "reviewCommands": [
+    "sha256sum on the v11 policy report, candidate Git bundle, dependency archive, scorer, scorer regression, template, policy runner, runner regression, policy file and package-lock.",
+    "git bundle verify specs/evidence/software-factory-policy-candidate-2026-12-11-source-bound-v11.bundle",
+    "In a fresh /tmp bare repository with system/global Git configuration disabled: git fetch of the v11 bundle at its reported commit; git rev-parse FETCH_HEAD and FETCH_HEAD^{tree}; git ls-tree -rz --full-tree; git cat-file blob for every listed file; independent calculation of source-file-list and tree-manifest SHA-256 values.",
+    "Read-only inspection of the v11 dependency tar member names and link targets; extraction into a fresh /tmp directory after confirming archive paths remain under codingagentlib/vscode/node_modules and symlinks remain inside that root; independent Node filesystem walk to reproduce the recorded dependency-tree digest.",
+    "rg -n '^test\\(' scripts/qualification/software-factory-map-score.test.cjs and read-only inspection of scorer, test cases, template, current spec and status/index diffs against candidate Git blobs.",
+    "No policy command or test suite was executed during this review."
+  ],
+  "inputEvidence": [
+    {
+      "path": "specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v11.json",
+      "sha256": "fd347ed6c0c14b228990ca28ff39d7642c8d322129a1dee40de1b19912fcf4ab",
+      "sourceBound": true,
+      "outcome": "The report records zero network request attempts and real temporary local Git/worktree operations; planning, task execution, checks, review, GitHub behavior and confirmations are fixture controlled."
+    },
+    {
+      "path": "specs/evidence/software-factory-offline-review-2026-12-11-source-bound-v8.json",
+      "sha256": "69304b16dbfc5b1c36f17ef5e34b397aa0e23ce8033162161c9ac0e1a980795c",
+      "sourceBound": true,
+      "outcome": "Prior independent offline-scope review of the factory callbacks and evidence set; does not establish live service behavior."
+    },
+    {
+      "path": "specs/evidence/software-factory-policy-bundle-2026-12-11-source-bound-v11.json",
+      "sha256": "f5439b843d7ecbd2d918ca35101eeccb85984cbada25ec05b5c1ed03ade25e76",
+      "sourceBound": true,
+      "status": "passed_as_recorded",
+      "runner": {
+        "path": "scripts/qualification/software-factory-policy-bundle.cjs",
+        "sha256": "313fb07d18a0cc28ec4df1711ec17ed394269f81c26abf8e4f26e0354bf84660"
+      },
+      "runnerRegression": {
+        "path": "scripts/qualification/software-factory-policy-bundle.test.cjs",
+        "sha256": "fa2f278140c1e6fbb815a823159e4801a5aedab500c44e98ee6bc3cd03c79488",
+        "recordedInSuite": "Passed in the recorded v11 suite output."
+      },
+      "source": {
+        "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+        "scope": "codingagentlib/vscode",
+        "sha256": "c286e3dbeaeda8b5a4ccfd1362373b70ab787c1b165c10502b209d3b90ffb62c",
+        "files": 274
+      },
+      "candidate": {
+        "commit": "2ba22eaed3a0a4d9c3b4d25aacde7065e5a26576",
+        "tree": "f22163cbf19bbdab07345915296f238416c158f3",
+        "files": 1742,
+        "manifestSha256": "e14ad4608aec3ef8112308cbc7b34d6a442c9eb30b20611356d5955cda9d5a4e",
+        "sourceFileListSha256": "e0dff2175490b3cf7f2291ea082ec543f996465a0cedd1eaab96c095fb579a6e",
+        "untrackedFilesExplicitlyIncluded": 123,
+        "priorPolicyArtifactsExcluded": 15,
+        "credentialScan": "The report records a clean 1,742-file scan for known credential paths and high-confidence token patterns; this is not exhaustive."
+      },
+      "bundle": {
+        "path": "specs/evidence/software-factory-policy-candidate-2026-12-11-source-bound-v11.bundle",
+        "sha256": "e8806336ffe64b99101d1c6e3f48506a7b55601048439baed1fc41daa7847eb5",
+        "independentReplay": "A fresh no-checkout bare Git replay restored commit 2ba22eaed3a0a4d9c3b4d25aacde7065e5a26576 and tree f22163cbf19bbdab07345915296f238416c158f3. Reconstructed 1,742-file manifest SHA-256 e14ad4608aec3ef8112308cbc7b34d6a442c9eb30b20611356d5955cda9d5a4e and source-file-list SHA-256 e0dff2175490b3cf7f2291ea082ec543f996465a0cedd1eaab96c095fb579a6e; both match the report."
+      },
+      "dependencyArchive": {
+        "path": "specs/evidence/software-factory-policy-dependencies-2026-12-11-source-bound-v11.tar.gz",
+        "sha256": "7800d5bc419968d482303e90dadbbb3bd2f0834e5ce8fa907c2faa66378621bf",
+        "independentReplay": "Archive SHA-256 matched. Safe extraction reproduced 8,641 filesystem entries, including 8,633 files and 8 symlinks; no archive path or symlink target escaped codingagentlib/vscode/node_modules. Recomputed dependency-tree SHA-256 0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb, matching both recorded archive replay and runtime dependency hashes."
+      },
+      "runtimeDependencies": {
+        "packageLockSha256": "a4085b889bf96537e48ac4d5d0d213428289bedf2f50e1fa9167225ba6f6333d",
+        "candidateBlobMatched": true,
+        "dependencyTreeSha256": "0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb"
+      },
+      "recordedChecks": {
+        "javascriptSandboxCompatibleSuite": "162 checks, 0 failures; output includes PASS for the policy-bundle and map-scorer regression files. The nested-Bubblewrap integration is skipped in this mode and reported separately as a host run.",
+        "python": "51 tests passed",
+        "rust": "7 tests passed"
+      }
+    }
+  ],
+  "scorerReview": {
+    "scorer": {
+      "path": "scripts/qualification/software-factory-map-score.cjs",
+      "sha256": "344ea30e6e543ba72d6e3dad29e3ea20227a2971576b8f771cf86b7b1cb6c0e2",
+      "candidateBlobMatched": true
+    },
+    "regressionTest": {
+      "path": "scripts/qualification/software-factory-map-score.test.cjs",
+      "sha256": "e61372edf4b064080acba3d088ffa03f6061d0228fdec8436f24ef4d1edb0981",
+      "candidateBlobMatched": true,
+      "testDeclarations": 11,
+      "recordedInSuite": "PASS scripts/qualification/software-factory-map-score.test.cjs appears in the v11 162-check suite output; this review did not rerun it."
+    },
+    "template": {
+      "path": "specs/SOFTWARE-FACTORY-MAP-QUALIFICATION-TEMPLATE.json",
+      "sha256": "ef11aa250340730d8e26429be05cbb40b9ec2aca76f2bb4b9d2aca8cf3eb4bbe",
+      "candidateBlobMatched": true,
+      "status": "empty qualification template; no benchmark quality result is established"
+    },
+    "policy": {
+      "path": ".github/software-factory-policy.json",
+      "sha256": "02a9d8497aebe725126abd0f4a45a3b3dd90f1429876e4ebffb11a60e35df29b",
+      "candidateBlobMatched": true
+    },
+    "verifiedBehavior": [
+      "The manifest requires repository-relative path and SHA-256 values for specifications, policies, approval evidence, each of two reviewer maps, the adjudicated map and generated plan.",
+      "The artifact collector includes those roles. Validation rejects absolute, backslash, empty, dot and dot-dot path components, conflicting hashes for one path, linked path components, non-regular files and file bytes whose SHA-256 differs from the manifest.",
+      "Regression cases cover content changes to a specification, generated plan and reviewer map, path traversal, a symlinked artifact, and missing reference-map, adjudication and plan paths. The implementation uses the same component-wise lstat and byte-hash path for all retained artifact roles.",
+      "The scorer's status is passed_pending_human_review; report output retains an input-manifest hash, scorer hash, verified artifact list, and an explicit pending human release decision."
+    ],
+    "limits": [
+      "The regression suite does not contain a separate content-mutation case for the adjudicated map, although the generic artifact collector and validator include it; adding a direct case would improve role-specific coverage.",
+      "Hash and symlink validation is a point-in-time filesystem check, not a transactional snapshot against concurrent filesystem mutation.",
+      "The scorer explicitly cannot prove approval authority or truth, reviewer independence or blinding, or semantic correctness of judgments. The empty template is not a completed requirement-map benchmark."
+    ]
+  },
+  "reviewedCriteria": [
+    {
+      "criterion": "The v11 report is bound to the exact candidate and its recorded check count is current in the candidate artifacts.",
+      "result": "pass",
+      "evidence": "Replayed the bundle to the recorded commit/tree and independently matched its 1,742-file manifest and file-list hashes. The candidate blobs for scorer, 11-test regression file, template, runner, runner regression, policy and package-lock match their current hashes. The report's embedded suite output says 162 checks, 0 failures and includes both qualification regression files; Python and Rust outputs report 51 and 7 passing tests."
+    },
+    {
+      "criterion": "The dependency archive reconstructs the exact separate runtime tree without unsafe archive paths.",
+      "result": "pass",
+      "evidence": "Rehashed the archive and safely extracted it after validating member paths and symlink targets. The independent filesystem walk matched 8,641 entries, 8,633 files and tree SHA-256 0e1df6dcb0e2372ea0fdb8714608fd9ed56d6dc1b57f5be763561e7c85f18acb."
+    },
+    {
+      "criterion": "The corrected scorer binds the added benchmark artifacts and fails closed on static path, symlink and content-integrity errors.",
+      "result": "pass_with_limit",
+      "evidence": "Static inspection confirms the generic path and SHA-256 validation includes reviewer maps, adjudicated maps and generated plans. Regression coverage verifies a changed reviewer map and generated plan are rejected, along with traversal, symlink and missing-path cases. A direct adjudicated-map byte-mismatch regression is absent, and concurrent filesystem mutation is not prevented transactionally."
+    },
+    {
+      "criterion": "Candidate and current documentation describe the scorer scope and recorded evidence without promoting an empty benchmark or fixture run as live acceptance.",
+      "result": "pass_with_limit",
+      "evidence": "The candidate contains the updated scorer/schema and retained-artifact documentation plus prior v10 evidence. Current spec, README and status-report links identify v11. Their diff from candidate documentation is limited to post-generation report/candidate identities, counts, untracked-file totals and the v11 scorer summary; the actual scorer guidance is present in the candidate. The template remains empty, and current status says independent review was pending before this receipt."
+    },
+    {
+      "criterion": "The approved claim remains bounded to deterministic offline orchestration and recorded Linux x64 checks.",
+      "result": "pass_with_limit",
+      "evidence": "The offline demo report records zero network attempts and labels model, check, review, GitHub and confirmation outcomes as fixtures. The policy report states that no model provider or GitHub CLI is invoked and limits its qualification to the exact Linux x64 candidate."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "location": "scripts/qualification/software-factory-map-score.test.cjs:168-212,224-234",
+      "evidence": "The artifact-byte regression mutates a specification, generated plan and reviewer map, while the path-required case removes the adjudicated-map path. It does not mutate adjudicatedReferenceMap bytes and assert hash rejection, although the generic artifact collector and validator include that role.",
+      "impact": "A future regression that accidentally omits only the adjudicated-map role from byte verification could escape the current direct content-mutation tests.",
+      "correction": "Add a regression that changes the retained adjudicatedReferenceMap file bytes and asserts that validateArtifactFiles rejects the mismatch."
+    }
+  ],
+  "verdict": "approved",
+  "recommendation": "Accept the deterministic offline orchestration scope only. The v11 candidate and dependency archive independently reconstruct to the report's recorded hashes, and the corrected scorer's retained-artifact binding is present in the candidate and reported as passing. Treat suite results as recorded Linux x64 qualification; this review did not rerun them and the requirement-map benchmark remains uncompleted. This is not production or release readiness approval.",
+  "requiredChecksRemaining": [
+    "Update specs/SOFTWARE-FACTORY-SPEC.md, specs/README.md and specs/APPS-STATUS-REPORT.md to link this v9 receipt and state its offline-only verdict; preserve the distinction between the post-run current docs and the exact older documentation bytes in the v11 candidate, then run the documentation index, evidence-link and diff checks.",
+    "Complete and independently review a real requirement-map benchmark using approved specs/policies, retained approval evidence, independently blinded reference maps, adjudication and measured acceptance thresholds; the current template is empty.",
+    "Qualify provider-enforced shared-board fencing and run-state ownership across installations, including concurrent starts, stale writers and lease takeover.",
+    "Collect live model quality, GitHub publication/reconciliation, real PR and human release-acceptance evidence; no independent live review is possible from the current fixture-only evidence.",
+    "Complete broader Linux sandbox escape/runtime and supported-platform qualification."
+  ],
+  "limitations": [
+    "Offline demo planning, task execution, checks, review, GitHub behavior and confirmations are fixtures; zero network attempts and local Git/worktree operations are bounded to that deterministic run.",
+    "The policy report's 162 JavaScript, 51 Python and 7 Rust passing outcomes are recorded evidence. This review reconstructed its candidate and dependency artifacts but did not rerun the gates or policy commands.",
+    "The candidate documentation predates the post-run updates that link v11 evidence; differences were limited to evidence identities/counts and summary wording, while scorer schema guidance and implementation are included in the candidate.",
+    "The credential scan uses known-path and high-confidence pattern checks and is not exhaustive.",
+    "The scorer validates retained bytes and structural fields, not approval authority, reviewer independence/blinding, or semantic judgments. It leaves human release review pending.",
+    "No live provider, GitHub, real PR, human acceptance, production readiness, shared-board ownership, broad sandbox qualification or cross-platform readiness is established."
+  ]
+}

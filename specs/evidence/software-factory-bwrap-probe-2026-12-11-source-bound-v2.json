@@ -1,0 +1,71 @@
+{
+  "format": "rabbithole/software-factory-bwrap-probe/v1",
+  "observedAt": "2026-12-11T01:43:39.584Z",
+  "command": "node scripts/qualification/software-factory-bwrap-probe.cjs --output specs/evidence/software-factory-bwrap-probe-2026-12-11-source-bound-v2.json",
+  "source": {
+    "extension": {
+      "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+      "scope": "codingagentlib/vscode",
+      "sha256": "ccda3a0606027980f86f5530c174c54d11eff083dc3841c346abf35e400b9508",
+      "files": 262
+    },
+    "probeScript": {
+      "path": "scripts/qualification/software-factory-bwrap-probe.cjs",
+      "sha256": "66767cfb87def0d47351ef559fd8a7006f0401374d091adbfd60c9f8d7da7eaa"
+    }
+  },
+  "environment": {
+    "node": "v22.22.1",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "7.0.0-44-generic"
+  },
+  "status": "passed",
+  "evidence": {
+    "externalNetworkRequests": 0,
+    "simulatedOrFixtureResults": false,
+    "requiredChecks": "not exercised by this probe",
+    "providerOrGitHub": "not contacted"
+  },
+  "sandbox": {
+    "profile": "linux-bubblewrap-workspace-v1",
+    "bubblewrapPath": "/usr/bin/bwrap",
+    "bubblewrapVersion": "bubblewrap 0.11.1",
+    "executables": [
+      {
+        "name": "node",
+        "path": "/usr/bin/node"
+      }
+    ],
+    "writablePaths": [
+      "/workspace",
+      "/tmp"
+    ],
+    "network": "unshared"
+  },
+  "profileFlags": {
+    "unsharedNetwork": true,
+    "clearedEnvironment": true,
+    "privateTemporaryFilesystem": true,
+    "writableWorkspaceMount": true,
+    "readOnlyRuntimeMount": true,
+    "droppedCapabilities": true
+  },
+  "observations": {
+    "runtimeVersion": "v22.22.1",
+    "workspaceWrite": true,
+    "privateTmpWrite": true,
+    "sentinelVisible": false,
+    "hostHomeMarkerReadable": false,
+    "hostHomeWriteSucceeded": false,
+    "hostLoopbackBlocked": true,
+    "hostPrivateTmpFileCreated": false,
+    "hostHomeMarkerUnchanged": true,
+    "hostLoopbackConnections": 0
+  },
+  "limitations": [
+    "This probe qualifies the observed Bubblewrap boundary on this Linux host only.",
+    "It checks workspace writes, ephemeral /tmp, environment clearing, denial of a synthetic host-home marker read/write and host-loopback isolation; it does not prove resistance to every kernel or sandbox escape.",
+    "It does not run repository policy checks or qualify provider, reviewer, GitHub or editor integrations."
+  ]
+}

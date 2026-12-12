@@ -1,0 +1,91 @@
+.multiplexer-evaluations {
+  box-sizing: border-box;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 3rem;
+}
+
+.evaluation-header { align-items: flex-start; }
+.evaluation-header h2 { margin: 0; }
+.evaluation-header .hint { max-width: 720px; margin: .45rem 0 0; }
+.evaluation-guidance {
+  border-left: 3px solid var(--vscode-textLink-foreground, #3794ff);
+  padding: .65rem .85rem;
+  background: var(--vscode-textBlockQuote-background, transparent);
+  max-width: 1000px;
+}
+.evaluation-status { min-height: 1.3em; }
+.evaluation-status.error { color: var(--vscode-errorForeground, #f48771); }
+.evaluation-storage { overflow-wrap: anywhere; }
+.multiplexer-evaluations h3 { margin: 1.6rem 0 .65rem; }
+.evaluation-suite-list, .evaluation-run-list { display: grid; gap: .75rem; }
+.evaluation-suite-card, .evaluation-run-card, .evaluation-result {
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #555));
+  border-radius: 6px;
+  padding: .8rem;
+  background: var(--vscode-editor-background);
+}
+.evaluation-suite-card-head, .evaluation-result-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.evaluation-suite-card h4 { margin: 0; overflow-wrap: anywhere; }
+.evaluation-suite-card-head .hint { margin: .35rem 0 0; }
+.evaluation-suite-actions { justify-content: flex-end; flex-wrap: wrap; }
+.evaluation-description, .evaluation-prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.evaluation-suite-cases { margin-top: .75rem; }
+.evaluation-case-summary { border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #555)); padding: .65rem 0; }
+.evaluation-case-summary h5 { margin: 0 0 .35rem; }
+.evaluation-case-summary p { margin: .35rem 0; }
+.evaluation-run-card > summary { cursor: pointer; font-weight: 600; }
+.evaluation-result { margin: .6rem 0; }
+.evaluation-result-heading { align-items: center; flex-wrap: wrap; }
+.evaluation-result-status { font-weight: 600; text-transform: capitalize; }
+.evaluation-result-passed .evaluation-result-status { color: var(--vscode-testing-iconPassed, #73c991); }
+.evaluation-result-failed .evaluation-result-status, .evaluation-result-missing .evaluation-result-status { color: var(--vscode-errorForeground, #f48771); }
+.evaluation-checks { margin: .5rem 0 0; padding-left: 1.4rem; }
+.evaluation-runs-actions { justify-content: flex-end; }
+.evaluation-editor-dialog {
+  box-sizing: border-box;
+  width: min(900px, calc(100vw - 2rem));
+  max-height: min(90vh, 1000px);
+  overflow: auto;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-widget-border, #555);
+  border-radius: 8px;
+  padding: 1rem;
+}
+.evaluation-editor-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.evaluation-editor-dialog form { display: grid; gap: .8rem; }
+.evaluation-editor-dialog h2, .evaluation-editor-dialog h3 { margin: 0; }
+.evaluation-suite-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.evaluation-field { display: grid; gap: .3rem; min-width: 0; }
+.evaluation-field input, .evaluation-field select, .evaluation-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  padding: .45rem .55rem;
+  font: inherit;
+}
+.evaluation-field textarea { resize: vertical; }
+.evaluation-case-editor-list { display: grid; gap: .8rem; }
+.evaluation-case-editor { display: grid; gap: .7rem; min-width: 0; border: 1px solid var(--vscode-panel-border, #555); border-radius: 6px; padding: .8rem; }
+.evaluation-case-editor legend { padding: 0 .3rem; font-weight: 600; }
+.evaluation-case-editor legend button { margin-left: .5rem; font-weight: 400; }
+.evaluation-case-editor .evaluation-field:nth-child(3), .evaluation-case-editor .evaluation-field:nth-child(4) { grid-column: 1 / -1; }
+.evaluation-case-editor .evaluation-field:nth-child(4) textarea { font-family: var(--vscode-editor-font-family, monospace); }
+.evaluation-case-editor > small { overflow-wrap: anywhere; }
+.evaluation-editor-dialog .section-head { align-items: center; }
+
+@media (max-width: 650px) {
+  .multiplexer-evaluations { padding: .75rem .5rem 2rem; }
+  .evaluation-suite-card-head { display: grid; }
+  .evaluation-suite-actions { justify-content: flex-start; }
+  .evaluation-suite-fields { grid-template-columns: 1fr; }
+  .evaluation-case-editor .evaluation-field:nth-child(3), .evaluation-case-editor .evaluation-field:nth-child(4) { grid-column: auto; }
+}

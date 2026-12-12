@@ -1,0 +1,99 @@
+{
+  "format": "rabbithole/software-factory-offline-demo/v1",
+  "observedAt": "2026-12-11T08:48:05.200Z",
+  "command": "node scripts/demo-software-factory-offline.cjs --evidence specs/evidence/software-factory-offline-demo-2026-12-11-source-bound-v13.json",
+  "source": {
+    "extension": {
+      "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+      "scope": "codingagentlib/vscode",
+      "sha256": "3d2b9156255cd445a2352b1dce26db79d86f25285e6953181019559dbf879ab6",
+      "files": 275
+    },
+    "demoScript": {
+      "path": "scripts/demo-software-factory-offline.cjs",
+      "sha256": "f5a5e9c60c913c2cef5eeb16966e450a67eae7a6df072d1f88331c93ff4a244a"
+    }
+  },
+  "environment": {
+    "node": "v22.22.1",
+    "platform": "linux",
+    "arch": "x64",
+    "git": "git version 2.53.0"
+  },
+  "mode": "deterministic fixture orchestration over a temporary local Git repository and bare origin",
+  "externalServices": {
+    "networkRequestAttempts": 0
+  },
+  "localGit": {
+    "origin": "temporary local bare repository; no external remote",
+    "externalNetworkRequests": 0
+  },
+  "fixtureCalls": {
+    "planner": 3,
+    "taskExecutor": 1,
+    "policyCheck": 1,
+    "reviewer": 1,
+    "githubFixtures": 3,
+    "confirmations": 8
+  },
+  "stages": {
+    "plan": {
+      "status": "planned",
+      "fixturePlannerCalls": 3,
+      "taskCount": 1
+    },
+    "import": {
+      "status": "drafts_imported",
+      "executed": false,
+      "draftCount": 1
+    },
+    "authorize": {
+      "status": "authorized",
+      "runId": "factory_fixture_demo"
+    },
+    "prepare": {
+      "status": "prepared",
+      "taskWorktrees": 1
+    },
+    "execution": {
+      "engineStatus": "completed",
+      "evidence": "fixture-simulated; not a real agent execution receipt"
+    },
+    "integration": {
+      "status": "integrated",
+      "candidateSha": "22a3b4957cf77e4691a555be378a0d2cee29668f"
+    },
+    "policyChecks": {
+      "engineStatus": "verified",
+      "evidence": "fixture-simulated; the configured command was not run"
+    },
+    "independentReview": {
+      "engineStatus": "reviewed",
+      "evidence": "fixture-simulated; not a real independent review"
+    },
+    "publication": {
+      "engineStatus": "uncertain",
+      "fixtureCreateAttempts": 1,
+      "evidence": "fixture-simulated; no GitHub request or remote write occurred"
+    },
+    "reconciliationNotFound": {
+      "engineStatus": "not_found",
+      "automaticRetry": false,
+      "publicationRetries": 0,
+      "evidence": "fixture GitHub inspection"
+    },
+    "reconciliationFound": {
+      "engineStatus": "published",
+      "reconciled": true,
+      "readOnlyInspections": 2,
+      "publicationRetries": 0,
+      "evidence": "fixture GitHub inspection; no real PR exists"
+    }
+  },
+  "finalState": {
+    "localManifestStatus": "published",
+    "draftPR": "fixture identity only; no real PR was created",
+    "taskCount": 1
+  },
+  "qualification": "This exercises local factory orchestration, real local Git/worktree operations, input/manifest validation and uncertain-publication reconciliation. Planning, task execution, policy checks, review and GitHub behavior are fixture-simulated. HTTP, HTTPS, TCP and fetch network calls are blocked. No simulated receipt is real verification, review approval, provider evidence or publication evidence; live integrations and sandbox boundaries remain unqualified."
+}

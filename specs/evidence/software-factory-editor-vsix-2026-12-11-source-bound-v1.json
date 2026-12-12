@@ -1,0 +1,97 @@
+{
+  "format": "installed-vsix-qualification/v1",
+  "passed": true,
+  "createdAt": "2026-12-11T01:53:55.825Z",
+  "platform": "linux",
+  "arch": "x64",
+  "editorVersion": "1.148.0",
+  "tools": {
+    "node": "v22.22.1"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/test-installed-flow.cjs"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "0cbc112efbbcec8d2b3ce29922c738745b959a3fd9cfe96139bc768c74d2cfb0",
+    "files": 262
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/codingagentlib/vscode/rabbithole-0.30.0.vsix",
+    "sha256": "1d80f5e4bd7480db10ffc60533d98f46c3d45c829eee714033e9378668ae72ac",
+    "bytes": 7117026
+  },
+  "checks": [
+    {
+      "name": "exact VSIX installed into a disposable profile",
+      "passed": true
+    },
+    {
+      "name": "RabbitHole shows its welcome screen and composer in the installed sidebar",
+      "passed": true
+    },
+    {
+      "name": "installed VSIX exposes planning, draft-import and pipeline choices, then settles after cancellation",
+      "passed": true
+    },
+    {
+      "name": "installed multiplexer opens, persists a rich task draft, and renders its graph node without inference",
+      "passed": true
+    },
+    {
+      "name": "browser configuration persists as an unrun draft without inference",
+      "passed": true
+    },
+    {
+      "name": "Kanban queue action advances a saved draft without starting inference",
+      "passed": true
+    },
+    {
+      "name": "installed Plan mode makes no edit when the model proposes a write",
+      "passed": true
+    },
+    {
+      "name": "Plan blocks a model-proposed write in the installed package",
+      "passed": true
+    },
+    {
+      "name": "composer page reference reaches the actual provider request intact",
+      "passed": true
+    },
+    {
+      "name": "approved Build edits source and satisfies actual configured verification",
+      "passed": true
+    },
+    {
+      "name": "Stop cancels an installed native command",
+      "passed": true
+    },
+    {
+      "name": "editor restart restores a paused edited session and resumes verification",
+      "passed": true
+    },
+    {
+      "name": "actual Save dialog exports a ZIP containing the retained edited artifact",
+      "passed": true
+    },
+    {
+      "name": "dirty-buffer denial preserves unsaved work and sends no model request",
+      "passed": true
+    },
+    {
+      "name": "explicit Save all resolves dirty buffers before run approval and inspection",
+      "passed": true
+    },
+    {
+      "name": "installed browser tool reaches real Chrome only after its modal action approval",
+      "passed": true
+    }
+  ],
+  "modelCalls": 23,
+  "limitations": [
+    "Deterministic provider; not a live-model quality score.",
+    "Only the recorded platform is qualified."
+  ]
+}

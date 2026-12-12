@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T17:51:51.900Z",
+  "command": "node scripts/verify-database-mcp.cjs",
+  "requiredEnvironment": [
+    "NODE_PATH must resolve @modelcontextprotocol/client"
+  ],
+  "source": {
+    "gitCommit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": [
+      "codingagentlib/python/database.py",
+      "codingagentlib/python/database_mcp.py",
+      "mcp-server/interop-test/package-lock.json",
+      "mcp-server/interop-test/package.json",
+      "scripts/verify-database-mcp.cjs",
+      "server/database_api.py",
+      "server/relay.py",
+      "server/server.py"
+    ],
+    "fileCount": 8,
+    "sha256": "d4c42f1da2b1f25703bc5f545ae9ee6eae95a62230181423c6abbc9490f3b2a1"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.22.1",
+    "python": "Python 3.14.4",
+    "client": "@modelcontextprotocol/client",
+    "clientVersion": "2.5.0"
+  },
+  "checks": [
+    {
+      "name": "stdio",
+      "status": "passed",
+      "protocolCoverage": [
+        "discovery",
+        "typed-tool-list",
+        "vector-search",
+        "graph-traversal",
+        "edge-query",
+        "tool-error",
+        "write-denial",
+        "per-request-metadata"
+      ]
+    },
+    {
+      "name": "HTTP",
+      "status": "passed",
+      "protocolCoverage": [
+        "discovery",
+        "typed-tool-list",
+        "vector-search",
+        "graph-traversal",
+        "edge-query",
+        "tool-error",
+        "write-denial",
+        "per-request-metadata",
+        "server-discover",
+        "no-legacy-initialize-handshake"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0
+  },
+  "limitations": [
+    "This report covers the stateless SuiteDB MCP endpoint over local stdio and loopback HTTP. It does not qualify public OAuth, cross-platform hosting, remote CI or the separate session-based /api/mcp endpoint."
+  ]
+}

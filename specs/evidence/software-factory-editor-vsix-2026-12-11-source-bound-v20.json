@@ -1,0 +1,31 @@
+{
+  "format": "release-provenance/v1",
+  "createdAt": "2026-12-11T12:49:07.394Z",
+  "platform": "linux",
+  "arch": "x64",
+  "tools": {
+    "node": "v22.22.1",
+    "npm": "9.2.0",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "command": [
+    "node",
+    "/home/bdug/development/jitapps/codingagentlib/vscode/scripts/release-provenance.cjs",
+    "--artifact",
+    "dist/vscode/codingagentlib-linux-x64-0.30.0.vsix",
+    "--out",
+    "specs/evidence/software-factory-editor-vsix-2026-12-11-source-bound-v20.json"
+  ],
+  "source": {
+    "commit": "ce3a2225886ae461e06474ef5176b7a18a6ba9d1",
+    "scope": "codingagentlib/vscode",
+    "sha256": "e445e8ca731e1d7bfd53f7b716c0e9297b1133c20d682bbcf039aa91bab6cbe1",
+    "files": 290
+  },
+  "artifact": {
+    "path": "/home/bdug/development/jitapps/dist/vscode/codingagentlib-linux-x64-0.30.0.vsix",
+    "sha256": "5ea7d0420c3b57e75ff184c3ca7dd4ad65095447ffee7d193209fe5f75b90af2",
+    "bytes": 9985105
+  }
+}
