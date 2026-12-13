@@ -1023,6 +1023,14 @@ synchronous Rust `CoreAgent` replay-safe or provide async model/tool execution.
 The shared request and revision contract is recorded in
 [`conformance/temporal-session-store-v1.json`](conformance/temporal-session-store-v1.json).
 
+Rust also provides `prefect_session_store::PrefectSessionStore` over
+`AsyncSessionStore`. `PrefectTasks::new` accepts host-owned async task callbacks
+for acquire, release, load, and save. Requests use the
+`codingagentlib/prefect-session-store-v1` identity, stable operation IDs, and
+bounded object snapshots. The save task must atomically compare the expected
+revision and return the next revision. Prefect remains a host dependency; this
+adapter does not add an async Rust `CoreAgent` execution contract.
+
 ### Prefect JavaScript session store
 
 `prefectSessionStore.createPrefectSessionStore(tasks)` adapts four host-owned

@@ -410,6 +410,12 @@ It does not make the synchronous CoreAgent replay-safe. Temporal replay remains
 open until model and tool operations also run through deterministic workflow
 commands and awaited Activities.
 
+`PrefectSessionStore` adapts four host-owned async task callbacks to the same
+trait without depending on Prefect. It bounds object snapshots, sends stable
+operation IDs for retryable lease and save tasks, and requires the host's save
+task to compare the expected revision and return its successor. Prefect remains
+host-installed; task retries, cancellation and durable storage stay host-owned.
+
 SuiteDB's explicit native loopback HTTP client retains a 1 MiB request cap and a
 64 MiB response cap, permitting the documented 100-hit maximum-size exact search.
 Oversized peer responses fail before JSON parsing. See [database limits and host

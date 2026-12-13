@@ -33,6 +33,7 @@ pub mod mosaic;
 pub mod peer_messaging;
 pub mod plan_approval;
 pub mod profile_storage;
+pub mod prefect_session_store;
 pub mod workspace_backend;
 pub use decision::DecisionMode;
 pub mod a2a;

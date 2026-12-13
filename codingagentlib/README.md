@@ -542,6 +542,7 @@ Ten web-chat providers are available without API keys. The VS Code extension use
 | Temporal Python workflow sessions | Python `create_temporal_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | Async wrappers around Temporal Activities for acquire/release/load/save; Temporal Python SDK remains host-installed | Persist generic Python CoreAgent snapshots through replayable Activities with stable write operation IDs. Inject `workflow.time` and `lambda: str(workflow.uuid4())` as `clock` and `id_factory`; move model/tool I/O into Activities. The SDK does not select retry policy or provide Activity implementations. See [Temporal checkpoints](SDK.md#temporal-session-store). |
 | Prefect Python flow sessions | Python `create_prefect_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | Host-defined Prefect tasks for acquire/release/load/revision-checked save; Prefect remains host-installed | Call the adapter from an async Prefect flow. The SDK supplies bounded JSON snapshots and stable operation IDs; the host owns storage, task retries, idempotency, and cancellation. Prefect task persistence is not workflow replay. See [Prefect checkpoints](SDK.md#prefect-session-store). |
 | Prefect JavaScript flow sessions | JavaScript `prefectSessionStore.createPrefectSessionStore` or package `@tlal/agent-store-prefect` | Host-defined Prefect task callables for acquire/release/load/revision-checked save; Prefect remains host-installed | Call the adapter from an async Prefect flow. The SDK supplies bounded JSON snapshots and stable operation IDs; the host owns storage, task retries, idempotency, and cancellation. Prefect task persistence is not workflow replay. |
+| Prefect Rust flow sessions | Rust `prefect_session_store::PrefectSessionStore` over `AsyncSessionStore` | Host-defined async Prefect task callbacks; Prefect remains host-installed | Adapt bounded snapshots and revision-checked acquire/release/load/save operations with stable operation IDs. The host owns storage, retries, idempotency, and cancellation; this is task persistence, not workflow replay. |
 | DBOS Python workflow sessions | Python `create_dbos_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | DBOS `run_step` and host-owned synchronous persistence callbacks; DBOS remains host-installed | Persist generic Python CoreAgent snapshots through named durable steps with stable operation IDs. The host owns DBOS initialization, database storage, retries, idempotency and model/tool activity routing. See [DBOS checkpoints](SDK.md#dbos-session-store). |
 | Restate Python workflow sessions | Python `create_restate_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | Restate `Context.run_typed`/`ObjectContext.run_typed` and host-owned async persistence callbacks; Restate remains host-installed | Checkpoint acquire/release/load/save through named journaled steps with stable operation IDs. The host owns Restate setup, durable model/tool effects, payload sizing, storage and retry semantics. See [Restate checkpoints](SDK.md#restate-session-store). |
 | Restate JavaScript workflow sessions | JavaScript `restateSessionStore.createRestateSessionStore` or package `@tlal/agent-store-restate` | Restate TypeScript `Context`/`ObjectContext.run` named steps plus host-owned persistence callbacks | Checkpoint acquire/release/load/save through journaled steps with stable operation IDs. Keep all model/tool effects in durable steps and keep step order stable across handler versions. Restate remains host-installed. See [Restate checkpoints](SDK.md#restate-session-store). |
@@ -1454,6 +1455,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [rust/src/desktop_capability.rs](rust/src/desktop_capability.rs) — Synchronous host-owned desktop capture/input and approval contract.
 - [rust/src/async_session_store.rs](rust/src/async_session_store.rs) — Awaitable Rust session-store contract and volatile async store for custom hosts.
 - [rust/src/temporal_session_store.rs](rust/src/temporal_session_store.rs) — Host-proxied Temporal Activity adapter for Rust's async session-store contract.
+- [rust/src/prefect_session_store.rs](rust/src/prefect_session_store.rs) — Host-owned Prefect task adapter for Rust's async session-store contract.
 - [rust/src/managed_prompts.rs](rust/src/managed_prompts.rs) — Synchronous managed-prompt resolver plus bounded Langfuse, LangSmith and PromptLayer host-transport adapters.
 - [vscode/src/managed-prompts.cjs](vscode/src/managed-prompts.cjs) — Generated VS Code/CLI copy of the canonical JavaScript SDK resolver boundary.
 - [vscode/src/managed-prompts-langfuse.cjs](vscode/src/managed-prompts-langfuse.cjs) — Generated VS Code/CLI copy of the optional canonical Langfuse prompt adapter.
@@ -1650,7 +1652,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/media/playbook/workflow-designer.png](vscode/media/playbook/workflow-designer.png) — Installed VS Code screenshot of Workflow Designer.
 
 
-Inventory: **820 existing nonignored SDK files**, including examples, documentation,
+Inventory: **821 existing nonignored SDK files**, including examples, documentation,
 fixtures and tests; build/cache/session artifacts are excluded. Each is listed
 below. Counts include the optional extension pack; importing the core does not
 load all these files.
@@ -2314,6 +2316,7 @@ SDK, Python SDK or Rust SDK.
 | [rust/src/directory_store.rs](rust/src/directory_store.rs) | Private directory-backed generic Rust session storage |
 | [rust/src/async_session_store.rs](rust/src/async_session_store.rs) | Awaitable Rust session-store contract and volatile async store for custom hosts |
 | [rust/src/temporal_session_store.rs](rust/src/temporal_session_store.rs) | Host-proxied Temporal Activity adapter for Rust's async session-store contract |
+| [rust/src/prefect_session_store.rs](rust/src/prefect_session_store.rs) | Host-owned Prefect task adapter for Rust's async session-store contract |
 | [test_database.py](test_database.py) | SuiteDB storage, client or integration checks |
 | [test_internet_research.py](test_internet_research.py) | SDK source, documentation or verification support |
 | [test_interpreter_tools.py](test_interpreter_tools.py) | SDK source, documentation or verification support |
