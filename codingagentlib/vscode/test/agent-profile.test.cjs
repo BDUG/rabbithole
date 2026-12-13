@@ -47,6 +47,13 @@ test('profile normalization strips credentials, permission grants and approval c
   assert.deepEqual(normalized.configuration.settings, { 'codingagent.model': 'team-model' });
 });
 
+test('profile resource references are not capped at twenty per category', () => {
+  const profile = Profile.createDefault();
+  profile.resources.tools = Array.from({ length: 69 }, (_, index) => `tool-${index + 1}`);
+  const normalized = Profile.normalizeProfile(profile);
+  assert.equal(normalized.resources.tools.length, 69);
+});
+
 test('captured configuration uses the extension manifest and filters nested secrets', () => {
   const values = {
     model: 'reviewer-model',

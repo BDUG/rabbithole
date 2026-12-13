@@ -3,7 +3,6 @@
   const $ = id => document.getElementById(id);
   let profile = null, sourcePath = '', active = false, dirty = false;
   const STAGE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,79}$/i;
-  const RESOURCE_LIMITS = { skills: 8, workflows: 8, agents: 4, tools: 20 };
   const RESOURCE_LABELS = { skills: 'Skills', workflows: 'Workflows', agents: 'Agent personas', tools: 'Tools' };
   let resourceCatalog = { skills: [], workflows: [], agents: [], tools: [] };
   let draftId = '';
@@ -169,13 +168,9 @@
     for (const [category, label] of Object.entries(RESOURCE_LABELS)) {
       const group = node('section', 'resource-group');
       const selected = new Set(profile.resources?.[category] || []);
-      const limit = RESOURCE_LIMITS[category];
-      const heading = node('h3', '', `${label} (${selected.size}/${limit})`);
+      const heading = node('h3', '', `${label} (${selected.size})`);
       heading.setAttribute('aria-live', 'polite');
-      const limitHint = node('p', 'muted', `Remove a selected ${label.toLowerCase()} item before choosing another.`);
-      limitHint.dataset.resourceLimitHint = 'true';
-      limitHint.hidden = selected.size < limit;
-      group.append(heading, limitHint);
+      group.append(heading);
       const available = Array.isArray(resourceCatalog[category]) ? resourceCatalog[category] : [];
       const choices = [...available];
       for (const id of selected) if (!choices.some(item => item.id.toLowerCase() === id.toLowerCase())) {
@@ -188,10 +183,7 @@
         const input = node('input'); input.type = 'checkbox'; input.checked = checked;
         input.dataset.category = category; input.dataset.resourceId = item.id;
         input.dataset.unavailable = String(item.unavailable === true);
-        input.disabled = (item.unavailable === true || selected.size >= limit) && !checked;
-        if (selected.size >= limit && !checked && item.unavailable !== true) {
-          input.title = `Remove a selected ${label.toLowerCase()} item before choosing another.`;
-        }
+        input.disabled = item.unavailable === true && !checked;
         const text = node('span'); text.append(node('span', '', item.title || item.id));
         const detail = [item.source, item.description].filter(Boolean).join(' · ');
         if (detail) text.append(node('span', 'resource-description', detail));
@@ -202,19 +194,14 @@
   }
   function updateResourceGroup(group, category, selectedCount) {
     if (!group) return;
-    const label = RESOURCE_LABELS[category], limit = RESOURCE_LIMITS[category];
+    const label = RESOURCE_LABELS[category];
     const heading = group.querySelector('h3');
-    if (heading) heading.textContent = `${label} (${selectedCount}/${limit})`;
-    const limitHint = group.querySelector('[data-resource-limit-hint]');
-    if (limitHint) limitHint.hidden = selectedCount < limit;
+    if (heading) heading.textContent = `${label} (${selectedCount})`;
     for (const input of group.querySelectorAll('input[type="checkbox"]')) {
       const checked = input.checked;
-      const atLimit = selectedCount >= limit;
       const unavailable = input.dataset.unavailable === 'true';
-      input.disabled = !checked && (unavailable || atLimit);
-      input.title = !checked && atLimit && !unavailable
-        ? `Remove a selected ${label.toLowerCase()} item before choosing another.`
-        : '';
+      input.disabled = !checked && unavailable;
+      input.title = '';
     }
   }
   function renderAll() {
@@ -360,8 +347,6 @@
     const selected = new Set(profile.resources[category]);
     if (input.checked) selected.add(id);
     else for (const prior of selected) if (prior.toLowerCase() === id.toLowerCase()) selected.delete(prior);
-    const limit = RESOURCE_LIMITS[category];
-    if (selected.size > limit) { input.checked = false; setStatus(`Profiles can select at most ${limit} ${category}.`, true); return; }
     profile.resources[category] = [...selected];
     updateResourceGroup(input.closest('.resource-group'), category, selected.size);
     if (input.dataset.unavailable === 'true' && !input.checked) {

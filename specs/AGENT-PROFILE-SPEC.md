@@ -102,7 +102,8 @@ used by RabbitHole and Agent Multiplexer model turns.
   workspace storage mode remains controlled by Shared Database settings. Git
   worktree directories, refs, index data and commits stay local.
 - Optional `resources` contains resource ID arrays for `skills`, `workflows`,
-  `agents` and `tools`, capped at 8, 8, 4 and 20 references respectively.
+  `agents` and `tools`, subject to the overall profile size limit and per-ID
+  validation.
   These are preferences for currently available resources, not enablement or
   permission grants. During a run, selected skills are added within existing
   skill limits and a selected agent is a fallback when no task/session agent is

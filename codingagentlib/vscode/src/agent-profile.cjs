@@ -10,7 +10,7 @@ const PROTECTED_SETTINGS = new Set([
   'allowEdits', 'allowCommands', 'allowedCommands', 'commandReview',
   'mcpServers', 'desktopAdapterPath', 'workspaceBackendAdapterPath', 'hostToolAdapterPath',
 ]);
-const PROFILE_RESOURCE_CATEGORIES = Object.freeze({ skills: 8, workflows: 8, agents: 4, tools: 20 });
+const PROFILE_RESOURCE_CATEGORIES = Object.freeze({ skills: Infinity, workflows: Infinity, agents: Infinity, tools: Infinity });
 const MAX_RESOURCE_ID = 200;
 const WORKTREE_STORAGE_BACKENDS = new Set(['inherit', 'local', 'database']);
 
@@ -38,8 +38,8 @@ function normalizeResources(value) {
   const resources = {};
   for (const [category, limit] of Object.entries(PROFILE_RESOURCE_CATEGORIES)) {
     const items = value[category] === undefined ? [] : value[category];
-    if (!Array.isArray(items) || items.length > limit || items.some(id => typeof id !== 'string' || !id.trim() || id.trim().length > MAX_RESOURCE_ID || /[\u0000-\u001f\u007f]/.test(id))) {
-      throw Error('Profile ' + category + ' selections must contain at most ' + limit + ' valid resource IDs.');
+    if (!Array.isArray(items) || items.some(id => typeof id !== 'string' || !id.trim() || id.trim().length > MAX_RESOURCE_ID || /[\u0000-\u001f\u007f]/.test(id))) {
+      throw Error('Profile ' + category + ' selections must contain valid resource IDs.');
     }
     const seen = new Set();
     resources[category] = items.map(id => id.trim()).filter(id => {
