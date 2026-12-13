@@ -1,0 +1,13 @@
+{
+  "format": "rabbithole-runtime-profile/v1",
+  "id": "relay-surrealdb",
+  "name": "Relay + SurrealDB",
+  "description": "Start the local relay and authenticated SurrealDB service, then open the current workspace in VS Code.",
+  "programs": [
+    "vscode"
+  ],
+  "services": [
+    "relay",
+    "surrealdb"
+  ]
+}

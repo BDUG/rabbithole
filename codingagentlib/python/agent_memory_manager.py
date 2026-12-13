@@ -382,6 +382,16 @@ class MemoryManager:
         return {'items': [{**self._public(r, full=False, now=now), 'preview': r['content'][:200]} for r in page],
                 'total': len(rows), 'nextCursor': cursor + len(page), 'done': cursor + len(page) >= len(rows)}
 
+    def tag_counts(self, *, scope='workspace'):
+        """Return bounded tag frequencies without loading memory titles or content."""
+        scope=self._scope(scope)
+        with closing(self.connect()) as db:
+            rows=db.execute('SELECT tags FROM items WHERE scope=?',(scope,)).fetchall()
+        counts={}
+        for row in rows:
+            for tag in json.loads(row['tags']):counts[tag]=counts.get(tag,0)+1
+        return dict(sorted(counts.items()))
+
     def stats(self):
         now = self.clock()
         with closing(self.connect()) as db:

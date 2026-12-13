@@ -203,6 +203,8 @@ def parse_provider_response(provider, result):
             tool_calls.append({'id': tc.get('id') or f'call_{len(tool_calls) + 1}', 'name': fn.get('name', ''), 'arguments': args})
         u = result.get('usage') or {}
         usage = {'input_tokens': int(u.get('prompt_tokens', 0)), 'output_tokens': int(u.get('completion_tokens', 0))}
+        if (u.get('prompt_tokens_details') or {}).get('cached_tokens') is not None:
+            usage['cached_input_tokens'] = int(u['prompt_tokens_details']['cached_tokens'])
 
     elif provider == 'anthropic':
         raw_stop = result.get('stop_reason')
@@ -217,7 +219,13 @@ def parse_provider_response(provider, result):
             elif btype == 'tool_use':
                 tool_calls.append({'id': block.get('id') or f'toolu_{len(tool_calls) + 1}', 'name': block.get('name', ''), 'arguments': block.get('input') or {}})
         u = result.get('usage') or {}
-        usage = {'input_tokens': int(u.get('input_tokens', 0)), 'output_tokens': int(u.get('output_tokens', 0))}
+        cache_read = int(u['cache_read_input_tokens']) if u.get('cache_read_input_tokens') is not None else 0
+        cache_write = int(u['cache_creation_input_tokens']) if u.get('cache_creation_input_tokens') is not None else 0
+        usage = {'input_tokens': int(u.get('input_tokens', 0)) + cache_read + cache_write, 'output_tokens': int(u.get('output_tokens', 0))}
+        if u.get('cache_read_input_tokens') is not None:
+            usage['cached_input_tokens'] = cache_read
+        if u.get('cache_creation_input_tokens') is not None:
+            usage['cache_creation_input_tokens'] = cache_write
 
     elif provider == 'gemini':
         cand = (result.get('candidates') or [{}])[0]
@@ -236,6 +244,8 @@ def parse_provider_response(provider, result):
             raw_stop = 'tool_use'
         u = result.get('usageMetadata') or {}
         usage = {'input_tokens': int(u.get('promptTokenCount', 0)), 'output_tokens': int(u.get('candidatesTokenCount', 0))}
+        if u.get('cachedContentTokenCount') is not None:
+            usage['cached_input_tokens'] = int(u['cachedContentTokenCount'])
     else:
         raise ValueError(f'Unsupported provider: {provider}')
 

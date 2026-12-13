@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import base64
 from copy import deepcopy
+from datetime import datetime, timezone
 import threading
 import time
 import urllib.request
@@ -319,6 +321,92 @@ class A2AServer:
         if method == 'SendStreamingMessage' or method == 'SubscribeToTask':
             return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32004, 'message': 'A2A streaming is not supported'}}
         legacy_method = {'SendMessage': 'message/send', 'GetTask': 'tasks/get', 'CancelTask': 'tasks/cancel', 'GetExtendedAgentCard': 'agent/authenticatedExtendedCard'}.get(method)
+        if method == 'ListTasks':
+            page_size = params.get('pageSize', 50)
+            page_token = params.get('pageToken', '')
+            if type(page_size) is not int or not 1 <= page_size <= 100:
+                return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'pageSize must be an integer from 1 to 100'}}
+            history_length = params.get('historyLength', 20)
+            if type(history_length) is not int or history_length < 0:
+                return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'historyLength must be a non-negative integer'}}
+            history_length = min(history_length, 100)
+            include_artifacts = params.get('includeArtifacts', False)
+            if type(include_artifacts) is not bool:
+                return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'includeArtifacts must be a boolean'}}
+            if not isinstance(page_token, str) or len(page_token) > 512:
+                return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'Invalid pageToken'}}
+            cursor = None
+            if page_token:
+                try:
+                    decoded = json.loads(base64.urlsafe_b64decode(page_token + '=' * (-len(page_token) % 4)).decode('ascii'))
+                    if not isinstance(decoded, dict) or set(decoded) != {'timestamp', 'id'} or not all(isinstance(decoded[key], str) and decoded[key] for key in ('timestamp', 'id')):
+                        raise ValueError('invalid cursor')
+                    cursor = (decoded['timestamp'], decoded['id'])
+                except Exception:
+                    return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'Invalid pageToken'}}
+            context_id = params.get('contextId')
+            status = params.get('status')
+            timestamp_after = params.get('statusTimestampAfter')
+            if context_id is not None and (not isinstance(context_id, str) or not context_id):
+                return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'contextId must be a non-empty string'}}
+            if status is not None and (not isinstance(status, str) or status not in set(_A2A_V1_STATES.values())):
+                return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'status must be a string'}}
+            if timestamp_after is not None:
+                try:
+                    if not isinstance(timestamp_after, str) or not timestamp_after.endswith('Z'):
+                        raise ValueError('timestamp must be UTC')
+                    timestamp_after_dt = datetime.fromisoformat(timestamp_after[:-1] + '+00:00')
+                    if timestamp_after_dt.utcoffset() != timezone.utc.utcoffset(timestamp_after_dt):
+                        raise ValueError('timestamp must be UTC')
+                except (TypeError, ValueError):
+                    return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32602, 'message': 'statusTimestampAfter must be an ISO 8601 UTC timestamp'}}
+            else:
+                timestamp_after_dt = None
+            with self._tasks_lock:
+                tasks = list(self.tasks.values())
+            selected = []
+            for task in tasks:
+                _, state_lock, _ = self._task_entry(task.get('id'))
+                if state_lock is None:
+                    continue
+                with state_lock:
+                    if context_id is not None and task.get('contextId') != context_id:
+                        continue
+                    task_status = task.get('status', {}).get('state')
+                    if status is not None and _A2A_V1_STATES.get(task_status, 'TASK_STATE_UNSPECIFIED') != status:
+                        continue
+                    wire_task = _legacy_task_to_v1(deepcopy(task))
+                    wire_status = wire_task.get('status') or {}
+                    if timestamp_after_dt is not None:
+                        task_timestamp = wire_status.get('timestamp')
+                        if not task_timestamp:
+                            continue
+                        task_timestamp_dt = datetime.fromisoformat(task_timestamp.replace('Z', '+00:00'))
+                        if task_timestamp_dt < timestamp_after_dt:
+                            continue
+                    if history_length == 0:
+                        wire_task.pop('history', None)
+                    elif isinstance(wire_task.get('history'), list):
+                        wire_task['history'] = wire_task['history'][-history_length:]
+                    if not include_artifacts:
+                        wire_task.pop('artifacts', None)
+                    selected.append((wire_status.get('timestamp', ''), wire_task.get('id', ''), wire_task))
+            selected.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            total_size = len(selected)
+            if cursor is not None:
+                selected = [item for item in selected if (item[0], item[1]) < cursor]
+            page_items = selected[:page_size]
+            page = [item[2] for item in page_items]
+            next_token = ''
+            if len(selected) > len(page_items) and page_items:
+                token_value = json.dumps({'timestamp': page_items[-1][0], 'id': page_items[-1][1]}, separators=(',', ':')).encode('ascii')
+                next_token = base64.urlsafe_b64encode(token_value).decode('ascii').rstrip('=')
+            return {'jsonrpc': '2.0', 'id': frame.get('id'), 'result': {
+                'tasks': page,
+                'totalSize': total_size,
+                'pageSize': page_size,
+                'nextPageToken': next_token,
+            }}
         if legacy_method is None:
             return {'jsonrpc': '2.0', 'id': frame.get('id'), 'error': {'code': -32601, 'message': f'Unsupported A2A method: {method}'}}
         legacy_params = dict(params)
@@ -409,6 +497,24 @@ class A2AClient:
 
     def cancel_task(self, task_id):
         return self.call('tasks/cancel', {'id': task_id})
+
+    def list_tasks(self, *, context_id=None, status=None, page_size=50, page_token=None,
+                   history_length=20, include_artifacts=False, status_timestamp_after=None):
+        """List a bounded page of A2A v1 tasks, optionally filtered by context and state."""
+        if self.protocol_version != '1.0':
+            raise ValueError('Task listing requires A2A protocol version 1.0')
+        params = {'pageSize': page_size}
+        if context_id is not None:
+            params['contextId'] = context_id
+        if status is not None:
+            params['status'] = status
+        if page_token:
+            params['pageToken'] = page_token
+        params['historyLength'] = history_length
+        params['includeArtifacts'] = include_artifacts
+        if status_timestamp_after is not None:
+            params['statusTimestampAfter'] = status_timestamp_after
+        return self.call('ListTasks', params)
 
 
 def a2a_delegation_tool(*, name='delegate_a2a', client, max_depth=2, description='Delegate a subtask to a nested A2A agent running its own ReAct loop.'):

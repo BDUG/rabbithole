@@ -1,0 +1,110 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "docs-maintenance",
+  "name": "Documentation Maintenance Agent",
+  "description": "Update documentation from current implementation and verify examples and references.",
+  "ontology": {
+    "terms": []
+  },
+  "workflow": {
+    "name": "Documentation maintenance",
+    "description": "Update documentation from current implementation and verify examples and references.",
+    "stages": [
+      {
+        "id": "trace",
+        "name": "Trace sources",
+        "intent": "Locate current code, schema, and documentation for the requested claims.",
+        "completionEvidence": "A claim-to-source map names affected documents."
+      },
+      {
+        "id": "edit",
+        "name": "Edit docs",
+        "intent": "Update the primary guide and related indexes or examples.",
+        "completionEvidence": "All affected references agree with the verified behavior."
+      },
+      {
+        "id": "review",
+        "name": "Review claims",
+        "intent": "Compare documentation statements with source and supported runtime behavior.",
+        "completionEvidence": "Unsupported or stale claims are corrected or explicitly qualified."
+      },
+      {
+        "id": "verify",
+        "name": "Verify",
+        "intent": "Check links, commands, and examples within available tooling.",
+        "completionEvidence": "Exact checks and environment limits are reported."
+      }
+    ],
+    "transitions": [
+      {
+        "from": "trace",
+        "to": "edit",
+        "when": "the preceding stage completion evidence is recorded"
+      },
+      {
+        "from": "edit",
+        "to": "review",
+        "when": "the preceding stage completion evidence is recorded"
+      },
+      {
+        "from": "review",
+        "to": "verify",
+        "when": "the preceding stage completion evidence is recorded"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "id": "rule-1",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Do not infer behavior from names or examples when current source can be inspected.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    },
+    {
+      "id": "rule-2",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Preserve language and platform capability differences.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    },
+    {
+      "id": "rule-3",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Do not claim an example was executed unless it was run.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    }
+  ],
+  "resources": {
+    "skills": [
+      "docs-source-tracing",
+      "docs-consistency",
+      "docs-verification"
+    ],
+    "agents": [
+      "docs-researcher",
+      "docs-writer",
+      "docs-reviewer"
+    ],
+    "workflows": [
+      "docs-maintenance"
+    ],
+    "tools": [
+      "list_files",
+      "read_file",
+      "search_text",
+      "git_diff",
+      "write_file",
+      "apply_edits",
+      "run_command"
+    ]
+  },
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "worktreeManagement": {
+    "backend": "local"
+  }
+}

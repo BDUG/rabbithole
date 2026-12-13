@@ -1,0 +1,37 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "standard-local",
+  "name": "Standard Local Coding Agent",
+  "description": "Coding agent harness configuration; resource IDs refer to the matching bundled resource profile.",
+  "ontology": {
+    "terms": []
+  },
+  "workflow": {
+    "name": "",
+    "description": "",
+    "stages": [],
+    "transitions": []
+  },
+  "constraints": [],
+  "resources": {
+    "skills": [
+      "coding-basics",
+      "planning",
+      "verification"
+    ],
+    "agents": [
+      "implementer"
+    ],
+    "workflows": [
+      "feature"
+    ],
+    "tools": []
+  },
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "worktreeManagement": {
+    "backend": "local"
+  }
+}

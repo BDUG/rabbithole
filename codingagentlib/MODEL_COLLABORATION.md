@@ -57,7 +57,52 @@ return coordinatorModel(enriched);   // normal schema validation and runtime fol
 
 Hosts may supply `prepareRequest(request)` to prepare a read-only context view once per discussion. It runs only when peers will be called; disabled mode and cached rounds skip it. Each peer receives an independent deep copy of the prepared view, together with earlier feedback. The browser uses this hook to compress history and collect native references once, rather than repeating preparation for each peer. The full request remains available for modality checks and stale-context validation. This reduces local processing; provider latency and call budgets are unchanged.
 
-`consult` returns advisory JSON with a required nonempty `recommendation` and optional `rationale`, `risks`, `checks`, `disagreements`. A reply containing an executable `action` is rejected. Treat every reply as untrusted reference data. Python and native Rust runtimes provide the `collaboration_event` persistence operation; the browser/JavaScript module owns the discussion orchestration.
+`consult` returns advisory JSON with a required nonempty `recommendation` and optional `rationale`, `risks`, `checks`, `disagreements`. A reply containing an executable `action` is rejected. Treat every reply as untrusted reference data. Python and native Rust runtimes provide the `collaboration_event` persistence operation; JavaScript and Python provide async orchestration and Rust provides synchronous orchestration.
+
+## Python SDK host integration
+
+`python/collaboration.py` provides async `policy`, `trigger`, `parse`, `boundary`
+and `discuss` helpers. It accepts host-owned advisor callbacks and can use
+`threading.Event` cancellation, the Python runtime's `collaboration_event`
+operation, and a current-session callback to reject stale advice. The helper is
+composable; provider authentication, profile pinning and model calls remain host
+responsibilities.
+
+```python
+from codingagentlib.python.collaboration import discuss
+
+enriched = await discuss(
+    request,
+    configured=resolved_policy,
+    coordinator=current_model,
+    consult=provider_advisory_call,
+    record=lambda value: runtime.dispatch({
+        "op": "collaboration_event", "session": request["sessionId"], "value": value
+    }),
+    current=lambda: runtime.dispatch({"op": "session", "session": request["sessionId"]}),
+    cancel_event=stop_event,
+)
+return await coordinator_model(enriched)
+```
+
+This remains advisory orchestration: advisor outputs cannot execute tools, grant
+permissions or establish verification. Rust hosts currently provide event
+persistence and expose a synchronous `ModelCollaboration` helper in
+`rust/src/collaboration.rs`. The helper accepts explicit preparation, advisor,
+event-recording and current-session callbacks; it has no provider or storage
+dependency. Every callback is host-owned, and cancellation is passed through the
+shared `CancelHandle`.
+
+## VS Code and CLI host integration
+
+The VS Code chat host enables this helper through the machine-scoped
+`codingagent.modelCollaboration` setting. Members reference existing purpose
+routes, so the setting contains no endpoint credentials. The ConfigManager's
+manifest-driven settings bridge already captures/restores it. The headless CLI
+uses the same callback path with `--collaboration-mode` and
+`--collaboration-members`. Both hosts persist policy and advisory receipts to
+the native session event log. Provider routing, cancellation and event retrieval
+still need runtime qualification.
 
 ## Verification
 

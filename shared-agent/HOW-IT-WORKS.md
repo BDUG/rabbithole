@@ -9,10 +9,10 @@ There are three different places where content can live:
 | Destination | What it contains | How the agent updates it |
 | --- | --- | --- |
 | Server workspace | Real files in the server's configured `--agent-workspace` directory | File tools and allowed commands change these files as the run proceeds. |
-| Open app project | The document, deck, diagram or code project currently open in the browser | `read_current_project` and `apply_project` use the app's native validation, optional review and Undo. |
+| Open browser project | The document or project currently open in the browser | `read_current_project` and `apply_project` use the host client's native validation, optional review and Undo. |
 | Shared virtual disk | Files stored in this browser's shared IndexedDB storage | Explicit exports, imports or **Copy text to virtual disk** transfer content. A server file edit does not automatically update it. |
 
-In codeiX, a folder opened through **Open workspace folder** is another connection: **Save to folder** explicitly writes the browser project back to that selected directory. It does not change the agent server's configured directory. See the [codeiX guide](../webapps/codeiX/README.md).
+An editor may provide an explicit connection between its open project and a selected folder. Saving to that folder is separate from editing files in the server workspace and does not change the server's configured directory.
 
 **Review before applying** controls takeovers into the open app project. It does not postpone server file writes or command side effects until the end of a run. Choosing **Apply without review** still keeps schema, reference, permission and stale-edit checks.
 
@@ -91,7 +91,7 @@ The agent checks the response format, session/step IDs, tool name and applicable
 
 For **server workspace files**, the runtime validates the session, permissions, executable allowlist, paths and latest instruction revision. Existing file edits require a current content hash, preventing an old read from silently overwriting a changed file. File tools keep recovery copies and write changes immediately. Commands run on the server machine with that process's OS permissions; their arbitrary side effects are not automatically rolled back.
 
-For the **open app project**, the agent first uses `read_current_project` to obtain a fresh snapshot. An `apply_project` action must identify that snapshot and supply the complete native document, or supported codeiX file changes. The browser:
+For the **open browser project**, the agent first uses `read_current_project` to obtain a fresh snapshot. An `apply_project` action must identify that snapshot and supply a complete native document or a supported project-file change. The browser:
 
 1. Checks takeover permissions and the current instruction revision.
 2. Rejects a stale snapshot or an editor that is busy with another operation.
@@ -130,13 +130,13 @@ Use these controls to find the result:
 | --- | --- |
 | **Browse intermediate files** | Separate read-only window for current server workspace files and session scripts; supports paging and optional refresh while running. |
 | **Agent tools → Files & results** | Inspect changed files, recovery options and exports. |
-| **Apply changed files to current project** in codeiX | Copy supported server-workspace file changes into the browser code project, following the run's review policy. |
-| **Review changed files in codeiX** | Open a separate review of file synchronization into the browser project. |
+| **Apply changed files to current project** | Copy supported server-workspace file changes into the browser project, following the run's review policy. |
+| **Review changed files** | Open a separate review of file synchronization into the browser project. |
 | **Undo project edit** | Revert the last bridge takeover if newer app edits have not superseded it; otherwise use native editor history. |
 | **Download run log** | Export the recorded session and protocol for inspection. |
 | **Download result ZIP** | Package results, scripts, logs and evidence; read `RESULT.md` and manifest warnings. Downloading does not deploy or apply files. |
 
-Server file changes already exist on disk; no final merge is needed to make those writes real. Browser-project changes remain in the app's storage until you explicitly export them, save them to the virtual disk, or use an app's local-folder save feature.
+Server file changes already exist on disk; no final merge is needed to make those writes real. Browser-project changes remain in the client's storage until you explicitly export them, save them to the virtual disk, or use a client-provided local-folder save feature.
 
 ### 10. Keep or reuse the work
 
@@ -159,7 +159,7 @@ This is an illustrative trace; the model can choose a different number or order 
 | 7 | Inspect workspace changes | Confirm the intended source edit and identify any other changes. |
 | 8 | Report the outcome | Summarize the edit and observed verification; disclose untested requirements or remaining blockers. |
 
-At turn 5, the server file is already updated. Copying it into the codeiX browser project is a separate synchronization step. For a native app document, the corresponding path is `read_current_project` → validated/reviewed `apply_project`, rather than editing that app's source files on disk.
+At turn 5, the server file is already updated. Copying it into a browser project is a separate synchronization step. For a native document, the corresponding path is `read_current_project` → validated/reviewed `apply_project`, rather than editing the client's source files on disk.
 
 For advanced setup and current limits, see [coding-agent techniques](TECHNIQUES.md), including semantic navigation/memory, dependency plans, independent completion review and live evaluations.
 

@@ -6,12 +6,14 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const readline = require('node:readline/promises');
 const { stdin, stdout, stderr } = require('node:process');
+const { Buffer } = require('node:buffer');
 const AgentLibrary = require('./agent-library.cjs');
 const AgentProfile = require('./agent-profile.cjs');
 const crypto = require('node:crypto');
 
 const VALUE_OPTIONS = new Map([
   ['--workspace', 'workspace'], ['--worker', 'worker'], ['--transport', 'transport'],
+  ['--new-session-id', 'newSessionId'],
   ['--endpoint', 'endpoint'], ['--model', 'model'], ['--api-key-env', 'apiKeyEnv'],
   ['--headers-file', 'headersFile'], ['--request-timeout', 'requestTimeout'], ['--max-retries', 'maxRetries'],
   ['--planning-transport', 'planningTransport'], ['--planning-endpoint', 'planningEndpoint'],
@@ -30,6 +32,7 @@ const VALUE_OPTIONS = new Map([
   ['--research-model', 'researchModel'], ['--research-api-key-env', 'researchApiKeyEnv'],
   ['--research-headers-file', 'researchHeadersFile'], ['--research-profile-id', 'researchProfileId'],
   ['--research-profile-revision', 'researchProfileRevision'],
+  ['--query', 'query'], ['--target-stack', 'targetStack'], ['--max-results', 'maxResults'], ['--max-chars', 'maxChars'],
   ['--continuation-transport', 'continuationTransport'], ['--continuation-endpoint', 'continuationEndpoint'],
   ['--continuation-model', 'continuationModel'], ['--continuation-api-key-env', 'continuationApiKeyEnv'],
   ['--continuation-headers-file', 'continuationHeadersFile'], ['--continuation-profile-id', 'continuationProfileId'],
@@ -47,7 +50,15 @@ const VALUE_OPTIONS = new Map([
   ['--judge-api-key-env', 'judgeApiKeyEnv'], ['--judge-headers-file', 'judgeHeadersFile'],
   ['--judge-profile-id', 'judgeProfileId'], ['--judge-profile-revision', 'judgeProfileRevision'],
   ['--handoff-mode', 'handoffMode'],
+  ['--collaboration-mode', 'collaborationMode'], ['--collaboration-members', 'collaborationMembers'],
   ['--global-storage', 'globalStorage'], ['--mcp-storage', 'mcpStorage'], ['--mcp', 'mcp'],
+  ['--desktop-adapter', 'desktopAdapter'],
+  ['--workspace-backend-adapter', 'workspaceBackendAdapter'],
+  ['--peer-workspace-id', 'peerWorkspaceId'],
+  ['--host-tool-adapter', 'hostToolAdapter'],
+  ['--price-schedule', 'priceSchedule'],
+  ['--catalogue', 'promptCatalogue'],
+  ['--prompt-version', 'promptVersion'],
   ['--multiplexer-mcp-storage', 'multiplexerMcpStorage'],
   ['--agent-name', 'multiplexerMcpAgentName'],
   ['--shared-storage', 'sharedStorage'], ['--choice', 'choice'],
@@ -68,6 +79,7 @@ const VALUE_OPTIONS = new Map([
   ['--source-path', 'sourcePath'], ['--path', 'path'], ['--query', 'query'], ['--cursor', 'cursor'],
   ['--message-kind', 'messageKind'],
   ['--recovery-output', 'recoveryOutput'],
+  ['--media-output', 'mediaOutput'],
   ['--input-modalities', 'inputModalities'],
   ['--at', 'at'],
   ['--goal', 'goal'],
@@ -81,8 +93,10 @@ const VALUE_OPTIONS = new Map([
   ['--relay-url', 'relayUrl'],
   ['--tool-timeout', 'toolTimeout'],
   ['--command-review', 'commandReview'], ['--max-seconds', 'maxSeconds'],
-  ['--agent', 'agent'], ['--skill', 'skill'], ['--verification-file', 'verificationFile'],
+  ['--agent', 'agent'], ['--skill', 'skill'], ['--verification-file', 'verificationFile'], ['--acceptance-rules-file', 'acceptanceRulesFile'],
   ['--multi-agent-config', 'multiAgentConfigPath'],
+  ['--fleet', 'fleetId'],
+  ['--fleet-scope', 'fleetScope'],
   ['--disable-agent', 'disableAgent'], ['--disable-skill', 'disableSkill'], ['--disable-tool', 'disableTool'],
   ['--enable-agent', 'enableAgent'], ['--enable-skill', 'enableSkill'], ['--enable-tool', 'enableTool'],
   ['--editor-context-file', 'editorContextFile'],
@@ -92,39 +106,94 @@ const VALUE_OPTIONS = new Map([
   ['--parallel-limit', 'parallelLimit'],
   ['--watch-interval', 'watchInterval'],
   ['--workspace-index', 'workspaceIndex'],
+  ['--filename', 'scanFilename'],
+  ['--method', 'languageServerMethod'], ['--line', 'line'], ['--column', 'column'],
+  ['--timeout', 'languageServerTimeout'], ['--server-args-file', 'serverArgsFile'],
 ]);
 const BOOL_OPTIONS = new Map([
   ['--allow-edits', 'allowEdits'], ['--allow-commands', 'allowCommands'],
   ['--goal-mode', 'goalMode'], ['--multi-agent', 'multiAgent'], ['--allow-dirty-base', 'allowDirtyBase'], ['--active', 'active'], ['--yes', 'yes'], ['--jsonl', 'jsonl'],
   ['--rag', 'rag'],
   ['--project-memory', 'projectMemory'],
+  ['--live-editor-context', 'liveEditorContext'],
   ['--parallel-cli', 'parallelCli'], ['--parallel-builtin', 'parallelBuiltin'],
   ['--relay-worker', 'relayWorker'],
+  ['--code-mode', 'codeMode'], ['--structured-output', 'structuredOutput'],
   ['--include-pull-request', 'includePullRequest'],
+  ['--stdin', 'scanStdin'],
 ]);
+const MULTI_VALUE_OPTIONS = new Set([
+  'allowCommand', 'skill', 'disableAgent', 'disableSkill', 'disableTool',
+  'enableAgent', 'enableSkill', 'enableTool', 'attachment', 'mcp', 'toolName', 'peerWorkspaceId',
+]);
+
+async function generatedMediaWriter(workspace, outputDir, notify) {
+  if (!outputDir) return undefined;
+  const requested = path.resolve(workspace, outputDir);
+  const root = await fs.realpath(workspace);
+  const directory = await fs.realpath(requested);
+  const relative = path.relative(root, directory);
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw Error('--media-output must resolve to an existing directory inside the workspace.');
+  if (!(await fs.stat(directory)).isDirectory()) throw Error('--media-output must name an existing directory.');
+  const seen = new Set();
+  return async (media, context = {}) => {
+    if (context.signal?.aborted) return;
+    if (!media || !Buffer.isBuffer(media.bytes) || !['png', 'jpg', 'webp'].includes(media.extension) || !/^[a-f0-9]{64}$/.test(media.sha256)) return;
+    if (await fs.realpath(requested) !== directory) throw Error('--media-output directory changed after validation.');
+    const filename = 'generated-image-' + media.sha256.slice(0, 12) + '.' + media.extension;
+    const target = path.join(directory, filename);
+    if (seen.has(target)) return;
+    let handle;
+    try {
+      handle = await fs.open(target, 'wx', 0o600);
+      await handle.writeFile(media.bytes);
+      seen.add(target);
+      notify?.({ kind: 'info', text: 'Generated image saved after --media-output opt-in: ' + path.relative(root, target).split(path.sep).join('/') });
+    } catch (error) {
+      if (error?.code === 'EEXIST') { seen.add(target); return; }
+      await fs.unlink(target).catch(() => {});
+      throw error;
+    } finally { await handle?.close().catch(() => {}); }
+  };
+}
 
 function fullHelp() {
   return `RabbitHole headless CLI
 
 Usage:
-  rabbithole [options] run --goal TEXT
+  Value options also accept --name=value, useful when a value starts with --.
+  rabbithole [options] run --goal TEXT [--media-output DIR]
     run accepts /goal, /plan, /build, /review and /agents NAME TASK aliases
-    run accepts @file, @skill, @agent, @memory, @changes and @workspace; @selection/@problems need --editor-context-file
+    run accepts @file, @skill, @agent, @memory, @changes and @workspace; resume @changes also includes the session file-change receipt; @selection/@buffer/@buffers/@problems/@symbols/@references/@definition/@typeDefinition/@implementation need --editor-context-file
   rabbithole [options] tui
-  rabbithole [options] resume SESSION_ID [--follow-up TEXT]
+  rabbithole [options] resume SESSION_ID [--follow-up TEXT] [--media-output DIR]
   rabbithole [options] sessions [delete SESSION_ID] | show SESSION_ID | export SESSION_ID
+  rabbithole [options] sessions search SESSION_ID QUERY [--limit N]
+  rabbithole [options] sessions wakeups [SESSION_ID] | watch [SESSION_ID]
+  rabbithole [options] trail SESSION_ID [--output FILE] | trail verify FILE
+  rabbithole [options] fleet list|show ID|activate ID|deactivate|import FILE|export ID --output FILE|delete ID [--scope workspace|global]
+  rabbithole [options] run --fleet ID [--fleet-scope workspace|global] --multi-agent --goal TEXT
+  rabbithole [options] isolated-agent IMAGE@sha256:DIGEST COMMAND [ARG ...] [--arguments-file ARGS.json]
   rabbithole [options] changes SESSION_ID
   rabbithole [options] review SESSION_ID [--diagnostics-file editor-context.json]
   rabbithole [options] followups SESSION_ID [--include-pull-request]
   rabbithole [options] context SESSION_ID [--history-budget N]
   rabbithole [options] package SESSION_ID --output result.zip
-  rabbithole [options] resources list|read|save|remove|enable|tool-enable|sources
+  rabbithole [options] resources list|read|save|remove|enable|tool-enable|ontology|ontology-save|mcp|sources
   rabbithole [options] resources session list SESSION_ID
   rabbithole [options] resources session set SESSION_ID skills|agents|tools NAME on|off
   rabbithole [options] resources session agent SESSION_ID NAME|auto
   rabbithole [options] browser-flows list|export|import
   rabbithole [options] skills list|read|save|remove
   rabbithole [options] agents list|read
+  rabbithole [options] safety scan FILE | --stdin [--filename NAME]
+    bounded, heuristic prompt-injection triage; findings are informational
+  rabbithole [options] usage report [--global-storage PATH] [--price-schedule FILE]
+    aggregate retained token receipts; optional JSON rates estimate spend
+  rabbithole [options] tools [groups|group PURPOSE_GROUP|search QUERY|show TOOL_NAME] [--offset N --limit N]
+  rabbithole [options] prompts list|render ID [--catalogue FILE] [--input VARIABLES.json]
+  rabbithole [options] prompts resolve LANGFUSE_NAME|langsmith:OWNER/NAME|promptlayer:NAME_OR_ID [--prompt-version VERSION] [--input VARIABLES.json]
+    list and render source-controlled local prompt workflows without starting a run
   rabbithole [options] workflows list|read|validate|export|prompt|edit|edit-n8n|save|save-n8n|remove|publish-n8n|run|run-relay
     validate ID reports structural errors, warnings and dependency layers (exit 2 when invalid)
     edit ID OPERATIONS.json --scope project|global --expected-hash SHA256
@@ -134,10 +203,14 @@ Usage:
   rabbithole [options] profile validate|read|instructions FILE
   rabbithole [options] profile new ID NAME --output FILE
   rabbithole [options] profile edit INPUT.json PATCH.json --output FILE
+  rabbithole [options] profile settings capture PROFILE.json VSCODE-SETTINGS.json --output PROFILE-OUT.json
+  rabbithole [options] profile settings render PROFILE.json --output SETTINGS-OUT.json
   rabbithole [options] profile draft --goal INTENT [--history-file JSON] [--draft-file JSON]
+  rabbithole [options] research docs --query QUERY [--target-stack STACK] [--max-results N] [--max-chars N]
+  rabbithole [options] language-server COMMAND --allow-command COMMAND --path FILE --method METHOD [--line N --column N] [--server-args-file ARGS.json] [--yes]
   rabbithole [options] research synthesize --input REQUEST.json [--output BRIEF.json]
   rabbithole [options] specification draft --input REQUEST.json [--output DRAFT.md] [--format markdown|json]
-  rabbithole [options] mcp list|connect|refresh|tools|enable|remove|call
+  rabbithole [options] mcp presets|connect-preset|list|connect|refresh|tools|enable|remove|call
   rabbithole [options] rag profiles|tool|sources|targets|records|index
     sources propose [--relay-worker] [--output PLANS.json]
   rabbithole [options] workflows run ID [--input INPUTS.json] [--goal CONTEXT] [run options]
@@ -153,6 +226,7 @@ Usage:
   rabbithole [options] scripts list|read|write|delete|run SESSION_ID [PATH]
   rabbithole [options] python-env list|status|create|install|uninstall|packages|freeze|remove [PACKAGE...]
   rabbithole [options] multiplexer list|read|create|update|queue|retry|schedule|unschedule|run-queue|run-due|watch|run|plan|resolve|answer|pause|stop|recover|reconcile|approve|archive|delete|message|comment|inbox|tracker sync|publish|flow|factory plan|import-plan|validate|inspect|authorize|prepare|run|integrate|verify|review|publish-run|reconcile-publication|worktree list|prepare|inspect|diff|hunks|apply-hunks|merge|close|setup|teardown
+  rabbithole [options] multiplexer evals list|show ID|import FILE|export ID --output FILE|delete ID|report RUN_ID|run SUITE_ID --expected-revision REV
   rabbithole [options] multiplexer mcp list
   rabbithole [options] multiplexer mcp configure --agent-name NAME
   rabbithole [options] multiplexer mcp receipts CLIENT_ID
@@ -173,7 +247,7 @@ Usage:
     factory publish TASK_ID --spec SPEC.md --policy-file POLICY.json verifies a reviewed task, then creates a draft GitHub PR after confirmation
     run-queue --parallel-cli|--parallel-builtin [--parallel-limit 1|2|4|8]
     resolve TASK_ID [--text MESSAGE] (or enter a temporary interactive resolution chat)
-  rabbithole [options] health | tools
+  rabbithole [options] health | tools [groups | group PURPOSE_GROUP]
   rabbithole [options] output SESSION_ID [JOB_ID] [--stream stdout|stderr]
   rabbithole [options] tool SESSION_ID|new TOOL_NAME [JSON_ARGUMENTS | --arguments-file FILE]
 
@@ -183,6 +257,8 @@ Core options:
   --project NAME               Project-memory namespace (default: workspace directory name)
   --project-memory             Recall bounded notes for built-in runs and task queues (requires global storage)
   --input PATH                 JSON input for research/specification drafts, memory/knowledge, tracker sources or workflow runs
+  --stdin                      Read bounded local safety-scan input from stdin
+  --filename NAME              Select artifact checks for safety scan --stdin
   --expected-revision HASH     Require the reviewed memory, graph, board or shared-record revision for writes
   --expected-local-revision HASH
                                Require the reviewed local board revision for shared board import/publish
@@ -286,6 +362,8 @@ Core options:
   --judge-api-key-env NAME --judge-headers-file PATH
   --judge-profile-id ID --judge-profile-revision REV
   --handoff-mode off|shadow|auto (default: shadow; evaluator calls may incur costs)
+  --collaboration-mode off|adaptive|always (default: off)
+  --collaboration-members JSON  Advisor routes, e.g. '[{"purpose":"review","role":"critic"}]'
   --api-key-env NAME           Environment variable for API key (default: OPENAI_API_KEY)
   --headers-file PATH          JSON object of extra provider headers
   --request-timeout SECONDS    Per-request timeout, including retries (default: 180)
@@ -293,10 +371,17 @@ Core options:
   --profile-id ID              Optional local relay model profile
   --profile-revision REV       Optional pinned relay profile revision
   --steps N                    Step budget, 1..500 (default: 500)
-  --mode build|plan            New-run mode (default: build; resumes keep saved mode)
+  --new-session-id ID          Stable ID for a new run (1..128 filename-safe ASCII characters)
+  --mode build|plan            Run mode; Plan-to-Build resume requires explicit plan approval
   --allow-edits                Allow edits for a new Build run
   --allow-commands             Allow commands for a new Build run
   --allow-command EXECUTABLE   Allowlisted executable (repeatable; use * explicitly)
+  --code-mode                  Enable bounded Code Mode; default local executor requires Linux Bubblewrap and per-step approval
+  --workspace-backend-adapter PATH  Load a trusted workspace backend for --code-mode; every code step requires terminal approval
+  --peer-workspace-id ID            Allow peer discovery and confirmed delivery to this shared-store workspace (repeatable)
+  --desktop-adapter PATH      Load an explicitly trusted CommonJS desktop driver module for selected desktop tools
+  --host-tool-adapter PATH    Load a trusted host tool adapter module; each call requires interactive approval
+  --structured-output          Enable bounded, tool-free nested JSON generation; maximum 20 nested model calls per run
   --command-review MODE        run or per-action (default: run)
   --max-seconds N              Run deadline, 0..86400 (default: unlimited)
   --agent NAME                 Select a workspace or built-in persona
@@ -312,14 +397,18 @@ Core options:
   --profile PATH               Apply a portable Agent Profile; Multiplexer runs use its worktree backend
   --attach PATH                Attach a workspace file as untrusted reference data (repeatable)
   --verification-file PATH     JSON array of exact verification commands
-  --editor-context-file PATH   Bounded editor-context JSON snapshot; resolves @selection/@problems
+  --acceptance-rules-file PATH JSON array of declarative tool-result postconditions
+  --editor-context-file PATH   Bounded editor-context JSON snapshot; resolves @selection/@buffer/@problems/@symbols/@references/@definition/@typeDefinition/@implementation
+  --live-editor-context        Reload that snapshot at each model turn while VS Code updates it
   --history-mode compact|full  Model request history view (default: compact)
   --history-budget N           Soft JSON character budget, 8000..500000 (default: 80000)
   --recovery-output PATH       Save a sanitized provider recovery report on run/resume failure (new file only)
   --input-modalities LIST      Declared route inputs: text (default) or text,image; image permits browser screenshot forwarding
+  --media-output DIR           Save bounded generated PNG/JPEG/WebP outputs as new workspace files
   --goal-mode                  Resolve uncertainty autonomously within permissions
   --multi-agent                Enable bounded role-based team delegation for a new run
-  --multi-agent-config PATH    JSON roles, models and budgets for a new run or built-in task batch
+  --multi-agent-config PATH    JSON pods, roles, models and budgets for a new run or built-in task batch
+  --fleet ID                  Select a saved fleet; active workspace fleet is the --multi-agent default
   --yes                        Confirm displayed runs, management actions and exports; MCP calls still require interactive review
   --jsonl                      Write event/result records to stdout as JSONL
   --output PATH                Export destination (must not already exist)
@@ -382,12 +471,15 @@ Start here:
   rabbithole --workspace PATH --allow-edits --allow-commands --allow-command npm run --goal "Fix the build"
   rabbithole --workspace PATH sessions
   rabbithole --workspace PATH resume SESSION_ID --follow-up "Continue with the next issue"
+  rabbithole --workspace PATH safety scan FILE | --stdin [--filename NAME]
+  rabbithole usage report --global-storage PATH [--price-schedule FILE]
   rabbithole tui --workspace PATH
 
 New runs default to Build mode with file edits and commands disabled. Command
 execution also needs an exact --allow-command value. Review the run summary
 before confirming; --yes confirms that summary but does not approve each MCP
-or browser action.
+or browser action. Value options also accept --name=value, useful when a value
+starts with --.
 
 Command groups:
   run/resume/sessions   Run work and manage saved sessions
@@ -397,6 +489,8 @@ Command groups:
   mcp/rag/shared        Connect optional external or shared services
   multiplexer           Plan, queue and review task-board work
   snapshot/memory/knowledge  Inspect local state and project memory
+  safety                 Run bounded local untrusted-content triage
+  usage                  Aggregate provider token receipts across sessions
 
 Focused help:
   --help=profiles | run | resources | workflows | multiplexer | factory | all
@@ -428,12 +522,18 @@ PLAYBOOK.md.
     resources: `RabbitHole CLI · resources
 
   rabbithole --workspace PATH resources list
+  rabbithole --workspace PATH resources ontology [TERM_OR_ALIAS]
+  rabbithole --workspace PATH resources ontology-save ontology.json
+  rabbithole --workspace PATH resources mcp
   rabbithole --workspace PATH skills list
   rabbithole --workspace PATH agents list
   rabbithole --workspace PATH workflows list
   rabbithole --workspace PATH profile validate profile.json
 
-Use resources read/save/remove for managed items. Save, remove and enable
+Use resources read/save/remove for managed items. The ontology command lists or
+maps a preferred term/alias; ontology-save validates and stores ontology JSON.
+Run resources mcp as an MCP stdio service exposing the agent_ontology tool and
+the rabbithole://agent-resources/ontology resource. Save, remove and enable
 operations use revision checks and ask for confirmation. Imported resources and
 workflows are inert until a separate run explicitly selects them.
 
@@ -447,11 +547,17 @@ Inspect or create a portable profile:
   rabbithole --workspace PATH profile instructions profile.json
   rabbithole --workspace PATH profile new ID NAME --output profile.json
   rabbithole --workspace PATH profile edit INPUT.json PATCH.json --output profile.json
+  rabbithole --workspace PATH profile settings capture profile.json settings.json --output captured-profile.json
+  rabbithole --workspace PATH profile settings render profile.json --output reviewed-settings.json
   rabbithole --workspace PATH profile draft --goal "Describe the project guidance"
 
 Validation and reading do not modify the source file. Profile guidance does not
 grant tools or permissions; review proposed settings separately before applying
-them. For Multiplexer task and factory runs, --profile PATH also selects
+them. The profile edit patch may update the portable configuration.settings
+snapshot; credentials and non-Coding Agent settings are removed. CLI profile
+settings capture/render reads and writes JSON files only; render writes only
+the profile's supported, portable settings as a reviewable snippet. It never
+changes VS Code settings directly. For Multiplexer task and factory runs, --profile PATH also selects
 worktreeManagement.backend; database uses the private CLI Shared Database
 configuration, selected with --shared-storage PATH or
 RABBITHOLE_SHARED_STORAGE. Git worktree metadata remains local. See
@@ -476,6 +582,11 @@ See PLAYBOOK.md in the extension root → Workflow Designer.
     multiplexer: `RabbitHole CLI · Agent Multiplexer
 
   rabbithole --workspace PATH multiplexer list
+  rabbithole --workspace PATH multiplexer evals list
+  rabbithole --workspace PATH multiplexer evals import suite.eval.json
+  rabbithole --workspace PATH multiplexer evals export SUITE_ID --output suite.eval.json
+  rabbithole --workspace PATH multiplexer evals report RUN_ID
+  rabbithole --workspace PATH multiplexer evals run SUITE_ID --expected-revision REV
   rabbithole --workspace PATH multiplexer plan --goal "Split this feature into reviewable tasks" --output flow.json
   rabbithole --workspace PATH multiplexer queue
   rabbithole --workspace PATH multiplexer run-queue
@@ -484,8 +595,11 @@ See PLAYBOOK.md in the extension root → Workflow Designer.
 Planning writes an inert draft. Review task goals, permissions and dependencies
 before importing or running it. Built-in and external tasks have different
 runtime boundaries; inspect each task before launch. See the extension root's PLAYBOOK.md → Agent
-Multiplexer. Open the keyboard-driven terminal workbench with the top-level
-command: rabbithole --workspace PATH tui.
+Multiplexer. Evals list/show/import/export/delete/report manage suites and
+retained reports; run SUITE_ID --expected-revision REV executes cases sequentially
+through normal task approvals and isolated worktrees without merging changes.
+Open the keyboard-driven terminal workbench with the
+top-level command: rabbithole --workspace PATH tui.
 `,
     factory: `RabbitHole CLI · Spec-to-PR factory
 
@@ -511,7 +625,7 @@ extension root's PLAYBOOK.md → Spec-to-PR factory.
 }
 
 function parse(argv) {
-  const parsed = { values: { workspace: process.cwd(), allowCommand: [], skill: [], disableAgent: [], disableSkill: [], disableTool: [], enableAgent: [], enableSkill: [], enableTool: [], attachment: [], mentionFiles: [], mentionMemoryQueries: [], editorContextMentions: [], mcp: [], toolName: [], steps: '500', mode: 'build', commandReview: 'run', maxSeconds: '0' }, positional: [], provided: new Set() };
+  const parsed = { values: { workspace: process.cwd(), allowCommand: [], skill: [], disableAgent: [], disableSkill: [], disableTool: [], enableAgent: [], enableSkill: [], enableTool: [], attachment: [], mentionFiles: [], mentionMemoryQueries: [], editorContextMentions: [], mcp: [], toolName: [], peerWorkspaceId: [], steps: '500', mode: 'build', commandReview: 'run', maxSeconds: '0' }, positional: [], provided: new Set() };
   let command = null;
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index];
@@ -523,16 +637,18 @@ function parse(argv) {
       parsed.provided.add(key);
       continue;
     }
-    if (VALUE_OPTIONS.has(token)) {
-      const value = argv[++index];
-      if (value === undefined || value.startsWith('--')) throw Error('Expected a value after ' + token + '.');
-      const key = VALUE_OPTIONS.get(token);
+    const equalsIndex = token.indexOf('=');
+    const option = equalsIndex < 0 ? token : token.slice(0, equalsIndex);
+    if (VALUE_OPTIONS.has(option)) {
+      const value = equalsIndex < 0 ? argv[++index] : token.slice(equalsIndex + 1);
+      if (value === undefined || (equalsIndex < 0 && value.startsWith('--'))) throw Error('Expected a value after ' + option + '.\nRun `rabbithole --help` for command and option guidance.');
+      const key = VALUE_OPTIONS.get(option);
       parsed.provided.add(key);
-      if (['allowCommand', 'skill', 'disableAgent', 'disableSkill', 'disableTool', 'enableAgent', 'enableSkill', 'enableTool', 'attachment', 'mcp', 'toolName'].includes(key)) parsed.values[key].push(value);
+      if (MULTI_VALUE_OPTIONS.has(key)) parsed.values[key].push(value);
       else parsed.values[key] = value;
       continue;
     }
-    if (token.startsWith('-')) throw Error('Unknown option: ' + token);
+    if (token.startsWith('-')) throw Error('Unknown option: ' + token + '\nRun `rabbithole --help` for command and option guidance.');
     if (!command) command = token;
     else parsed.positional.push(token);
   }
@@ -562,12 +678,12 @@ function normalizeSlashRun(values, provided) {
     } else if (mention.kind === 'memory') {
       if (values.mentionMemoryQueries.length >= 8) throw Error('A slash prompt may include at most eight @memory searches.');
       values.mentionMemoryQueries.push(mention.query.slice(0, 4000));
-    } else if (['selection', 'problems'].includes(mention.kind) && values.editorContextFile) {
+    } else if (['selection', 'buffer', 'buffers', 'problems', 'symbols', 'references', 'definitions', 'typeDefinition', 'implementation'].includes(mention.kind) && values.editorContextFile) {
       values.editorContextMentions.push(mention.kind);
     } else if (['changes', 'workspace'].includes(mention.kind)) {
       values.editorContextMentions.push(mention.kind);
     } else {
-      const equivalent = mention.kind === 'selection' || mention.kind === 'problems'
+      const equivalent = mention.kind === 'selection' || mention.kind === 'buffer' || mention.kind === 'buffers' || mention.kind === 'problems' || mention.kind === 'symbols' || mention.kind === 'references' || mention.kind === 'definitions' || mention.kind === 'typeDefinition' || mention.kind === 'implementation'
         ? '--editor-context-file'
         : mention.kind === 'changes'
           ? 'git diff or show SESSION_ID'
@@ -930,6 +1046,40 @@ async function profileCatalog(workspace, globalStorage, nativeTools = []) {
 async function runProfileCommand({ positional, values, workspace }) {
   const action = positional[0];
   const AgentProfile = require('./agent-profile.cjs');
+  if (action === 'settings') {
+    const operation = positional[1];
+    const expectedLength = operation === 'capture' ? 4 : operation === 'render' ? 3 : 0;
+    if (!expectedLength || positional.length !== expectedLength || !values.output) {
+      throw Error('Use profile settings capture PROFILE.json VSCODE-SETTINGS.json --output PROFILE-OUT.json or profile settings render PROFILE.json --output SETTINGS-OUT.json.');
+    }
+    const profilePath = path.resolve(workspace, positional[2]);
+    const profile = AgentProfile.normalizeProfile(await readJsonFile(profilePath, AgentProfile.MAX_PROFILE_BYTES, 'Agent Profile'));
+    const contributed = { extension: { packageJSON: require('../package.json') } };
+    if (operation === 'capture') {
+      const settingsPath = path.resolve(workspace, positional[3]);
+      const settingsDocument = await readJsonFile(settingsPath, 1024 * 1024, 'VS Code settings');
+      if (!settingsDocument || typeof settingsDocument !== 'object' || Array.isArray(settingsDocument)) throw Error('VS Code settings must be a JSON object.');
+      const candidates = {};
+      for (const [key, value] of Object.entries(settingsDocument)) {
+        if (key.startsWith('codingagent.')) candidates[key] = value;
+        else if (key === 'codingagent' && value && typeof value === 'object' && !Array.isArray(value)) {
+          for (const [name, nested] of Object.entries(value)) candidates['codingagent.' + name] = nested;
+        }
+      }
+      const withCandidates = AgentProfile.normalizeProfile({ ...profile, configuration: { settings: candidates } });
+      const allowed = AgentProfile.applyableSettings(withCandidates, contributed);
+      const captured = AgentProfile.normalizeProfile({
+        ...profile,
+        configuration: { settings: Object.fromEntries(allowed.map(item => [item.key, item.value])) },
+      });
+      const outputPath = await writeNewFile(path.resolve(workspace, values.output), JSON.stringify(captured, null, 2) + '\n');
+      return { captured: true, id: captured.id, settings: Object.keys(captured.configuration?.settings || {}), outputPath };
+    }
+    const allowed = AgentProfile.applyableSettings(profile, contributed);
+    const settingsFile = Object.fromEntries(allowed.map(item => [item.key, item.value]));
+    const outputPath = await writeNewFile(path.resolve(workspace, values.output), JSON.stringify(settingsFile, null, 2) + '\n');
+    return { rendered: true, id: profile.id, settings: Object.keys(settingsFile), outputPath };
+  }
   if (action === 'new') {
     if (positional.length < 3 || !values.output) throw Error('Use profile new ID NAME --output FILE.');
     const profile = AgentProfile.normalizeProfile({
@@ -949,11 +1099,11 @@ async function runProfileCommand({ positional, values, workspace }) {
     const patch = await readJsonFile(path.resolve(workspace, positional[2]), 64 * 1024, 'Agent Profile patch');
     if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length !== 1 || !patch.set || typeof patch.set !== 'object' || Array.isArray(patch.set)) throw Error('Agent Profile patch must be a JSON object containing only a set object.');
     if (!Object.keys(patch.set).length) throw Error('Agent Profile patch set must include at least one field.');
-    const allowed = new Set(['id', 'name', 'description', 'ontology', 'workflow', 'constraints', 'resources', 'runDefaults']);
+    const allowed = new Set(['id', 'name', 'description', 'ontology', 'workflow', 'constraints', 'resources', 'runDefaults', 'configuration']);
     const unknown = Object.keys(patch.set).filter(key => !allowed.has(key));
     if (unknown.length) throw Error('Agent Profile patch cannot set: ' + unknown.join(', '));
     const next = { ...source, ...patch.set };
-    for (const [key, fields] of [['ontology', ['terms']], ['workflow', ['name', 'description', 'stages', 'transitions']], ['resources', ['skills', 'workflows', 'agents', 'tools']], ['runDefaults', ['allowEdits', 'allowCommands']]]) {
+    for (const [key, fields] of [['ontology', ['terms']], ['workflow', ['name', 'description', 'stages', 'transitions']], ['resources', ['skills', 'workflows', 'agents', 'tools']], ['runDefaults', ['allowEdits', 'allowCommands']], ['configuration', ['settings']]]) {
       if (!Object.hasOwn(patch.set, key)) continue;
       const value = patch.set[key];
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Agent Profile patch ' + key + ' must be an object.');
@@ -1184,7 +1334,27 @@ async function main(argv = process.argv.slice(2)) {
   const hasOption = key => Object.hasOwn(values, key);
   let { positional, command } = args;
   if (command === 'run') normalizeSlashRun(values, args.provided);
-  if (!['run', 'resume', 'sessions', 'show', 'export', 'changes', 'review', 'followups', 'context', 'package', 'health', 'tools', 'output', 'tool', 'scripts', 'python-env', 'knowledge', 'resources', 'skills', 'agents', 'workflows', 'browser-flows', 'profile', 'research', 'specification', 'mcp', 'rag', 'snapshot', 'memory', 'multiplexer', 'shared', 'telegram', 'tui'].includes(command)) throw Error('Unknown command: ' + command);
+  if (command === 'run' && values.fleetId) values.multiAgent = true;
+  if (!['run', 'resume', 'sessions', 'show', 'export', 'trail', 'fleet', 'isolated-agent', 'changes', 'review', 'followups', 'context', 'package', 'health', 'tools', 'output', 'tool', 'scripts', 'python-env', 'knowledge', 'resources', 'skills', 'agents', 'workflows', 'prompts', 'browser-flows', 'profile', 'research', 'specification', 'mcp', 'rag', 'snapshot', 'memory', 'multiplexer', 'shared', 'telegram', 'tui', 'language-server'].includes(command)) throw Error('Unknown command: ' + command + '\nRun `rabbithole --help` for available commands.');
+  if (command === 'language-server') {
+    const supported = new Set(['workspace','allowCommand','languageServerMethod','path','line','column','query','languageServerTimeout','serverArgsFile','yes','jsonl']);
+    const unsupported = [...args.provided].filter(key => !supported.has(key));
+    if (unsupported.length) throw Error('language-server does not support: ' + unsupported.map(key => '--' + key).join(', '));
+    const workspace = path.resolve(values.workspace);
+    const requestAbort = new AbortController();
+    const interrupt = () => requestAbort.abort(Error('Language server request interrupted.'));
+    process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt);
+    try {
+      const result = await require('./cli-language-server.cjs').queryLanguageServer({
+        workspace, positional, values, stdout, stderr, signal:requestAbort.signal,
+        confirm: async prompt => values.yes === true || await askConfirm(prompt),
+      });
+      return result;
+    } catch (error) {
+      if (requestAbort.signal.aborted) return 130;
+      throw error;
+    } finally { process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', interrupt); }
+  }
   if (command === 'tui') {
     if (positional.length) throw Error('Use rabbithole [options] tui.');
     const unsupported = [...args.provided].filter(key => key !== 'workspace');
@@ -1201,8 +1371,14 @@ async function main(argv = process.argv.slice(2)) {
   if (Object.hasOwn(values, 'recoveryOutput') && !['run', 'resume'].includes(command)) throw Error('--recovery-output is available only with run or resume.');
   if (values.includePullRequest && command !== 'followups') throw Error('--include-pull-request is available only with followups.');
   if (Object.hasOwn(values, 'workspaceIndex') && !(command === 'browser-flows' && positional[0] === 'import')) throw Error('--workspace-index is available only with browser-flows import.');
-  if (values.toolArgumentsFile && command !== 'tool') throw Error('--arguments-file is available only with direct native tool calls.');
+  if (values.toolArgumentsFile && !['tool', 'isolated-agent'].includes(command)) throw Error('--arguments-file is available only with direct native tool calls or isolated-agent.');
   if (Object.hasOwn(values, 'format') && command !== 'specification') throw Error('--format is available only with specification draft.');
+  if (Object.hasOwn(values, 'scanStdin') && !(command === 'safety' && positional[0] === 'scan')) throw Error('--stdin is available only with safety scan.');
+  if (Object.hasOwn(values, 'scanFilename') && !(command === 'safety' && positional[0] === 'scan' && values.scanStdin === true)) throw Error('--filename is available only with safety scan --stdin.');
+  if (Object.hasOwn(values, 'fleetScope') && command !== 'run') throw Error('--fleet-scope is available only with run.');
+  if (values.fleetScope !== undefined && !['workspace', 'global'].includes(values.fleetScope)) throw Error('--fleet-scope must be workspace or global.');
+  if (command === 'run' && values.scope !== undefined) throw Error('Use --fleet-scope, not --scope, to select a saved fleet for a run.');
+  if (values.fleetScope !== undefined && !values.fleetId) throw Error('--fleet-scope requires --fleet.');
   const specificationRouteOptionSet = ['specificationTransport', 'specificationEndpoint', 'specificationModel', 'specificationApiKeyEnv', 'specificationHeadersFile', 'specificationProfileId', 'specificationProfileRevision'].some(key => Object.hasOwn(values, key));
   if (specificationRouteOptionSet && command !== 'specification') throw Error('--specification-* options are available only with specification draft.');
   if (command === 'python-env') return runPythonEnvironment(positional, values);
@@ -1216,6 +1392,101 @@ async function main(argv = process.argv.slice(2)) {
   if (command === 'telegram' && positional.length !== 1) throw Error('Use telegram serve.');
   if ((values.telegramStorage || values.telegramTokenEnv) && command !== 'telegram') throw Error('--telegram-storage and --telegram-token-env are available only with telegram commands.');
   const workspace = path.resolve(values.workspace);
+  if (command === 'prompts') {
+    const action=positional[0],PromptWorkflows=require('./prompt-workflows.cjs');
+    const unsupported=[...args.provided].filter(key=>!['workspace','jsonl','promptCatalogue','input','promptVersion'].includes(key));
+    if(unsupported.length)throw Error('prompts accepts only --workspace, --jsonl, --catalogue, --input and --prompt-version.');
+    let catalogue=PromptWorkflows.catalogue();
+    if(values.promptCatalogue){const source=await readJsonFile(path.resolve(workspace,values.promptCatalogue),2*1024*1024,'Prompt catalogue');if(Array.isArray(source))catalogue=PromptWorkflows.catalogue(source);else if(source?.format==='codingagentlib/prompt-workflows/v1')catalogue=PromptWorkflows.catalogue(source.workflows);else throw Error('Prompt catalogue must be an array or codingagentlib/prompt-workflows/v1 envelope.');}
+    let result;
+    if(action==='list'&&positional.length===1&&!values.input)result={format:'codingagentlib/prompt-workflows/v1',prompts:catalogue.map(item=>({id:item.id,title:item.title,description:item.description||'',fields:PromptWorkflows.fields(item),revision:PromptWorkflows.revision(item)}))};
+    else if(action==='render'&&positional.length===2&&values.input){const item=catalogue.find(value=>value.id===positional[1]);if(!item)throw Error('Prompt workflow not found: '+positional[1]);const variables=await readJsonFile(path.resolve(workspace,values.input),16*1024,'Prompt variables');const resolved=await PromptWorkflows.resolve(item,variables);result={...resolved,revision:resolved.version};if(values.jsonl)stdout.write(JSON.stringify({type:'result',result})+'\n');else{stdout.write(resolved.text+'\n');stderr.write('Rendered '+resolved.promptId+' at revision '+resolved.version+'.\n');}return 0;}
+    else if(action==='resolve'&&positional.length===2){
+      const {resolveManagedPrompt}=require('./managed-prompts.cjs');
+      const variables=values.input?await readJsonFile(path.resolve(workspace,values.input),16*1024,'Prompt variables'):{};
+      let adapter,reference,provider;
+      if(positional[1].startsWith('langsmith:')){
+        const {createLangSmithManagedPromptAdapter}=require('./managed-prompts-langsmith.cjs');
+        adapter=createLangSmithManagedPromptAdapter({apiKey:process.env.LANGSMITH_API_KEY,baseUrl:process.env.LANGSMITH_ENDPOINT||'https://api.smith.langchain.com'});
+        reference={providerId:'langsmith',promptId:positional[1].slice('langsmith:'.length),...(values.promptVersion?{version:values.promptVersion}:{}),variables};provider='LangSmith';
+      }else if(positional[1].startsWith('promptlayer:')){
+        const {createPromptLayerManagedPromptAdapter}=require('./managed-prompts-promptlayer.cjs');
+        adapter=createPromptLayerManagedPromptAdapter({apiKey:process.env.PROMPTLAYER_API_KEY,baseUrl:process.env.PROMPTLAYER_API_BASE_URL||'https://api.promptlayer.com',provider:process.env.PROMPTLAYER_PROVIDER||'openai'});
+        reference={providerId:'promptlayer',promptId:positional[1].slice('promptlayer:'.length),...(values.promptVersion?{version:values.promptVersion}:{}),variables};provider='PromptLayer';
+      }else{
+        const {createLangfuseManagedPromptAdapter}=require('./managed-prompts-langfuse.cjs');
+        adapter=createLangfuseManagedPromptAdapter({baseUrl:process.env.LANGFUSE_BASE_URL||'https://cloud.langfuse.com',secretKey:process.env.LANGFUSE_SECRET_KEY,projectId:process.env.LANGFUSE_PROJECT_ID});
+        reference={providerId:'langfuse',promptId:positional[1],...(values.promptVersion?{version:values.promptVersion}:{}),variables};provider='Langfuse';
+      }
+      result=await resolveManagedPrompt(adapter,reference,{signal:processAbort.signal});
+      if(values.jsonl)stdout.write(JSON.stringify({type:'result',result})+'\n');else{stdout.write(result.text+'\n');stderr.write('Resolved '+provider+' prompt '+result.promptId+' at version '+result.version+'. Review before using it as model instructions.\n');}return 0;
+    }
+    else throw Error('Use prompts list [--catalogue FILE], prompts render ID --input VARIABLES.json [--catalogue FILE], or prompts resolve LANGFUSE_NAME|langsmith:OWNER/NAME|promptlayer:NAME_OR_ID [--prompt-version VERSION] [--input VARIABLES.json].');
+    if(values.jsonl)stdout.write(JSON.stringify({type:'result',result})+'\n');else stdout.write(JSON.stringify(result,null,2)+'\n');
+    return 0;
+  }
+  if (command === 'fleet') {
+    const [action, idOrFile] = positional;
+    const store = require('./agent-fleet-store.cjs');
+    const scope = values.scope || 'workspace';
+    if (!['workspace', 'global'].includes(scope)) throw Error('--scope must be workspace or global for fleet commands.');
+    const globalStorage = values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE;
+    if (scope === 'global' && !globalStorage) throw Error('Global fleet management requires --global-storage PATH or RABBITHOLE_GLOBAL_STORAGE.');
+    const storageRoot = scope === 'global' ? path.resolve(globalStorage) : workspace;
+    const storeOptions = { scope };
+    const unsupported = [...args.provided].filter(key => !['workspace', 'jsonl', 'yes', 'output', 'scope', 'globalStorage'].includes(key));
+    if (unsupported.length) throw Error('fleet accepts only --workspace, --global-storage, --scope, --jsonl, --yes and --output.');
+    let result;
+    if (action === 'list' && positional.length === 1 && !values.output) {
+      const definitions = await store.list(storageRoot, storeOptions);
+      const activeId = scope === 'workspace' ? await store.getActive(storageRoot) : null;
+      result = definitions.map(definition => ({ ...definition, active: definition.id === activeId }));
+    }
+    else if (action === 'show' && positional.length === 2 && !values.output) result = await store.get(storageRoot, idOrFile, storeOptions) || (() => { throw Error('Fleet not found: ' + idOrFile); })();
+    else if (action === 'activate' && positional.length === 2 && !values.output) {
+      if (scope !== 'workspace') throw Error('Only workspace fleets can be activated for shared CLI and VS Code use.');
+      result = { id: await store.setActive(storageRoot, idOrFile), active: true };
+    }
+    else if (action === 'deactivate' && positional.length === 1 && !values.output) {
+      if (scope !== 'workspace') throw Error('Only workspace fleets have a shared CLI and VS Code activation.');
+      result = { deactivated: await store.clearActive(storageRoot) };
+    }
+    else if (['import', 'save'].includes(action) && positional.length === 2 && !values.output) {
+      const source = await readJsonFile(path.resolve(workspace, idOrFile), store.MAX_FILE_BYTES, 'Fleet definition');
+      const Fleet = require('./agent-fleet.cjs');
+      const definition = Fleet.normalizeFleetDefinition(source);
+      const exists = await store.get(storageRoot, definition.id, storeOptions);
+      if (exists && values.yes !== true) throw Error(`Fleet ${source.id} already exists. Pass --yes to replace it.`);
+      result = await store.save(storageRoot, definition, { replace: !!exists, scope });
+    } else if (action === 'export' && positional.length === 2 && values.output) {
+      const definition = await store.get(storageRoot, idOrFile, storeOptions);
+      if (!definition) throw Error('Fleet not found: ' + idOrFile);
+      result = { path: await writeNewFile(path.resolve(workspace, values.output), JSON.stringify(definition, null, 2) + '\n'), id: definition.id };
+    } else if (action === 'delete' && positional.length === 2 && !values.output) {
+      if (values.yes !== true) throw Error('Deleting a fleet definition requires --yes.');
+      result = { id: idOrFile, deleted: await store.remove(storageRoot, idOrFile, storeOptions) };
+    } else throw Error('Use fleet list|show ID|activate ID|deactivate|import FILE|export ID --output FILE|delete ID. Imports replace only with --yes; deletion requires --yes.');
+    if (values.jsonl) stdout.write(JSON.stringify({ type: 'result', result }) + '\n');
+    else stdout.write(JSON.stringify(result, null, 2) + '\n');
+    return 0;
+  }
+  if (command === 'isolated-agent') {
+    if (positional.length < 3) throw Error('Use isolated-agent IMAGE@sha256:DIGEST COMMAND [ARG ...]. The command runs without network in a non-root Docker container with this workspace mounted at /workspace.');
+    const unsupported = [...args.provided].filter(key => !['workspace', 'jsonl', 'toolArgumentsFile'].includes(key));
+    if (unsupported.length) throw Error('isolated-agent accepts only --workspace, --jsonl and --arguments-file.');
+    const fileArgs = values.toolArgumentsFile ? await readJsonFile(path.resolve(workspace, values.toolArgumentsFile), 64 * 1024, 'Isolated agent arguments') : [];
+    if (!Array.isArray(fileArgs) || fileArgs.length > 128 || fileArgs.some(value => typeof value !== 'string' || value.length > 4096 || value.includes('\0'))) throw Error('Isolated agent arguments must be a JSON array of at most 128 strings, each at most 4096 characters.');
+    const abort = new AbortController();
+    const onInterrupt = () => abort.abort();
+    process.once('SIGINT', onInterrupt);
+    process.once('SIGTERM', onInterrupt);
+    try {
+      const result = await require('../javascript/agent-fleet.js').dockerCommand({ workspace, image: positional[0], command: positional[1], args: [...positional.slice(2), ...fileArgs], signal: abort.signal });
+      if (values.jsonl) stdout.write(JSON.stringify({ type: 'result', result }) + '\n');
+      else stdout.write(JSON.stringify(result, null, 2) + '\n');
+      return result.cancelled ? 130 : result.timedOut || result.code !== 0 ? 2 : 0;
+    } finally { process.removeListener('SIGINT', onInterrupt); process.removeListener('SIGTERM', onInterrupt); }
+  }
   if (command === 'workflows' && positional[0] === 'run') {
     const preparedWorkflow = await prepareAgentWorkflowRun({ positional, values, workspace });
     values.goal = preparedWorkflow.goal;
@@ -1225,7 +1496,8 @@ async function main(argv = process.argv.slice(2)) {
     positional = [];
   }
   const multiplexerWatchCommand = command === 'multiplexer' && positional[0] === 'watch';
-  const multiplexerRunCommand = command === 'multiplexer' && ['run', 'run-queue', 'run-due', 'watch'].includes(positional[0]);
+  const multiplexerEvalRunCommand = command === 'multiplexer' && positional[0] === 'evals' && positional[1] === 'run';
+  const multiplexerRunCommand = command === 'multiplexer' && (['run', 'run-queue', 'run-due', 'watch'].includes(positional[0]) || multiplexerEvalRunCommand);
   const multiplexerResolutionCommand = command === 'multiplexer' && positional[0] === 'resolve';
   const teamPlanningCommand = command === 'multiplexer' && positional[0] === 'plan';
   const softwareFactoryCommand = command === 'multiplexer' && positional[0] === 'factory';
@@ -1251,7 +1523,8 @@ async function main(argv = process.argv.slice(2)) {
   const ragProposalCommand = command === 'rag' && positional[0] === 'sources' && positional[1] === 'propose';
   const profileDraftCommand = command === 'profile' && positional[0] === 'draft';
   const researchSynthesisCommand = command === 'research' && positional[0] === 'synthesize';
-  if (command === 'research' && !researchSynthesisCommand) throw Error('Use research synthesize --input REQUEST.json [--output BRIEF.json].');
+  const researchDocsCommand = command === 'research' && positional[0] === 'docs';
+  if (command === 'research' && !researchSynthesisCommand && !researchDocsCommand) throw Error('Use research docs --query QUERY or research synthesize --input REQUEST.json [--output BRIEF.json].');
   if (researchRouteOptionSet && !ragProposalCommand && !profileDraftCommand && !researchSynthesisCommand) throw Error('--research-* options are available only with profile draft, rag sources propose or research synthesize.');
   if (researchRouteOptionSet && ragProposalCommand && values.relayWorker === true) throw Error('--research-* options do not apply with rag sources propose --relay-worker; relay workers use the active relay model profile.');
   if (researchSynthesisCommand) {
@@ -1269,6 +1542,18 @@ async function main(argv = process.argv.slice(2)) {
     else stdout.write(JSON.stringify(result, null, 2) + '\n');
     return result?.status === 'cancelled' ? 130 : 0;
   }
+  if (researchDocsCommand) {
+    const result = await require('./cli-research.cjs').lookupDocs({
+      positional, values,
+      confirm: async proposal => {
+        stderr.write(proposal.title + '\n' + AgentLibrary.redactSecrets(proposal.detail) + '\n');
+        if (values.yes !== true && !await askConfirm(proposal.prompt)) throw Error('Documentation lookup was not approved. Use --yes to confirm noninteractively.');
+      },
+    });
+    if (values.jsonl) stdout.write(JSON.stringify({ type: 'result', result }) + '\n');
+    else stdout.write(JSON.stringify(result, null, 2) + '\n');
+    return 0;
+  }
   if (values.diagnosticsFile && command !== 'review') throw Error('--diagnostics-file is available only with review.');
   const taskRun = command === 'multiplexer' && positional[0] === 'run';
   const taskQueueRun = command === 'multiplexer' && ['run-queue', 'run-due', 'watch'].includes(positional[0]);
@@ -1276,6 +1561,7 @@ async function main(argv = process.argv.slice(2)) {
   const taskReconcile = command === 'multiplexer' && positional[0] === 'reconcile';
   const taskPause = command === 'multiplexer' && positional[0] === 'pause';
   const hostlessMultiplexerCommand = taskRecover || taskReconcile || taskPause;
+  const hostlessTrailVerification = command === 'trail' && positional[0] === 'verify';
   const profileStorageTaskCommand = multiplexerRunCommand || factoryTaskRunCommand;
   if (values.profilePath && profileStorageTaskCommand) {
     const profile = AgentProfile.normalizeProfile(await readJsonFile(path.resolve(workspace, values.profilePath), AgentProfile.MAX_PROFILE_BYTES, 'Agent Profile'));
@@ -1311,7 +1597,7 @@ async function main(argv = process.argv.slice(2)) {
       ? multiplexerWatchCommand ? false : !preflightBatch.length || preflightBatch.every(task => task.executor === 'cli')
       : taskRecover && preflightRecoverTask?.executor === 'cli';
   if (taskQueueRun && values.followUp) throw Error('--follow-up is available only for multiplexer run or resume, not a task queue.');
-  const runCommand = ['run', 'resume'].includes(command) || taskRun || taskQueueRun || factoryTaskRunCommand || telegramServe;
+  const runCommand = ['run', 'resume'].includes(command) || taskRun || taskQueueRun || multiplexerEvalRunCommand || factoryTaskRunCommand || telegramServe;
   if (Object.hasOwn(values, 'inputModalities')) {
     if (!runCommand || externalCliRun) {
       throw Error('--input-modalities is available only with built-in run, resume, Telegram, or Multiplexer task runs.');
@@ -1324,8 +1610,13 @@ async function main(argv = process.argv.slice(2)) {
     }
     values.inputModalities = modalities;
   }
+  const mediaOutputRun = ['run', 'resume'].includes(command) || taskRun || taskQueueRun && ['run-queue', 'run-due'].includes(positional[0]) || multiplexerEvalRunCommand;
+  if (Object.hasOwn(values, 'mediaOutput') && (!mediaOutputRun || externalCliRun)) {
+    throw Error('--media-output is available only with built-in run, resume, or Multiplexer task runs.');
+  }
   const projectMemoryTaskRun = command === 'multiplexer' && (
     positional[0] === 'run' && preflightTask?.executor === 'builtin' ||
+    multiplexerEvalRunCommand ||
     ['run-queue', 'run-due'].includes(positional[0]) && preflightBuiltinQueue.length > 0 && preflightBuiltinQueue.every(task => task.executor === 'builtin') ||
     multiplexerWatchCommand
   );
@@ -1352,8 +1643,8 @@ async function main(argv = process.argv.slice(2)) {
       'detectorTransport', 'detectorEndpoint', 'detectorModel', 'detectorApiKeyEnv', 'detectorHeadersFile', 'detectorProfileId', 'detectorProfileRevision',
       'decisionMode', 'decisionTransport', 'decisionEndpoint', 'decisionModel', 'decisionApiKeyEnv', 'decisionHeadersFile', 'decisionProfileId', 'decisionProfileRevision',
       'judgeMode', 'judgeTransport', 'judgeEndpoint', 'judgeModel', 'judgeApiKeyEnv', 'judgeHeadersFile', 'judgeProfileId', 'judgeProfileRevision',
-      'handoffMode', 'historyMode', 'historyBudget', 'allowEdits', 'allowCommands', 'agent', 'skill', 'verificationFile', 'projectMemory',
-      'allowCommand', 'editorContextFile', 'attachment', 'mcp', 'mcpStorage', 'rag', 'ragStorage', 'chunkSize', 'overlap', 'plansFile', 'goal', 'goalMode', 'multiAgent', 'multiAgentConfigPath', 'toolName', 'disableAgent', 'disableSkill', 'disableTool', 'enableAgent', 'enableSkill', 'enableTool', 'output', 'worker',
+      'handoffMode', 'historyMode', 'historyBudget', 'allowEdits', 'allowCommands', 'codeMode', 'structuredOutput', 'desktopAdapter', 'agent', 'skill', 'verificationFile', 'projectMemory',
+      'allowCommand', 'editorContextFile', 'attachment', 'mcp', 'mcpStorage', 'rag', 'ragStorage', 'chunkSize', 'overlap', 'plansFile', 'goal', 'goalMode', 'multiAgent', 'multiAgentConfigPath', 'fleetId', 'toolName', 'disableAgent', 'disableSkill', 'disableTool', 'enableAgent', 'enableSkill', 'enableTool', 'output', 'worker',
     ];
     const ignored = hostRouteOptions.filter(key => hasOption(key) && values[key] !== false && values[key] !== undefined && (!Array.isArray(values[key]) || values[key].length));
     for (const [key, defaultValue] of [['steps', '500'], ['mode', 'build'], ['commandReview', 'run'], ['maxSeconds', '0']]) {
@@ -1363,6 +1654,8 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (values.multiAgent && command !== 'run' && !telegramServe) throw Error('--multi-agent is available only for a new built-in run or telegram serve. Resumed sessions use their saved delegation policy.');
   if (values.multiAgentConfigPath && command !== 'run' && !newBuiltinTaskRun && !newBuiltinTaskQueue && !teamPlanningCommand) throw Error('--multi-agent-config is available only with a new built-in run, task or task batch, or multiplexer plan; resumed sessions use their saved role policy.');
+  if (values.fleetId && (command !== 'run' || values.multiAgentConfigPath)) throw Error('--fleet is available only for a new run and cannot be combined with --multi-agent-config.');
+  if (values.fleetId && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(values.fleetId)) throw Error('--fleet requires a valid fleet id.');
   if (values.multiAgentConfigPath && command === 'run' && !values.multiAgent) throw Error('--multi-agent-config requires --multi-agent.');
   if (values.multiAgentConfigPath && (newBuiltinTaskRun || newBuiltinTaskQueue) && values.expectedRevision && values.expectedRevision !== preflightRevision) throw Error('The task board changed during CLI preflight. Run multiplexer list and use its current --expected-revision.');
   const multiplexerTrackerAction = command === 'multiplexer' && positional[0] === 'tracker' && ['sync', 'publish'].includes(positional[1]);
@@ -1371,6 +1664,32 @@ async function main(argv = process.argv.slice(2)) {
   if (values.relayUrl && !(command === 'workflows' && positional[0] === 'run-relay') && !multiplexerTrackerAction && !ragRelayProposal) throw Error('--relay-url is available only with workflows run-relay, rag sources propose --relay-worker, or multiplexer tracker sync|publish.');
   if (ragRelayProposal && ['transport', 'endpoint', 'model', 'apiKeyEnv', 'headersFile', 'profileId', 'profileRevision', 'maxRetries'].some(hasOption)) throw Error('RAG relay workers use the active model profile from the local Suite relay; provider route and retry overrides do not apply.');
   if (values.toolName.length && !['run', 'resume'].includes(command) && !telegramServe) throw Error('--tool-name is available only with run, resume or telegram serve.');
+  if (values.structuredOutput && !['run', 'resume'].includes(command)) throw Error('--structured-output is available only with built-in run or resume.');
+  if (values.structuredOutput && values.toolName.length && !values.toolName.includes('generate_structured_output')) throw Error('Include --tool-name generate_structured_output when restricting tools and using --structured-output.');
+  if (values.codeMode && !['run', 'resume'].includes(command)) throw Error('--code-mode is available only with built-in run or resume.');
+  if (values.codeMode && values.mode === 'plan') throw Error('--code-mode is unavailable in Plan mode.');
+  if (values.codeMode && !values.allowCommand.some(command => /^node(?:js)?(?:\.exe)?$/i.test(path.basename(command)))) throw Error('--code-mode requires --allow-command node or --allow-command nodejs.');
+  if (values.newSessionId !== undefined && (command !== 'run' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(values.newSessionId))) throw Error('--new-session-id is available only for run and must match [A-Za-z0-9][A-Za-z0-9._-]{0,127}.');
+  if (values.acceptanceRulesFile && command !== 'run') throw Error('--acceptance-rules-file is available only for a new built-in run; resumed sessions retain their saved rules.');
+  if (values.peerWorkspaceId.length && !['run', 'resume'].includes(command)) throw Error('--peer-workspace-id is available only with run or resume.');
+  if (values.codeMode && values.toolName.length && !values.toolName.includes('run_code_mode')) throw Error('Include --tool-name run_code_mode when restricting tools and using --code-mode.');
+  if (values.workspaceBackendAdapter && !values.codeMode) throw Error('--workspace-backend-adapter requires --code-mode.');
+  if (values.workspaceBackendAdapter && !['run', 'resume'].includes(command)) throw Error('--workspace-backend-adapter is available only with built-in run or resume.');
+  if (values.workspaceBackendAdapter && values.mode === 'plan') throw Error('--workspace-backend-adapter is unavailable in Plan mode.');
+  if (values.workspaceBackendAdapter && (values.multiAgent || values.fleetId || values.multiAgentConfigPath)) throw Error('--workspace-backend-adapter is unavailable with multi-agent runs.');
+  if (values.workspaceBackendAdapter && !path.isAbsolute(values.workspaceBackendAdapter)) throw Error('--workspace-backend-adapter requires an absolute path to trusted executable code.');
+  if (values.hostToolAdapter && !['run', 'resume'].includes(command)) throw Error('--host-tool-adapter is available only with built-in run or resume.');
+  if (values.hostToolAdapter && externalCliRun) throw Error('--host-tool-adapter is unavailable for external CLI tasks.');
+  if (values.hostToolAdapter && values.mode === 'plan') throw Error('--host-tool-adapter is unavailable in Plan mode.');
+  if (values.hostToolAdapter && (values.multiAgent || values.fleetId || values.multiAgentConfigPath)) throw Error('--host-tool-adapter is unavailable with multi-agent runs.');
+  if (values.hostToolAdapter && !path.isAbsolute(values.hostToolAdapter)) throw Error('--host-tool-adapter requires an absolute path to trusted executable code.');
+  if (values.desktopAdapter && !['run', 'resume'].includes(command)) throw Error('--desktop-adapter is available only with built-in run or resume.');
+  if (values.desktopAdapter && values.mode === 'plan') throw Error('--desktop-adapter is unavailable in Plan mode.');
+  if (values.desktopAdapter && (values.multiAgent || values.fleetId || values.multiAgentConfigPath)) throw Error('--desktop-adapter is unavailable with multi-agent runs.');
+  if (values.desktopAdapter && values.toolName.length && !values.toolName.some(name => ['desktop_capture_screen', 'desktop_action'].includes(name))) throw Error('Include desktop_capture_screen or desktop_action in --tool-name when restricting tools and using --desktop-adapter.');
+  if (values.desktopAdapter && values.toolName.some(name => ['desktop_capture_screen', 'desktop_action'].includes(name)) === false) values.toolName.push('desktop_capture_screen', 'desktop_action');
+  if (values.desktopAdapter && values.toolName.includes('desktop_action') && !values.toolName.includes('desktop_capture_screen')) throw Error('desktop_action requires desktop_capture_screen in --tool-name so the model can obtain a current screen revision.');
+  if (values.toolName.some(name => ['desktop_capture_screen', 'desktop_action'].includes(name)) && !values.desktopAdapter && ['run', 'resume'].includes(command)) throw Error('Desktop tool selection requires --desktop-adapter PATH.');
   if (values.toolName.length > 100 || values.toolName.some(name => !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$/.test(name)) || new Set(values.toolName).size !== values.toolName.length) throw Error('Choose at most 100 unique tool names, each using letters, numbers, underscores, dots or hyphens.');
   const resourceOverrideOptions = ['disableAgent', 'disableSkill', 'disableTool', 'enableAgent', 'enableSkill', 'enableTool'].filter(key => values[key].length);
   if (resourceOverrideOptions.length && !['run', 'resume'].includes(command)) throw Error('Resource enable and disable options are available only with run or resume.');
@@ -1393,8 +1712,10 @@ async function main(argv = process.argv.slice(2)) {
   if (runCommand && !externalCliRun && !['auto', 'off', 'assist', 'gate'].includes(decisionMode)) throw Error('--decision-mode must be auto, off, assist or gate.');
   if (runCommand && !externalCliRun && !['auto', 'off', 'complete', 'strict'].includes(judgeMode)) throw Error('--judge-mode must be auto, off, complete or strict.');
   if (values.editorContextFile && !['run', 'resume'].includes(command) && !telegramServe) throw Error('--editor-context-file is available only with run, resume or telegram serve.');
+  if (values.liveEditorContext && !values.editorContextFile) throw Error('--live-editor-context requires --editor-context-file.');
+  if (values.liveEditorContext && !['run', 'resume'].includes(command)) throw Error('--live-editor-context is available only with run or resume.');
   const historyOptionsSet = hasOption('historyMode') || hasOption('historyBudget');
-  const historyCommand = ['run', 'resume'].includes(command) || telegramServe || command === 'multiplexer' && (['run', 'run-queue', 'run-due', 'watch'].includes(positional[0]) || factoryTaskRunCommand) || command === 'context';
+  const historyCommand = ['run', 'resume'].includes(command) || telegramServe || command === 'multiplexer' && (['run', 'run-queue', 'run-due', 'watch'].includes(positional[0]) || multiplexerEvalRunCommand || factoryTaskRunCommand) || command === 'context';
   if (historyOptionsSet && !historyCommand) throw Error('--history-mode and --history-budget are available only with run, resume, telegram serve, multiplexer run-queue, multiplexer run-due, multiplexer run or context.');
   if (command === 'context' && hasOption('historyMode')) throw Error('context always previews compact history; use --history-budget to set its budget.');
   const historyMode = hasOption('historyMode') ? values.historyMode : 'compact';
@@ -1491,7 +1812,7 @@ async function main(argv = process.argv.slice(2)) {
     else stdout.write(JSON.stringify(result, null, 2) + '\n');
     return 0;
   }
-  if (command === 'multiplexer' && positional[0] !== 'run' && !taskQueueRun && !multiplexerResolutionCommand && !factoryTaskRunCommand) {
+  if (command === 'multiplexer' && positional[0] !== 'run' && !taskQueueRun && !multiplexerResolutionCommand && !factoryTaskRunCommand && !multiplexerEvalRunCommand) {
     const multiplexerCli = require('./cli-multiplexer.cjs');
     const factoryPlanCommand = softwareFactoryCommand && positional[1] === 'plan';
     const factoryReview = positional[0] === 'factory' && positional[1] === 'review';
@@ -1532,7 +1853,7 @@ async function main(argv = process.argv.slice(2)) {
         confirm, writeNewFile,
       })
       : await multiplexerCli.run(positional, {
-      workspace, values, readJson: readJsonFile,
+      workspace, values, readJson: readJsonFile, writeNewFile,
       output: values.output ? path.resolve(values.output) : null,
       onOutput: event => {
         const text = '[' + event.stream + '] ' + event.text;
@@ -1629,6 +1950,60 @@ async function main(argv = process.argv.slice(2)) {
     else stdout.write(JSON.stringify(result, null, 2) + '\n');
     return 0;
   }
+  if (command === 'safety') {
+    const scanStdin = values.scanStdin === true;
+    if (positional[0] !== 'scan' || positional.length !== (scanStdin ? 1 : 2)) throw Error('Usage: safety scan FILE | safety scan --stdin [--filename NAME]');
+    let contentBytes, content, displayPath = null, artifactName;
+    if (scanStdin) {
+      artifactName = values.scanFilename || 'stdin.txt';
+      if (typeof artifactName !== 'string' || artifactName.length > 255 || path.basename(artifactName) !== artifactName || !/^[A-Za-z0-9._ -]+$/.test(artifactName) || artifactName === '.' || artifactName === '..') throw Error('--filename must be a simple filename without directory components.');
+      const chunks = [];
+      let total = 0;
+      for await (const chunk of stdin) {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += bytes.length;
+        if (total > 4 * 1024 * 1024) throw Error('Safety scan input is limited to 4 MiB.');
+        chunks.push(bytes);
+      }
+      contentBytes = Buffer.concat(chunks, total);
+      content = contentBytes.toString('utf8');
+      displayPath = '(stdin)';
+    } else {
+      const target = path.resolve(workspace, positional[1]);
+      const handle = await fs.open(target, 'r');
+      try {
+        const buffer = Buffer.alloc(4 * 1024 * 1024 + 1);
+        let bytesRead = 0;
+        while (bytesRead < buffer.length) {
+          const chunk = await handle.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+          if (!chunk.bytesRead) break;
+          bytesRead += chunk.bytesRead;
+        }
+        if (bytesRead > 4 * 1024 * 1024) throw Error('Safety scan input is limited to 4 MiB.');
+        contentBytes = buffer.subarray(0, bytesRead);
+        content = contentBytes.toString('utf8');
+      } finally { await handle.close(); }
+      artifactName = path.basename(target);
+      displayPath = path.relative(workspace, target);
+    }
+    const Guardrails = require('./guardrails.cjs');
+    const contentScan = Guardrails.classifyUntrustedContent(content);
+    const artifactScan = Guardrails.scanArtifact(artifactName, contentBytes);
+    const result = { path: displayPath, contentScan, artifactScan };
+    if (values.jsonl) stdout.write(JSON.stringify({ type: 'result', result }) + '\n');
+    else stdout.write(JSON.stringify(result, null, 2) + '\n');
+    return contentScan.disposition === 'review' || artifactScan.disposition === 'review' ? 2 : 0;
+  }
+  if (command === 'usage') {
+    if (positional[0] !== 'report' || positional.length !== 1) throw Error('Usage: usage report --global-storage PATH [--price-schedule FILE]');
+    const root = values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE;
+    if (!root) throw Error('Provider usage reports require --global-storage PATH or RABBITHOLE_GLOBAL_STORAGE pointing at the shared RabbitHole global storage directory.');
+    let prices={}; if(values.priceSchedule){const pricePath=path.resolve(values.priceSchedule),stat=await fs.stat(pricePath);if(!stat.isFile()||stat.size>65536)throw Error('Price schedule must be a regular JSON file no larger than 64 KiB.');prices=JSON.parse(await fs.readFile(pricePath,'utf8'));}
+    const report = await require('./usage-ledger.cjs').report(path.resolve(root), { since: Date.now() - 30 * 24 * 60 * 60 * 1000, prices });
+    if (values.jsonl) stdout.write(JSON.stringify({ type: 'result', result: report }) + '\n');
+    else stdout.write(JSON.stringify(report, null, 2) + '\n');
+    return report.invalidRecords ? 2 : 0;
+  }
   if (['resources', 'skills', 'agents', 'workflows'].includes(command)) {
     const resourceCli = require('./cli-resources.cjs');
     let sessionResourceWorker = null;
@@ -1698,7 +2073,7 @@ async function main(argv = process.argv.slice(2)) {
     return 0;
   }
   const workerBinary = path.resolve(values.worker || path.join(__dirname, '..', 'bin', 'codingagent-worker' + (process.platform === 'win32' ? '.exe' : '')));
-  if (!externalCliRun && !hostlessMultiplexerCommand) {
+  if (!externalCliRun && !hostlessMultiplexerCommand && !hostlessTrailVerification) {
     try { await fs.access(workerBinary); } catch { throw Error('Native worker is missing: ' + workerBinary + '\nBuild it with npm run build:native from codingagentlib/vscode, or pass --worker PATH.'); }
   }
 
@@ -1711,6 +2086,16 @@ async function main(argv = process.argv.slice(2)) {
     : { config: { transport: 'relay', endpoint: 'http://127.0.0.1:8000/api/chat', model: 'gpt-4o-mini' }, apiKey: '' };
   const handoffMode = values.handoffMode || 'shadow';
   if (!['off', 'shadow', 'auto'].includes(handoffMode)) throw Error('--handoff-mode must be off, shadow or auto.');
+  const collaborationMode = values.collaborationMode || 'off';
+  if (!['off', 'adaptive', 'always'].includes(collaborationMode)) throw Error('--collaboration-mode must be off, adaptive or always.');
+  let collaborationMembers = [];
+  if (values.collaborationMembers) {
+    try { collaborationMembers = JSON.parse(values.collaborationMembers); } catch { throw Error('--collaboration-members must be a JSON array.'); }
+    if (!Array.isArray(collaborationMembers) || collaborationMembers.length > 8 || collaborationMembers.some(member => !member || !['planning', 'review', 'research', 'specification', 'decision', 'judge', 'continuation', 'detector'].includes(member.purpose) || !['solver', 'critic'].includes(member.role))) throw Error('--collaboration-members must contain up to 8 {purpose, role} entries using configured purposes and solver/critic roles.');
+    if (new Set(collaborationMembers.map(member => member.purpose)).size !== collaborationMembers.length) throw Error('--collaboration-members cannot repeat a provider purpose.');
+  }
+  if (collaborationMode !== 'off' && collaborationMembers.length === 0) throw Error('--collaboration-mode needs at least one --collaboration-members route.');
+  const collaboration = { mode: collaborationMode, members: collaborationMembers };
   if (multiplexerResolutionCommand) provider.purposeModels = {
     planning: await providerOptions(values, 'planning'),
     continuation: await providerOptions(values, 'continuation'),
@@ -1722,6 +2107,8 @@ async function main(argv = process.argv.slice(2)) {
   else if (['run', 'resume'].includes(command) || (runCommand && !externalCliRun)) provider.purposeModels = {
     planning: await providerOptions(values, 'planning'),
     review: await providerOptions(values, 'review'),
+    research: await providerOptions(values, 'research'),
+    specification: await providerOptions(values, 'specification'),
     continuation: await providerOptions(values, 'continuation'),
     detector: await providerOptions(values, 'detector'),
     decision: await providerOptions(values, 'decision'),
@@ -1749,6 +2136,15 @@ async function main(argv = process.argv.slice(2)) {
       ].join('\n');
       return askConfirm(description + '\nApprove this browser action?', processAbort.signal);
     }
+    if (proposal.kind === 'desktop') {
+      const description = [
+        'Workspace: ' + (proposal.workspace || workspace),
+        'Desktop action: ' + proposal.action.type,
+        'Session: ' + proposal.sessionId,
+        'Action: ' + JSON.stringify(proposal.action),
+      ].join('\n');
+      return askConfirm(description + '\nApprove this desktop action?', processAbort.signal);
+    }
     if (proposal.kind === 'mcp') {
       const description = [
         'Workspace: ' + (proposal.workspace || workspace),
@@ -1760,13 +2156,65 @@ async function main(argv = process.argv.slice(2)) {
       ].join('\n');
       return askConfirm(description + '\nCall this MCP tool?', processAbort.signal);
     }
+    if (proposal.kind === 'session_wakeup') {
+      const description = [
+        'Session: ' + proposal.sessionId,
+        'Wakeup ID: ' + proposal.wakeupId,
+        'Due: ' + new Date(proposal.at).toISOString(),
+        'Reason: ' + proposal.reason,
+      ].join('\n');
+      return askConfirm(description + '\nSchedule this one-shot reminder? --yes does not approve wakeups.', processAbort.signal);
+    }
+    if (proposal.kind === 'background_command') {
+      const description = [
+        'Workspace: ' + (proposal.workspace || workspace),
+        'Session: ' + proposal.sessionId,
+        'Executable: ' + proposal.command,
+        'Arguments: ' + JSON.stringify(proposal.args),
+        'Working directory: ' + proposal.cwd,
+        'Timeout: ' + proposal.timeoutMs + ' ms',
+      ].join('\n');
+      return askConfirm(description + '\nStart this background command? --yes does not approve it.', processAbort.signal);
+    }
+    if (proposal.kind === 'background_command_reconcile') {
+      const description = ['Workspace: ' + (proposal.workspace || workspace), 'Session: ' + proposal.sessionId, 'Job: ' + proposal.jobId, 'Command: ' + proposal.command, 'Previous state: ' + proposal.status].join('\n');
+      return askConfirm(description + '\nAcknowledge that you reviewed possible side effects? The outcome remains unknown; --yes does not approve reconciliation.', processAbort.signal);
+    }
     const description = '\nWorkspace: ' + (proposal.workspace || workspace) + '\nStep: ' + proposal.step + '\n' + proposal.detail + '\nApprove this command?';
     return values.yes === true ? false : askConfirm(description, processAbort.signal);
     });
     actionConfirmationQueue = answer.catch(() => {});
     return answer;
   };
-  host = externalCliRun || hostlessMultiplexerCommand ? null : new HeadlessHost({ workspace, workerBinary, commands, provider, handoffMode, history: { enabled: historyMode === 'compact', budget: historyBudget }, globalStorage: values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE || null, notify, confirmAction });
+  let desktopDriverFactory = null;
+  if (values.desktopAdapter) {
+    const adapterPath = path.resolve(values.desktopAdapter);
+    const adapter = require(adapterPath);
+    if (typeof adapter?.createDesktopDriver !== 'function') throw Error('--desktop-adapter must export createDesktopDriver({workspace, sessionId}) returning capture and execute callbacks. The module is trusted executable code.');
+    desktopDriverFactory = adapter.createDesktopDriver;
+  }
+  let workspaceBackendFactory = null;
+  if (values.workspaceBackendAdapter) {
+    const adapter = require(path.resolve(values.workspaceBackendAdapter));
+    if (typeof adapter?.createWorkspaceBackend !== 'function') throw Error('--workspace-backend-adapter must export createWorkspaceBackend({workspace,sessionId,command}). The module is trusted executable code.');
+    workspaceBackendFactory = adapter.createWorkspaceBackend;
+  }
+  let hostToolAdapter = null, hostToolAdapterBinding = null;
+  if (values.hostToolAdapter) {
+    const loadedAdapter = await require('./host-tool-binding.cjs').loadHostToolAdapter(values.hostToolAdapter, workspace);
+    hostToolAdapter = loadedAdapter.adapter;
+    hostToolAdapterBinding = loadedAdapter.binding;
+  }
+  const approveWorkspaceBackendStep = async details => {
+    stderr.write('\nTrusted workspace backend code step\nBackend: ' + details.backendId + '\nWorkspace: ' + details.workspace + '\nStep: ' + details.step + '\nCommand: ' + details.request.argv[0] + ' -e\nSandbox: ' + (details.backendId === 'linux-bubblewrap' ? 'Linux Bubblewrap, no network, workspace-only writable host mount' : 'trusted adapter policy; host OS access may be available') + '\n\n' + require('./code-mode-host.cjs').reviewCode(details.code) + '\n');
+    return askConfirm('Approve this code step? This approval applies only to the displayed request.', processAbort.signal);
+  };
+  const approveHostTool = async details => {
+    stderr.write('\nTrusted host tool call\nAdapter: ' + details.adapterId + '\nTool: ' + details.tool.name + '\nPermission: ' + details.tool.permission + '\nArguments: ' + JSON.stringify(require('./guardrails.cjs').redactValue(details.args), null, 2).slice(0, 6000) + '\n');
+    return askConfirm('Approve this host tool call? --yes does not approve host tool calls.', processAbort.signal);
+  };
+  const onGeneratedMedia = values.mediaOutput ? await generatedMediaWriter(workspace, values.mediaOutput, notify) : undefined;
+  host = externalCliRun || hostlessMultiplexerCommand || hostlessTrailVerification ? null : new HeadlessHost({ workspace, workerBinary, commands, provider, handoffMode, collaboration, history: { enabled: historyMode === 'compact', budget: historyBudget }, globalStorage: values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE || null, sharedStorage: values.sharedStorage, peerWorkspaceIds: values.peerWorkspaceId, onGeneratedMedia, notify, confirmAction, desktopDriverFactory, workspaceBackendFactory, approveWorkspaceBackendStep, hostToolAdapter, hostToolAdapterBinding, approveHostTool });
   let exitCode = 0;
   const processAbort = new AbortController();
   const activeRequestAborts = new Set();
@@ -1824,6 +2272,7 @@ async function main(argv = process.argv.slice(2)) {
             ...(request.detail ? ['Stop review: ' + clean(request.detail)] : []),
             'Team delegation: ' + (values.multiAgent ? (request.session ? 'saved session policy' : 'enabled with bounded default roles and budgets') : 'off for new sessions; existing sessions retain their saved policy'),
             'Tool selection: ' + (values.toolName.join(', ') || 'all host-available tools'),
+            'Structured output: ' + (values.structuredOutput ? 'enabled · up to 20 nested model calls per run' : 'off'),
             'Edits: ' + (edits ? 'enabled' : 'disabled'),
             'Commands: ' + (commandPermission ? (commands.join(', ') || 'saved-session permission; no executable configured for this CLI') : 'disabled'),
           ].join('\n');
@@ -2066,7 +2515,7 @@ async function main(argv = process.argv.slice(2)) {
                 ? commands.filter(command => task.factoryExecutableAllowlist.includes(command))
                 : commands;
               dedicatedHost = new HeadlessHost({
-                workspace: taskInfo.path, workerBinary, commands: taskCommands, provider: taskProvider, handoffMode,
+                workspace: taskInfo.path, workerBinary, commands: taskCommands, provider: taskProvider, handoffMode, collaboration,
                 ...(task.commandSandbox ? { commandSandbox: { profile: task.commandSandbox.profile, commands: task.commandSandbox.commands || [] } } : {}),
                 history: { enabled: historyMode === 'compact', budget: historyBudget },
                 globalStorage: values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE || null,
@@ -2074,7 +2523,7 @@ async function main(argv = process.argv.slice(2)) {
                   try { await syncTaskMirrors(mirrors, task, capturedPaths); }
                   catch (error) { error.code = 'post_action_checkpoint_failed'; throw error; }
                 } } : {}),
-                notify, confirmAction,
+                onGeneratedMedia, notify, confirmAction,
               });
               await dedicatedHost.open();
               targetHost = dedicatedHost;
@@ -2163,12 +2612,48 @@ async function main(argv = process.argv.slice(2)) {
     } else if (command === 'health') result = await host.health();
     else if (command === 'tools') {
       const health = await host.health();
-      result = { tools: health.tools || [], disabledTools: health.disabledTools || [] };
+      const tools = health.tools || [];
+      const discovery = require('../../javascript/tool-discovery.js');
+      if (positional[0] === 'groups') result = discovery.search(tools, { listGroups: true });
+      else if (positional[0] === 'group' && positional[1] && positional.length === 2) result = discovery.search(tools, { group: positional[1], offset: integer(values.offset || 0, 'Offset', 0, 1000000), limit: integer(values.limit || 12, 'Limit', 1, 20) });
+      else if (positional[0] === 'search' && positional.length === 2) result = discovery.search(tools, { query: positional[1], offset: integer(values.offset || 0, 'Offset', 0, 1000000), limit: integer(values.limit || 12, 'Limit', 1, 20) });
+      else if (positional[0] === 'show' && positional.length === 2) result = discovery.search(tools, { names: [positional[1]], offset: integer(values.offset || 0, 'Offset', 0, 1000000), limit: integer(values.limit || 20, 'Limit', 1, 20) });
+      else if (positional.length) throw Error('Use `tools`, `tools groups`, `tools group PURPOSE_GROUP`, `tools search QUERY`, or `tools show TOOL_NAME`.');
+      else result = { tools, disabledTools: health.disabledTools || [] };
     } else if (command === 'changes') {
       if (positional.length !== 1) throw Error('changes requires exactly one session ID.');
       result = await host.changes(positional[0]);
     } else if (command === 'sessions') {
+      const WakeupHost = require('./session-wakeup-host.cjs');
       if (!positional.length) result = await host.sessions();
+      else if (positional[0] === 'wakeups' && positional.length <= 2) {
+        if (positional[1]) { const saved = await host.session(positional[1]); result = { sessionId: saved.id, wakeups: WakeupHost.timeline(saved) }; }
+        else { const listed = await host.sessions(); result = { sessions: (listed.sessions || []).map(saved => ({ sessionId: saved.id, wakeups: WakeupHost.timeline(saved) })).filter(item => item.wakeups.length) }; }
+      }
+      else if (positional[0] === 'watch' && positional.length <= 2) {
+        const selected = positional[1] ? [await host.session(positional[1])] : (await host.sessions()).sessions || [];
+        await host.sessionWakeupHost.restoreSessions(host.worker, selected);
+        stderr.write('Watching scheduled session wakeups. Due wakeups notify only; resume a session separately after review. Press Ctrl-C to stop.\n');
+        const wait = () => new Promise(resolve => {
+          const finish = () => { clearTimeout(timer); processAbort.signal.removeEventListener('abort', finish); resolve(); };
+          const timer = setTimeout(finish, 1000);
+          processAbort.signal.addEventListener('abort', finish, { once: true });
+        });
+        while (!processAbort.signal.aborted) {
+          const rows = positional[1] ? WakeupHost.timeline(await host.session(positional[1])) : (await host.sessions()).sessions.flatMap(WakeupHost.timeline);
+          if (!rows.some(row => row.state === 'scheduled')) break;
+          await wait();
+        }
+        result = positional[1] ? { sessionId: positional[1], wakeups: WakeupHost.timeline(await host.session(positional[1])) } : { sessions: (await host.sessions()).sessions.map(saved => ({ sessionId: saved.id, wakeups: WakeupHost.timeline(saved) })).filter(item => item.wakeups.length) };
+      }
+      else if (positional[0] === 'search' && positional.length >= 3) {
+        const id = positional[1];
+        const query = positional.slice(2).join(' ');
+        const saved = await host.session(id);
+        const limit = integer(values.limit || 10, 'Limit', 1, 100);
+        const search = require('../../javascript/conversation-search.js').searchConversation;
+        result = { sessionId: id, query, hits: search(saved, query, { limit }) };
+      }
       else if (positional[0] === 'delete' && positional.length === 2) {
         const id = positional[1];
         const saved = await host.session(id);
@@ -2178,7 +2663,7 @@ async function main(argv = process.argv.slice(2)) {
         stderr.write('Delete saved session?\n' + detail + '\n');
         if (values.yes !== true && !await askConfirm('Delete this saved session?')) throw Error('Saved session was not deleted.');
         result = await host.deleteSession(id);
-      } else throw Error('Use sessions or sessions delete SESSION_ID.');
+      } else throw Error('Use sessions, sessions search SESSION_ID QUERY, sessions wakeups [SESSION_ID], sessions watch [SESSION_ID], or sessions delete SESSION_ID.');
     }
     else if (command === 'show' || command === 'export') {
       const id = positional[0];
@@ -2192,6 +2677,19 @@ async function main(argv = process.argv.slice(2)) {
       } else if (values.output) {
         result = { path: await writeNewFile(values.output, JSON.stringify(saved, null, 2) + '\n'), sessionId: id };
       } else result = saved;
+    } else if (command === 'trail') {
+      const Trails = require('./agent-trails.cjs');
+      if (positional[0] === 'verify' && positional.length === 2) {
+        const document = await readJsonFile(path.resolve(workspace, positional[1]), 16 * 1024 * 1024, 'Agent Trail');
+        const valid = Trails.verify(document);
+        result = { valid, trailId: document?.id || null, events: Array.isArray(document?.events) ? document.events.length : 0 };
+        if (!valid) exitCode = 2;
+      } else {
+        if (!positional[0] || positional.length !== 1) throw Error('Use trail SESSION_ID [--output FILE] or trail verify FILE.');
+        const trail = Trails.fromSession(await host.session(positional[0]));
+        if (values.output) result = { path: await writeNewFile(values.output, JSON.stringify(trail, null, 2) + '\n'), trailId: trail.id, events: trail.events.length };
+        else result = trail;
+      }
     } else if (command === 'package') {
       if (!positional[0]) throw Error('package requires a session ID.');
       result = await exportResultZip(host, positional[0], values.output, values.yes === true);
@@ -2384,7 +2882,23 @@ async function main(argv = process.argv.slice(2)) {
       const goalMode = values.goalMode === true || savedGoalMode;
       const AgentProfile = require('./agent-profile.cjs');
       const profile = values.profilePath ? AgentProfile.normalizeProfile(await readJsonFile(path.resolve(workspace, values.profilePath), AgentProfile.MAX_PROFILE_BYTES, 'Agent Profile')) : null;
-      const mode = saved ? require('./execution-mode.cjs').saved(saved) : goalMode ? 'build' : values.mode;
+      const ExecutionMode = require('./execution-mode.cjs');
+      const PlanApprovalHost = require('./plan-approval-host.cjs');
+      const savedMode = saved ? ExecutionMode.saved(saved) : null;
+      let planApprovalTransition = false;
+      let mode = saved ? savedMode : goalMode ? 'build' : values.mode;
+      if (resume && hasOption('mode') && values.mode !== savedMode) {
+        if (savedMode === 'plan' && values.mode === 'build') {
+          const plan = PlanApprovalHost.planSnapshot(saved);
+          const digest = require('./plan-approval.cjs').digestPlan(plan);
+          if (values.yes !== true && !await askConfirm(`Approve saved Plan ${sessionId} for Build? Plan digest ${digest}. Existing saved permissions remain in force.`)) throw Error('Plan approval was not granted.');
+          const record = PlanApprovalHost.createApproval(saved, { edits: saved.allowEdits === true, commands: saved.allowCommands === true }, { reviewer: 'cli-user' });
+          await host.worker.dispatch({ op: 'event', session: sessionId, value: { status: 'plan_approval', record, text: 'CLI user explicitly approved the current Plan proposal for Build. This does not grant or widen permissions.' } });
+          planApprovalTransition = true;
+          mode = 'build';
+        } else if (values.mode === 'plan') mode = 'plan';
+        else throw Error('Unsupported saved-session mode transition.');
+      }
       const allowEdits = values.allowEdits === true || (!saved && profile?.runDefaults.allowEdits === true);
       const allowCommands = values.allowCommands === true || (!saved && profile?.runDefaults.allowCommands === true);
       const effectiveEdits = mode === 'plan' ? false : allowEdits;
@@ -2395,38 +2909,109 @@ async function main(argv = process.argv.slice(2)) {
       if (values.commandReview && !['run', 'per-action'].includes(values.commandReview)) throw Error('--command-review must be run or per-action.');
       if (!resume && !goal.trim()) throw Error('run requires --goal TEXT.');
       let multiAgentConfig = null;
+      if (values.fleetId) {
+        const fleetScope = values.fleetScope || 'workspace';
+        const fleetStorage = fleetScope === 'global' ? (values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE) : workspace;
+        if (fleetScope === 'global' && !fleetStorage) throw Error('Using a global fleet requires --global-storage PATH or RABBITHOLE_GLOBAL_STORAGE.');
+        const definition = await require('./agent-fleet-store.cjs').get(path.resolve(fleetStorage), values.fleetId, { scope: fleetScope });
+        if (!definition) throw Error('Fleet not found: ' + values.fleetId + '. Use `fleet list` to inspect saved definitions.');
+        multiAgentConfig = require('./agent-fleet.cjs').fleetDefinitionToConfig(definition);
+      }
       if (values.multiAgentConfigPath) {
         const rawConfig = await readJsonFile(path.resolve(workspace, values.multiAgentConfigPath), 64 * 1024, 'Multi-agent configuration');
         if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig) || rawConfig.roles !== undefined && (!Array.isArray(rawConfig.roles) || rawConfig.roles.length > 16)) throw Error('Multi-agent configuration must be a JSON object with at most 16 roles.');
         multiAgentConfig = require('./multi-agent-config.cjs').normalizeConfig(rawConfig);
+      }
+      if (!resume && values.multiAgent && !values.fleetId && !values.multiAgentConfigPath) {
+        const fleetStore = require('./agent-fleet-store.cjs');
+        const activeFleetId = await fleetStore.getActive(workspace);
+        if (activeFleetId) {
+          const definition = await fleetStore.get(workspace, activeFleetId, { scope: 'workspace' });
+          if (!definition) throw Error('The active workspace fleet ' + activeFleetId + ' is missing. Choose another with `fleet activate ID` or remove the stale activation.');
+          multiAgentConfig = require('./agent-fleet.cjs').fleetDefinitionToConfig(definition);
+        }
       }
       if (effectiveCommands && !commands.length && values.mcp.length === 0) throw Error('Commands require at least one --allow-command EXECUTABLE value.');
       const verification = await readVerification(values.verificationFile);
       const editorContextRaw = values.editorContextFile
         ? await readJsonFile(values.editorContextFile, 256 * 1024, 'Editor context')
         : null;
-      const editorContext = editorContextRaw
+      const initialEditorContext = editorContextRaw
         ? require('./cli-editor-context.cjs').normalize(editorContextRaw, await fs.realpath(workspace))
         : null;
+      const editorContext = initialEditorContext;
       if (values.editorContextMentions.length) {
         const notes = [];
         const workspaceRoot = await fs.realpath(workspace);
-        if (values.editorContextMentions.includes('selection')) {
+        if (!values.liveEditorContext && values.editorContextMentions.includes('selection')) {
           const selection = editorContext?.activeEditor?.selection?.text;
           if (!selection) throw Error('@selection requires selected text in --editor-context-file.');
           notes.push('@selection from ' + editorContext.activeEditor.path + ' (untrusted reference data):\n' + selection);
         }
-        if (values.editorContextMentions.includes('problems')) {
+        if (!values.liveEditorContext && values.editorContextMentions.includes('buffer')) {
+          const buffer = editorContext?.activeEditor?.unsavedText;
+          if (editorContext?.activeEditor?.dirty !== true || typeof buffer !== 'string' || !buffer) throw Error('@buffer requires an explicitly exported unsaved active buffer in --editor-context-file.');
+          notes.push('@buffer from ' + editorContext.activeEditor.path + ' (unsaved, untrusted reference data' + (editorContext.activeEditor.unsavedTextTruncated ? ', truncated to 64 KiB' : '') + '):\n' + buffer);
+        }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('buffers')) {
+          const buffers = editorContext?.unsavedBuffers || [];
+          if (!buffers.length) throw Error('@buffers requires explicitly selected dirty buffers in --editor-context-file.');
+          notes.push('@buffers from --editor-context-file (explicitly selected unsaved, untrusted reference data):\n' + buffers.map(item => '--- ' + item.path + (item.textTruncated ? ' (truncated to 32 KiB)' : '') + ' ---\n' + item.text).join('\n\n'));
+        }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('problems')) {
           const rows = editorContext?.diagnostics || [];
           notes.push('@problems from --editor-context-file (untrusted reference data):\n' + (rows.length
             ? rows.slice(0, 25).map(item => '- ' + item.severity.toUpperCase() + ' ' + item.path + (item.range ? ':' + item.range.start.line : '') + ': ' + AgentLibrary.redactSecrets(item.message)).join('\n')
             : 'No diagnostics were captured.'));
         }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('symbols')) {
+          const symbols = editorContext?.symbols || [];
+          notes.push('@symbols from --editor-context-file (untrusted language-server outline):\n' + (symbols.length
+            ? symbols.slice(0, 60).map(item => '- ' + AgentLibrary.redactSecrets(item.name) + ' (kind ' + item.kind + ', ' + editorContext.activeEditor?.path + ':' + item.line + ':' + item.column + ')').join('\n')
+            : 'No active-document symbols were captured.'));
+        }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('references')) {
+          const references = editorContext?.references || [];
+          notes.push('@references at the active editor cursor from --editor-context-file (untrusted language-server locations):\n' + (references.length
+            ? references.slice(0, 60).map(item => '- ' + AgentLibrary.redactSecrets(item.path) + ':' + item.line + ':' + item.column).join('\n')
+            : 'No references were captured at the active editor cursor.'));
+        }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('definitions')) {
+          const definitions = editorContext?.definitions || [];
+          notes.push('@definition at the active editor cursor from --editor-context-file (untrusted language-server locations):\n' + (definitions.length
+            ? definitions.slice(0, 20).map(item => '- ' + AgentLibrary.redactSecrets(item.path) + ':' + item.line + ':' + item.column).join('\n')
+            : 'No definitions were captured at the active editor cursor.'));
+        }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('typeDefinition')) {
+          const typeDefinitions = editorContext?.typeDefinitions || [];
+          notes.push('@typeDefinition at the active editor cursor from --editor-context-file (untrusted language-server locations):\n' + (typeDefinitions.length
+            ? typeDefinitions.slice(0, 20).map(item => '- ' + AgentLibrary.redactSecrets(item.path) + ':' + item.line + ':' + item.column).join('\n')
+            : 'No type definitions were captured at the active editor cursor.'));
+        }
+        if (!values.liveEditorContext && values.editorContextMentions.includes('implementation')) {
+          const implementations = editorContext?.implementations || [];
+          notes.push('@implementation at the active editor cursor from --editor-context-file (untrusted language-server locations):\n' + (implementations.length
+            ? implementations.slice(0, 20).map(item => '- ' + AgentLibrary.redactSecrets(item.path) + ':' + item.line + ':' + item.column).join('\n')
+            : 'No implementations were captured at the active editor cursor.'));
+        }
         if (values.editorContextMentions.includes('changes')) {
           const facts = await require('./followup-context.cjs').repositoryFacts(workspaceRoot, { includePullRequest: false });
-          notes.push('@changes from current workspace Git status (untracked files included; not session-specific and does not include unsaved editor buffers):\n' + (facts.available
+          notes.push('@changes from current workspace Git status (untracked files included; does not include unsaved editor buffers):\n' + (facts.available
             ? JSON.stringify({ branch: facts.branch, clean: facts.clean, changedCount: facts.changedCount, changedPaths: facts.changedPaths, omittedPaths: facts.omittedPaths }, null, 2)
             : 'Git status is unavailable.'));
+          if (resume) {
+            const receipt = await host.changes(sessionId);
+            const changes = Array.isArray(receipt?.changes) ? receipt.changes : [];
+            notes.push('@changes for session ' + sessionId + ' (native changed-file receipt since that session began; metadata only, inspect current file contents before acting):\n' + JSON.stringify({
+              total: Number.isSafeInteger(receipt?.total) ? receipt.total : changes.length,
+              changes: changes.slice(0, 40).map(item => ({
+                path: AgentLibrary.redactSecrets(String(item.path || '').slice(0, 240)),
+                status: String(item.status || '').slice(0, 24),
+                hash: /^[a-f0-9]{64}$/i.test(item.hash || '') ? item.hash : undefined,
+              })),
+              omitted: Math.max(0, (Number.isSafeInteger(receipt?.total) ? receipt.total : changes.length) - Math.min(changes.length, 40)),
+            }, null, 2));
+          }
         }
         if (values.editorContextMentions.includes('workspace')) {
           const overview = await workspaceOverview(workspaceRoot);
@@ -2481,11 +3066,12 @@ async function main(argv = process.argv.slice(2)) {
       const preparedContext = await host.prepareContext(contextGoal, mode, requestedAgent, values.skill, profile, effectiveResourceOverrides);
       if (values.toolName.length) {
         const browserNames = new Set(require('./multiplexer-browser.cjs').TOOL_NAMES);
+        const structuredOutputNames = new Set(values.structuredOutput ? require('./structured-output-host.cjs').TOOL_NAMES : []);
         const health = await host.worker.dispatch({ op: 'health' });
         const available = new Set((health.tools || []).map(item => typeof item === 'string' ? item : item.name).filter(Boolean));
         const disabled = new Set(preparedContext.disabledTools || []);
         const workflowMcpTools = new Set(values.workflowMcpRefs || []);
-        const unavailable = values.toolName.filter(name => (!available.has(name) && !browserNames.has(name) && !workflowMcpTools.has(name)) || disabled.has(name));
+        const unavailable = values.toolName.filter(name => (!available.has(name) && !browserNames.has(name) && !structuredOutputNames.has(name) && !workflowMcpTools.has(name)) || disabled.has(name));
         if (unavailable.length) throw Error('Selected task tools are unavailable or disabled: ' + unavailable.slice(0, 8).join(', '));
         const selectsBrowser = values.toolName.some(name => browserNames.has(name));
         if (selectsBrowser && mode === 'plan') throw Error('Headless browser tools are unavailable in Plan mode.');
@@ -2505,7 +3091,7 @@ async function main(argv = process.argv.slice(2)) {
       const approval = [
         'RabbitHole headless run',
         'Workspace: ' + workspace,
-        'Mode: ' + (resume ? require('./execution-mode.cjs').saved(saved) : mode),
+        'Mode: ' + mode,
         'Goal: ' + (resume ? saved.goal : goal),
         'Follow-up: ' + (resume ? followUp || '(none)' : '(new session)'),
         'Agent: ' + preparedContext.selectedAgent.name,
@@ -2514,9 +3100,9 @@ async function main(argv = process.argv.slice(2)) {
         'Resource overrides: ' + (resourceOverrideOptions.length ? JSON.stringify(effectiveResourceOverrides) : 'none'),
         'Agent Profile: ' + (profile ? profile.name + ' (' + profile.id + ')' : 'none'),
         'Attachments: ' + (attachments.map(item => item.path + (item.sha256 ? ' [' + item.sha256.slice(0, 12) + ']' : '')).join(', ') || 'none'),
-        'Input modalities: ' + (provider.inputModalities || ['text']).join(', ') + (provider.inputModalities?.includes('image') ? ' · approved browser screenshots may be sent to the configured model' : ''),
+        'Input modalities: ' + (provider.inputModalities || ['text']).join(', ') + (provider.inputModalities?.includes('image') ? ' · approved browser and desktop screenshots may be sent to the configured model' : ''),
         'Project memory: ' + (projectMemory ? JSON.stringify({ project: projectMemory.project, notes: projectMemory.notes.map(note => ({ id: note.id, title: note.title, category: note.category, revision: note.revision })) }) : 'off'),
-        'Editor context: ' + (editorContext ? JSON.stringify({ file: path.resolve(values.editorContextFile), activeEditor: editorContext.activeEditor?.path || null, openDocuments: editorContext.openDocuments.length, diagnostics: editorContext.diagnostics.length, selectionTextBytes: Buffer.byteLength(editorContext.activeEditor?.selection?.text || '', 'utf8'), selectionTextTruncated: editorContext.activeEditor?.selection?.textTruncated === true, sourceContents: 'only explicitly supplied selected text; full source is not included' }) : 'none'),
+        'Editor context: ' + (editorContext ? JSON.stringify({ file: path.resolve(values.editorContextFile), activeEditor: editorContext.activeEditor?.path || null, openDocuments: editorContext.openDocuments.length, diagnostics: editorContext.diagnostics.length, selectionTextBytes: Buffer.byteLength(editorContext.activeEditor?.selection?.text || '', 'utf8'), selectionTextTruncated: editorContext.activeEditor?.selection?.textTruncated === true, activeUnsavedBufferBytes: Buffer.byteLength(editorContext.activeEditor?.unsavedText || '', 'utf8'), selectedDirtyBuffers: (editorContext.unsavedBuffers || []).map(item => ({ path: item.path, bytes: Buffer.byteLength(item.text, 'utf8'), truncated: item.textTruncated === true })), sourceContents: 'only explicitly supplied selection and dirty-buffer text are included' }) : 'none'),
         'RAG search: ' + (ragProfile ? JSON.stringify(ragProfile.summary) : 'off'),
         'Tool selection: ' + (values.toolName.join(', ') || 'all host-available tools'),
         'History view: ' + historyMode + ' · ' + historyBudget + ' character budget',
@@ -2525,7 +3111,7 @@ async function main(argv = process.argv.slice(2)) {
         'MCP servers: ' + (mcpRun ? mcpRun.selected.map(item => JSON.stringify({ name: item.name, id: item.id, target: item.target, tools: item.toolNames })).join('; ') : 'none'),
         'Goal mode: ' + (goalMode ? 'on' : 'off'),
         'Team delegation: ' + (teamDelegation ? (resume ? 'enabled by saved session policy' : 'enabled with bounded default roles and budgets') : 'off'),
-        ...(multiAgentConfig ? ['Team role configuration: ' + path.resolve(workspace, values.multiAgentConfigPath), 'Team budgets: ' + JSON.stringify({ maxConcurrency: multiAgentConfig.maxConcurrency, maxModelCalls: multiAgentConfig.maxModelCalls, maxChildSteps: multiAgentConfig.maxChildSteps }), 'Team roles: ' + multiAgentConfig.roles.filter(role => role.enabled).map(role => JSON.stringify({ id: role.id, title: role.title, model: role.model || '(primary route)', allowEdits: role.allowEdits, allowCommands: role.allowCommands })).join('; ')] : []),
+        ...(multiAgentConfig ? ['Team role configuration: ' + (values.fleetId ? 'saved fleet ' + values.fleetId : path.resolve(workspace, values.multiAgentConfigPath)), 'Team budgets: ' + JSON.stringify({ maxConcurrency: multiAgentConfig.maxConcurrency, maxModelCalls: multiAgentConfig.maxModelCalls, maxChildSteps: multiAgentConfig.maxChildSteps }), 'Team roles: ' + require('./multi-agent-config.cjs').activeRoles(multiAgentConfig).map(role => JSON.stringify({ id: role.id, title: role.title, model: role.model || '(primary route)', allowEdits: role.allowEdits, allowCommands: role.allowCommands })).join('; ')] : []),
         ...(teamDelegation ? ['Delegated reviewer route: ' + (provider.purposeModels.review ? provider.purposeModels.review.config.transport + ' · ' + provider.purposeModels.review.config.model : provider.config.transport + ' · ' + provider.config.model)] : []),
         'Edits: ' + (resume ? (saved.allowEdits ? 'allowed by saved session' : 'off') : (effectiveEdits ? 'allowed' : 'off')),
         'Commands: ' + (resume ? (saved.allowCommands ? 'allowed by saved session; current allowlist: ' + (commands.join(', ') || 'none') : 'off') : (effectiveCommands ? (commands.join(', ') || (mcpRun ? 'MCP permission only; no native executable allowlisted' : '')) : 'off')),
@@ -2565,21 +3151,30 @@ async function main(argv = process.argv.slice(2)) {
         if (values.yes !== true && !await askConfirm('Expose these MCP tools to the model for this run?')) throw Error('MCP tool definitions were not approved.');
       }
       host.requestTimeoutMs = requestTimeout * 1000;
+      const acceptanceRules = values.acceptanceRulesFile ? await readJsonFile(values.acceptanceRulesFile, 128 * 1024, 'Acceptance rules') : undefined;
+      if (acceptanceRules !== undefined && !Array.isArray(acceptanceRules)) throw Error('Acceptance rules file must contain a JSON array.');
       const runOptions = {
-        goal, sessionId, followUp, allowEdits: effectiveEdits, allowCommands: effectiveCommands,
+        goal, sessionId, newSessionId: values.newSessionId || null, followUp, allowEdits: effectiveEdits, allowCommands: effectiveCommands, planApprovalTransition, codeMode: values.codeMode === true, structuredOutput: values.structuredOutput === true,
         steps, mode, commandReview: values.commandReview, maxSeconds, goalMode, decisionMode, judgeMode, multiAgent: values.multiAgent === true, multiAgentConfig,
-        agent: requestedAgent, skillNames: values.skill, toolNames: values.toolName.length ? values.toolName : null, attachments, verification, profile, preparedContext, editorContext, projectMemory,
+        agent: requestedAgent, skillNames: values.skill, toolNames: values.toolName.length ? values.toolName : null, attachments, verification, acceptanceRules, profile, preparedContext,
+        editorContext: values.liveEditorContext ? async () => {
+          const current = await readJsonFile(values.editorContextFile, 256 * 1024, 'Live editor context');
+          return require('./cli-editor-context.cjs').normalize(current, await fs.realpath(workspace));
+        } : null,
+        projectMemory,
         mcpConnections: mcpRun?.connections || null, mcpTargets: mcpRun?.selected || [], mcpDefinitions,
       };
       const runWithRecoveryReport = async () => {
-        try { return await host.run(runOptions); }
-        catch (error) {
-          const recovery = require('./provider-recovery.cjs').from(error, {
-            sessionId: host.controller?.session,
-            metrics: host.modelMetrics,
-            history: host.lastHistoryView,
-          });
-          if (recovery) {
+        let nextRun = runOptions;
+        for (;;) {
+          try { return await host.run(nextRun); }
+          catch (error) {
+            const recovery = require('./provider-recovery.cjs').from(error, {
+              sessionId: host.controller?.session,
+              metrics: host.modelMetrics,
+              history: host.lastHistoryView,
+            });
+            if (!recovery) throw error;
             stderr.write('Sanitized provider recovery report:\n' + JSON.stringify(recovery, null, 2) + '\n');
             if (values.recoveryOutput) {
               try {
@@ -2589,8 +3184,18 @@ async function main(argv = process.argv.slice(2)) {
                 stderr.write('Could not save recovery report: ' + AgentLibrary.redactSecrets(String(writeError?.message || writeError)) + '\n');
               }
             }
+            const recoverySession = host.controller?.session;
+            if (!recoverySession || !stdin.isTTY || !stdout.isTTY || !stderr.isTTY) throw error;
+            if (recovery.retryAfterMs !== null && recovery.retryAfterMs > 0) {
+              stderr.write('Provider requested a wait of ' + Math.ceil(recovery.retryAfterMs / 1000) + ' seconds before another request.\n');
+            }
+            const retryDelay = recovery.retryAfterMs !== null && recovery.retryAfterMs > 0 ? ' and waiting the requested interval' : '';
+            if (!await askConfirm('After reviewing the report, correcting any provider issue' + retryDelay + ', resume saved session ' + recoverySession + '? Existing session permissions remain in force.')) throw error;
+            const followUp = await askChatMessage({ task: { title: 'Provider recovery for ' + recoverySession }, signal: processAbort.signal });
+            if (followUp === null || !followUp.trim() || followUp.trim() === '/exit') throw error;
+            if (!await askConfirm('Send this follow-up and resume the saved session?')) throw error;
+            nextRun = { ...runOptions, goal: '', sessionId: recoverySession, followUp };
           }
-          throw error;
         }
       };
       if (ragProfile) {

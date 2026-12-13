@@ -13,7 +13,7 @@ const MAX_FLOWS = 100;
 const MAX_FLOW_BYTES = 64 * 1024;
 const MAX_FLOW_ARCHIVE_BYTES = 8 * 1024 * 1024;
 const TOOL_NAMES = Object.freeze([
-  'browser_navigate', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_screenshot',
+  'browser_navigate', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_press', 'browser_back', 'browser_forward', 'browser_screenshot',
   'browser_flow_start', 'browser_flow_stop', 'browser_flow_list', 'browser_flow_delete', 'browser_flow_replay',
 ]);
 const TOOL_DEFINITIONS = Object.freeze([
@@ -21,6 +21,9 @@ const TOOL_DEFINITIONS = Object.freeze([
   { name: 'browser_snapshot', description: 'Read the bounded visible text of the current task browser page. Requires host review.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'browser_click', description: 'Click the first element matching a CSS selector in the task browser. Requires host review.', parameters: { type: 'object', required: ['selector'], properties: { selector: { type: 'string', minLength: 1, maxLength: MAX_SELECTOR } }, additionalProperties: false } },
   { name: 'browser_type', description: 'Fill a page field selected by CSS. Text is limited to 4000 characters. Requires host review.', parameters: { type: 'object', required: ['selector', 'text'], properties: { selector: { type: 'string', minLength: 1, maxLength: MAX_SELECTOR }, text: { type: 'string', minLength: 1, maxLength: MAX_TEXT } }, additionalProperties: false } },
+  { name: 'browser_press', description: 'Press a supported navigation or editing key on the first element matching a CSS selector. Requires host review.', parameters: { type: 'object', required: ['selector', 'key'], properties: { selector: { type: 'string', minLength: 1, maxLength: MAX_SELECTOR }, key: { type: 'string', enum: ['Enter', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'] } }, additionalProperties: false } },
+  { name: 'browser_back', description: 'Navigate the task isolated browser back one history entry. Requires host review.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'browser_forward', description: 'Navigate the task isolated browser forward one history entry. Requires host review.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'browser_screenshot', description: 'Capture the current viewport as a bounded PNG receipt. Requires host review.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'browser_flow_start', description: 'Start recording safe browser actions in a workspace flow. Typed values are never stored. Requires host review.', parameters: { type: 'object', required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 80 } }, additionalProperties: false } },
   { name: 'browser_flow_stop', description: 'Save the current task browser recording as a reusable flow. Requires host review.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
@@ -46,7 +49,7 @@ function validateAction(name, args = {}) {
   if (!TOOL_NAMES.includes(name) || !args || typeof args !== 'object' || Array.isArray(args)) throw Error('Unsupported browser action.');
   const allowed = {
     browser_navigate: ['url'], browser_snapshot: [], browser_click: ['selector'],
-    browser_type: ['selector', 'text'], browser_screenshot: [],
+    browser_type: ['selector', 'text'], browser_press: ['selector', 'key'], browser_back: [], browser_forward: [], browser_screenshot: [],
   }[name];
   if (Object.keys(args).some(key => !allowed.includes(key))) throw Error('Browser action contains unsupported parameters.');
   if (name === 'browser_navigate') return { url: validateUrl(args.url) };
@@ -54,6 +57,11 @@ function validateAction(name, args = {}) {
     const selector = boundedString(args.selector, 'Selector', MAX_SELECTOR);
     if (name === 'browser_click') return { selector };
     return { selector, text: boundedString(args.text, 'Text', MAX_TEXT) };
+  }
+  if(name==='browser_press'){
+    const selector=boundedString(args.selector,'Selector',MAX_SELECTOR),key=boundedString(args.key,'Key',16);
+    if(!['Enter','Tab','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Backspace'].includes(key))throw Error('Browser key is not in the supported set.');
+    return {selector,key};
   }
   if (Object.keys(args).length) throw Error('This browser action takes no parameters.');
   return {};
@@ -246,6 +254,12 @@ class MultiplexerBrowser {
         await page.locator(args.selector).first().fill(args.text, { timeout: 10000 });
         return { url: page.url(), typedInto: args.selector, characters: args.text.length };
       }
+      if(name==='browser_press'){
+        await page.locator(args.selector).first().press(args.key,{timeout:10000});
+        return {url:page.url(),pressed:args.key,selector:args.selector};
+      }
+      if(name==='browser_back'){await page.goBack({waitUntil:'domcontentloaded',timeout:20000}).catch(()=>null);return {url:page.url(),history:'back'};}
+      if(name==='browser_forward'){await page.goForward({waitUntil:'domcontentloaded',timeout:20000}).catch(()=>null);return {url:page.url(),history:'forward'};}
       if (name === 'browser_screenshot') {
         const image = await page.screenshot({ type: 'png', fullPage: false, timeout: 10000 });
         if (image.length > MAX_SCREENSHOT_BYTES) throw Error('Browser screenshot exceeded the 2 MB receipt limit.');

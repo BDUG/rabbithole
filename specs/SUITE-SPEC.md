@@ -1,86 +1,110 @@
-# TLAL OS Suite Specification
+# Browser Modules and Local Services Specification
 
-## 1. Scope & Architecture
-- **20 local-first single-page apps at the root of [BDUG/jitapps](https://github.com/BDUG/jitapps)** sharing `shared-suite/` (workspace, virtual disk, Content Hub, templates, project ZIP, search/replace, quality baselines, TLAL OS theme), `shared-ai/` (provider chat, paging, multimodal, prompt library), and `shared-agent/` (coding agent UI, loop, review, inspection) from this repository's `rabbithole/` submodule. Integrated CI checks the Jitapps repository out under `webapps/` for the existing suite harness.
-- **Local Python Relay (`server/server.py`)**: Serves all static apps, AI provider relay (`/api/chat`, `/relay`), research crawler (`/api/research`), shared skill catalog (`/api/skills`), agentic resource catalog (`/api/agentic-resources`), project storage (`/api/projects`), and the Coding Agent runtime (`/api/agent`).
+## 1. Scope and architecture
 
-## 2. Invariants & Security Requirements
-- **Origin & Header Hardening**: `server/server.py` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()` on every response.
-- **No Unsolicited Execution**: Imported documents, templates, skills, workflows, and SVGs are treated as untrusted data. No `<script>`, `foreignObject`, or remote resource execution occurs on import/render.
-- **Agentic Resource Indexing**: The default provider list is the human-maintained Markdown file `server/agentic_resource_sources.md`. Online refresh indexes matching `SKILL.md` documents from skill sources and matching persona/workflow references from their source categories. Framework and reference categories are metadata-only. Retrieved resources never enable themselves, alter agent permissions, or execute workflow definitions.
-- **Native Review & Recovery**: AI proposals and workspace edits pass through native validation (`SuiteAgentAdapter.validate`), revision checks, and undo/recovery backups.
-- **App Registration Parity**: Every registered app in `shared-suite/apps.js` must have:
-  - [`<app>/index.html` in BDUG/jitapps](https://github.com/BDUG/jitapps) with `lang="en"`, TLAL OS theme, and valid script/asset references to this repository's `rabbithole/` submodule
-  - `assets/icons/<app>.svg`
-  - 3 native starter prompts in `shared-ai/prompt-library-core.js` and recipes in `shared-suite/workspace-recipes.js`
-  - Entries in `server/skill_catalog.py` and `desktop-tauri/scripts/prepare.py`
-  - At least one deterministic unit test registered in `scripts/verify-suite.cjs`
+This specification covers the reusable browser modules and local services in
+this repository:
 
-## 3. Acceptance Gate
+- `shared-suite/` provides browser workspace, storage, import/export and review
+  components for clients that choose to use them.
+- `shared-ai/` provides browser chat, request, paging and multimodal helpers.
+- `shared-agent/` provides browser coding-agent UI and project-bridge helpers.
+- `server/server.py` provides a local provider relay and optional APIs for
+  agent execution, research, resources, project storage, SuiteDB and integrations.
+
+These modules are optional building blocks. A browser client owns its documents,
+schemas and user interface. The server and Coding Agent SDKs can be used without
+the browser modules. The RabbitHole VS Code extension and CLI bundle a native
+worker and do not require the Python server.
+
+## 2. Invariants and security requirements
+
+- **Local origin and headers:** `server/server.py` applies
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+  `Referrer-Policy: same-origin` and a restrictive `Permissions-Policy`.
+- **No unsolicited execution:** Imported documents, templates, skills,
+  workflows and SVGs remain untrusted data. Import and rendering must not run
+  scripts, `foreignObject` or remote resources.
+- **Resource indexing is inert:** Retrieved skills, personas and workflow
+  definitions do not activate themselves, change permissions or execute.
+- **Native review and recovery:** Browser-client proposals must pass the
+  client's native validation and revision checks. Applying edits must preserve
+  the client's review and recovery behavior.
+- **Applied document notification:** After native review successfully restores
+  a document, `SuiteWorkspace` dispatches `suite-document-applied` on `document`
+  with `{ app, source, paths }`. `app` identifies the active workspace;
+  `source` is an optional caller-supplied token from
+  `review(document, label, source)`; `paths` contains only the changed field
+  paths. The event carries no document values. Listeners should refresh matching
+  views and preserve their own pending drafts when another source applied changes.
+- **Host-owned permissions:** Browser modules and model callbacks do not grant
+  filesystem, process, network or MCP access. The host selects tools and
+  enforces the applicable permission and approval policy.
+- **Storage boundaries:** Browser-local storage, server-side data and
+  RabbitHole's optional shared session database remain separate stores with
+  distinct lifecycle and configuration.
+
+## 3. Acceptance gate
+
 - `node scripts/verify-suite.cjs` passes with 0 failures.
-- `python3 -m unittest server.skill_catalog_test desktop-tauri/scripts/test_prepare.py` passes with 0 failures.
+- The Python SDK and server unit gates listed in
+  [repository instructions](../AGENTS.md) pass.
 
-## 4. Inventory and capability access across all apps
+## 4. Localization
 
-- All 20 document editors expose Workspace → Tool actions with native validation,
-  reviewed application/recovery and portable inventories. Missing script wiring
-  must not leave registered editing capabilities inaccessible.
-- Inventory browsing supports literal per-field contains/equality/empty filters,
-  finite numeric lower/upper bounds, and stable ascending/descending field sorting.
-  Mixed/missing values and invalid numeric input are handled explicitly. Filtering,
-  sorting and pagination never modify the native document.
-- Filtered exports include every matching record, not only the current page.
-  Existing selected-item identity, stale-snapshot checks, AI exclusions and CSV
-  formula protection remain in force. Clearing a view resets its filters/sorting.
-- shelliX uses its separate workspace and exposes a read-only command receipt
-  inventory with equivalent filters/sorting and JSON/CSV export. Audit events and
-  executable history are never rewritten or run by inventory operations.
-- Acceptance: deterministic query tests cover numeric bounds, mixed values,
-  literal untrusted text, stable identity and pagination; browser checks visit all
-  20 apps, exercise native capability access and filter/export behavior, and assert
-  no document/audit mutation or unsolicited model/command execution.
+- `shared-suite/localization.js` provides `window.TLALI18N.t(source, fallback)`,
+  `setLocale(code)`, `formatNumber`, `formatDate` and a
+  `tlal-locale-change` event. `shared-suite/ui.js` loads it for suite app pages
+  and desktop navigation and adds the language selector; standalone browser
+  clients can continue to opt in directly.
+- Locale choice is stored as `tlal-locale`; an unsupported or absent saved
+  choice falls back to the browser's supported language, then English. Arabic
+  sets document direction to RTL while code, URLs and editable content retain
+  LTR handling where appropriate.
+- New shared UI should use `TLALI18N.t` for generated strings or mark
+  translatable elements with the localization hooks. Product data, user
+  documents, code and canvas content are not translated automatically.
 
-## 5. Browser readiness evidence
+## 5. SuiteDB shared storage
 
-`node scripts/verify-app-readiness.cjs --report /tmp/app-readiness.json` runs
-selected inventory, native validation/application, recovery and format workflows
-against a disposable relay configuration and workspace. Playwright must be
-available; `CHROMIUM_PATH` selects an installed Chromium-compatible executable.
-The report preserves each workflow's actual output. This qualification is separate
-from the unit gate and does not imply every feature/format or live AI integration
-has been verified.
+[DATABASE-SPEC.md](DATABASE-SPEC.md) defines the durable document, vector and
+property-graph service, namespace/revision invariants, HTTP and MCP transports,
+per-language clients and permission-checked coding tools. Existing document
+formats and memory stores remain distinct. Integration evidence is recorded in
+the verification history.
 
-## 6. Localization
-
-- The launcher and all 20 registered apps expose one shared language selector and persist the choice for the same browser origin.
-- Supported interface locales include English (`en`), Simplified Chinese (`zh-CN`), Hindi (`hi`), Spanish (`es`), Standard Arabic (`ar`), French (`fr`), Bengali (`bn`), Brazilian Portuguese (`pt-BR`), Indonesian (`id`), and Russian (`ru`). The first nine are the 2026 Ethnologue top nine by total speakers, counting native and second-language speakers; Russian remains available as an additional locale. Arabic uses formal written Arabic, and the ranking treats languages individually rather than grouping macrolanguages.
-- `shared-suite/localization.js` provides `window.TLALI18N.t(source, fallback)`, `setLocale(code)`, `formatNumber`, `formatDate`, and a `tlal-locale-change` event. Unknown phrases retain their source copy; product data, user documents, code, and canvas content are not translated automatically.
-- Locale choice is stored as `tlal-locale`; an unsupported or absent saved choice falls back to the browser's supported language, then English. Arabic sets document direction to RTL while code, URLs, and editable content retain LTR handling where appropriate.
-- New shared UI should use `TLALI18N.t` for generated strings or mark translatable elements with the localization hooks. Translation coverage is explicit and must not be described as complete while visible app-specific source strings remain in English.
-
-## SuiteDB shared storage
-
-[DATABASE-SPEC.md](DATABASE-SPEC.md) defines the durable document/vector/property-graph
-service, namespace/revision invariants, HTTP and MCP transports, per-language
-clients and permission-checked coding tools. Existing app formats and memory
-stores remain distinct; integration evidence is recorded in the status report.
-
-## Default agentic resource catalog
+## 6. Default agentic resource catalog
 
 `POST /api/agentic-resources` exposes source listing, document search/read,
-bounded context retrieval, status, and explicit refresh for persona and workflow
+bounded context retrieval, status and explicit refresh for persona and workflow
 resources. It uses same-origin loopback administration checks and stores its
-private index alongside the shared skill database. The Markdown source list is
-the default provider catalog; imports are untrusted text and remain inert.
+private index alongside the shared skill database. Imports are untrusted text
+and remain inert.
 
-Operations are `status`, `list`/`sources`, `search`, `read`, `context`, and
+Operations are `status`, `list`/`sources`, `search`, `read`, `context` and
 `refresh`. Source metadata includes stable IDs, rank, category, provider name,
-description and URL. Search/read results include source provenance and a content
-hash for revision-aware paging. Context retrieval is capped by document count and
-UTF-8 byte budget and returns an explicit untrusted-reference notice. Automatic
-fetching is limited to public GitHub repository archives over HTTPS; archives,
-selected files, document count and indexed bytes are bounded. Skills enter the
-existing `/api/skills` index, while only persona/workflow categories enter this
-endpoint's document index. Framework and reference categories are source-list
-metadata only. Refresh must never execute workflow definitions, provider code,
-scripts, or imported instructions.
+description and URL. Search/read results include source provenance and a
+content hash for revision-aware paging. Context retrieval is capped by document
+count and UTF-8 byte budget and returns an explicit untrusted-reference notice.
+Automatic fetching is limited to public GitHub repository archives over HTTPS;
+archives, selected files, document count and indexed bytes are bounded. Skills
+enter the existing `/api/skills` index, while only persona/workflow categories
+enter this endpoint's document index. Framework and reference categories are
+source-list metadata only. Refresh must never execute workflow definitions,
+provider code, scripts or imported instructions.
+
+## 7. Client agent workflow designer
+
+The Coding Agent Client's Graphical Skill Flow view also authors portable
+`rabbithole-agent-workflow/v1` definitions with Agent, pinned Skill, native Tool
+and MCP server/tool steps. This design format is separate from the sequential
+`suite-tool-workflow/v1` and `/v2` runner contract: designing, editing, saving,
+importing and exporting agent compositions never execute steps. A user may ask
+the Coding Agent to refine the diagram by placing a prompt in the unsent chat
+composer; the user reviews and sends it. MCP references identify a configured
+server and tool but contain no connection endpoint, headers or credentials.
+Export to `rabbithole-resource-profile/v1` keeps the definition inert and makes
+its workflow ID selectable by Configurator recipes. Agent and Skill references
+still require their own destination resources. VS Code's Workflow Designer can
+open the portable format and save its graph through the existing native workflow
+library. Import never starts MCP servers or applies workflow permissions.

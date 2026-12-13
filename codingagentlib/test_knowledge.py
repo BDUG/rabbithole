@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from . import Agent,Runtime
 from .python.mcp_transports import RPCTransport,ShellMCP
 from .rpc import MCPService
@@ -45,6 +46,29 @@ class KnowledgeTests(unittest.TestCase):
         bad={**graph,'edges':[dict(source='missing',target='missing',type='depends_on')]}
         with self.assertRaisesRegex(ValueError,'invalid'):
             self.runtime.dispatch(dict(op='project_knowledge',project='other',action='import',payload=bad,expectedRevision=imported['revision']))
+
+    def test_planning_reuses_clean_graph_and_refreshes_after_follow_up(self):
+        session=self.runtime.dispatch(dict(op='start',goal='Inspect Example'))
+        with patch.object(self.runtime.knowledge,'refresh',wraps=self.runtime.knowledge.refresh) as refresh:
+            self.runtime.dispatch(dict(op='turn',session=session['id']))
+            refresh.assert_not_called()
+            self.runtime.dispatch(dict(op='event',session=session['id'],value={'status':'follow_up','text':'Inspect the changed source'}))
+            self.runtime.dispatch(dict(op='turn',session=session['id']))
+            refresh.assert_called_once()
+
+    def test_external_references_and_optional_suitedb_snapshot_round_trip(self):
+        graph=self.runtime.dispatch(dict(op='project_knowledge',project='references',action='refresh'))
+        target=next(node for node in graph['nodes'] if node['type']=='Symbol')
+        graph=self.runtime.dispatch(dict(op='project_knowledge',project='references',action='add_reference',sourceKind='research',id='search-1',label='Graph retrieval notes',url='https://example.test/graph',summary='Bounded reference metadata.',tags=['knowledge','research'],relatesTo=[target['id']],expectedRevision=graph['revision']))
+        reference=next(node for node in graph['nodes'] if node['properties'].get('sourceId')=='search-1')
+        self.assertEqual(reference['source']['url'],'https://example.test/graph')
+        self.assertTrue(any(edge['source']==reference['id'] and edge['target']==target['id'] and edge['type']=='references' for edge in graph['edges']))
+        stored=self.runtime.dispatch(dict(op='project_knowledge',project='references',action='database_store',expectedGraphRevision=graph['revision']))
+        self.assertTrue(stored['stored']);self.assertGreaterEqual(stored['chunks'],1)
+        changed=self.runtime.dispatch(dict(op='project_knowledge',project='references',action='add_reference',sourceKind='tool',id='recipe-1',label='Second reference',expectedRevision=graph['revision']))
+        restored=self.runtime.dispatch(dict(op='project_knowledge',project='references',action='database_restore',expectedRevision=changed['revision']))
+        self.assertTrue(any(node['properties'].get('sourceId')=='search-1' for node in restored['nodes']))
+        self.assertFalse(any(node['properties'].get('sourceId')=='recipe-1' for node in restored['nodes']))
 
     def test_refresh_detects_edits_and_keeps_custom_graph(self):
         with Agent(self.root) as agent:

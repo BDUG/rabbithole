@@ -99,7 +99,7 @@ function validate(name, raw) {
     const status = raw.status === undefined ? 'all' : raw.status;
     if (typeof query !== 'string' || query.length > 160) throw Error('Task board search query must be at most 160 characters.');
     if (!['all', 'draft', 'queued', 'scheduled', 'running', 'paused', 'review', 'completed', 'failed', 'cancelled', 'interrupted'].includes(status)) throw Error('Choose a supported task status.');
-    return { query: query.trim().toLocaleLowerCase(), status };
+    return { query: query.trim().normalize('NFKC').toLocaleLowerCase(), status };
   }
   if (name === 'task_board_draft') {
     const allowed = ['title', 'goal', 'agentId', 'dependsOn', 'boardRevision'];

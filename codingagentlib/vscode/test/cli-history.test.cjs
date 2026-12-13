@@ -76,6 +76,13 @@ test('headless CLI applies compact/full history modes to actual provider request
   assert.ok(previewResult.retainedEvents < previewResult.totalEvents);
   assert.ok(previewResult.omittedRanges > 0);
 
+  const search = await runCli(['--workspace', root, 'sessions', 'search', compactSession, 'retained session history']);
+  assert.equal(search.code, 0, search.stderr);
+  const searchResult = JSON.parse(search.stdout);
+  assert.equal(searchResult.sessionId, compactSession);
+  assert.ok(searchResult.hits.length > 0);
+  assert.ok(searchResult.hits.some(hit => /retained session history/i.test(hit.preview)));
+
   const full = await runCli([...base, '--history-mode', 'full', '--history-budget', '8000', 'run', '--goal', goal], env);
   assert.equal(full.code, 0, full.stderr);
   assert.equal(requests.length, 2);

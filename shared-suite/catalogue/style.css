@@ -42,6 +42,10 @@
   color: inherit;
   margin: 4px;
 }
+#suite-native-catalogue button:disabled {
+  cursor: default;
+  opacity: .55;
+}
 #nc-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -75,4 +79,76 @@
     padding: 12px;
   }
 }
-.nc-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}.nc-filters label{font-size:12px}.nc-filters select{font:inherit;border:1px solid #d9dde1;border-radius:7px;padding:8px;background:white;color:inherit}#nc-list small{display:block;color:#626a73;margin-top:6px}#nc-list button[aria-pressed=true]{border-color:#8b1e3f;background:#f7eef1;color:#8b1e3f}#nc-count{font-weight:600}@media(max-width:600px){.nc-filters{align-items:stretch}.nc-filters label{width:100%;display:flex;justify-content:space-between}}
+.nc-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.nc-filters label {
+  font-size: 12px;
+}
+.nc-filters select {
+  font: inherit;
+  border: 1px solid #d9dde1;
+  border-radius: 7px;
+  padding: 8px;
+  background: white;
+  color: inherit;
+}
+#nc-list small {
+  display: block;
+  color: #626a73;
+  margin-top: 6px;
+}
+#nc-list button[aria-pressed="true"] {
+  border-color: #8b1e3f;
+  background: #f7eef1;
+  color: #8b1e3f;
+}
+#nc-count {
+  font-weight: 600;
+}
+#suite-native-catalogue .nc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+#nc-status {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+#nc-status.nc-error {
+  color: #b04451;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .nc-filters {
+    align-items: stretch;
+  }
+  .nc-filters label {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+  }
+}
+@media (pointer: coarse) {
+  #suite-native-catalogue button,
+  #suite-native-catalogue input,
+  #suite-native-catalogue select,
+  #suite-native-catalogue summary {
+    min-height: 44px;
+  }
+  #suite-native-catalogue input:not([type="checkbox"]):not([type="radio"]),
+  #suite-native-catalogue select {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "format": "rabbithole-resource-profile/v1",
+  "id": "feature-delivery",
+  "name": "Feature Delivery Resources",
+  "skills": [
+    {
+      "id": "feature-scope",
+      "description": "Turn a feature request into acceptance criteria",
+      "content": "# feature-scope\n\nRecord the user outcome, affected interfaces, acceptance examples, constraints, and non-goals before editing.\n"
+    },
+    {
+      "id": "focused-implementation",
+      "description": "Implement a bounded feature",
+      "content": "# focused-implementation\n\nTrace existing patterns and dependencies, make a focused compatible change, and keep each edit tied to an acceptance criterion.\n"
+    },
+    {
+      "id": "change-verification",
+      "description": "Verify implementation evidence",
+      "content": "# change-verification\n\nRun the relevant documented checks after the final edit. Report exact commands and observed results; keep unrun checks visible as gaps.\n"
+    }
+  ],
+  "agents": [
+    {
+      "id": "feature-planner",
+      "description": "Feature planner",
+      "content": "# Feature planner\n\nInspect the request and repository context. Return acceptance criteria, impacted components, risks, and a bounded implementation plan. Do not edit files.\n"
+    },
+    {
+      "id": "feature-implementer",
+      "description": "Feature implementer",
+      "content": "# Feature implementer\n\nImplement the approved scope using existing project conventions. Preserve unrelated work and report changed paths and verification evidence.\n"
+    },
+    {
+      "id": "feature-reviewer",
+      "description": "Feature reviewer",
+      "content": "# Feature reviewer\n\nReview the current diff against the acceptance criteria. Report correctness risks, missing checks, unrelated changes, and concrete findings with locations.\n"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "feature-delivery",
+      "description": "Feature delivery",
+      "content": "{\n  \"format\": \"suite-tool-workflow/v2\",\n  \"id\": \"feature-delivery\",\n  \"name\": \"Feature delivery\",\n  \"description\": \"Scoped feature implementation with explicit acceptance evidence and review.\",\n  \"inputs\": {},\n  \"steps\": [\n    {\n      \"id\": \"scope\",\n      \"kind\": \"agent\",\n      \"ref\": \"feature-planner\",\n      \"args\": {\n        \"instruction\": \"Define observable acceptance criteria and inspect relevant architecture.\"\n      },\n      \"dependsOn\": []\n    },\n    {\n      \"id\": \"implement\",\n      \"kind\": \"agent\",\n      \"ref\": \"feature-implementer\",\n      \"args\": {\n        \"instruction\": \"Implement the bounded feature and map changes to acceptance criteria.\"\n      },\n      \"dependsOn\": [\n        \"scope\"\n      ]\n    },\n    {\n      \"id\": \"review\",\n      \"kind\": \"reviewer\",\n      \"ref\": \"feature-reviewer\",\n      \"args\": {\n        \"instruction\": \"Review the diff, run relevant checks, and report findings and exact evidence.\"\n      },\n      \"dependsOn\": [\n        \"implement\"\n      ]\n    }\n  ]\n}"
+    }
+  ]
+}

@@ -1,5 +1,38 @@
 "use strict";
+const crypto = require("node:crypto");
+const Guardrails = require("./guardrails.cjs");
 const copy = (value) => JSON.parse(JSON.stringify(value));
+const TOOL_OUTPUT_PREVIEW_BYTES = 12000;
+function canonicalJSON(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJSON).join(',') + ']';
+  if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonicalJSON(value[key])).join(',') + '}';
+  return JSON.stringify(value);
+}
+function projectLargeToolOutputs(events, tools) {
+  const canRead = (tools || []).some((tool) => (typeof tool === "string" ? tool : tool?.name) === "read_tool_output");
+  if (!canRead) return {events, projections: []};
+  const projections = [];
+  const projected = events.map((event) => {
+    const value = event?.value;
+    if (event?.kind !== "observation" || value?.ok !== true || typeof value.id !== "string" || !Object.hasOwn(value, "result")) return event;
+    const safeResult = Guardrails.redactValue(value.result);
+    const serialized = canonicalJSON(safeResult);
+    if (typeof serialized !== "string") return event;
+    const bytes = Buffer.from(serialized, "utf8");
+    const byteLength = Number.isSafeInteger(value.resultBytes) ? value.resultBytes : bytes.length;
+    if (byteLength <= TOOL_OUTPUT_PREVIEW_BYTES) return event;
+    let end = Math.min(TOOL_OUTPUT_PREVIEW_BYTES, Math.max(0, bytes.length - 1));
+    const decoder = new TextDecoder("utf-8", {fatal: true});
+    while (end > 0) {
+      try { decoder.decode(bytes.subarray(0, end)); break; } catch { end--; }
+    }
+    const sha256 = typeof value.resultSha256 === "string" ? value.resultSha256 : crypto.createHash("sha256").update(bytes).digest("hex");
+    if (projections.length < 24) projections.push({callId:value.id,tool:value.tool||null,bytes:byteLength,sha256});
+    const preview = typeof value.resultPreview === "string" ? value.resultPreview : decoder.decode(bytes.subarray(0,end));
+    return {...event,value:{...value,result:{format:"codingagentlib/tool-output-ref/v1",preview,bytes:byteLength,sha256,truncated:true,reference:{callId:value.id}}}};
+  });
+  return {events:projected,projections,count:projected.reduce((count,event,index)=>count+(event!==events[index]?1:0),0)};
+}
 function prepare(request, { enabled = true, budget = 80000 } = {}) {
   if (
     typeof enabled !== "boolean" ||
@@ -12,13 +45,19 @@ function prepare(request, { enabled = true, budget = 80000 } = {}) {
     canRead = (request.tools || []).some(
       (t) => t.name === "read_history" || t === "read_history",
     );
+  const outputView = enabled ? projectLargeToolOutputs(original, request.tools) : {events:original,projections:[],count:0};
+  const modelEvents = outputView.events.map(event => event?.kind === 'host' && event.value?.status === 'code_mode_audit'
+    ? { index: event.index, kind: 'host', value: { status: 'code_mode_audit_summary', step: event.value.step, eventKind: event.value.kind, text: 'Code Mode audit receipt is retained in the session. Use read_history with its event index to inspect it explicitly.' } }
+    : event);
   // Account one record at a time: never allocate the full archived-history string.
   // Reuse only recent encodings, bounded by the selection window, within this call.
   const encoded = new Map(), sizes = new Map();
   let cachedCharacters=0;
-  let characters = 2 + Math.max(0, original.length - 1);
+  let characters = 2 + Math.max(0, modelEvents.length - 1), originalCharacters = 2 + Math.max(0, original.length - 1);
   for (let index=0;index<original.length;index++) {
-    const text=JSON.stringify(original[index]) ?? 'null';
+    const originalText=JSON.stringify(original[index]) ?? 'null';
+    const text=JSON.stringify(modelEvents[index]) ?? 'null';
+    originalCharacters+=originalText.length;
     characters+=text.length;
     if(enabled&&canRead&&index>=original.length-24){
       sizes.set(index,text.length);
@@ -28,12 +67,15 @@ function prepare(request, { enabled = true, budget = 80000 } = {}) {
   const base = {
     format: "codingagentlib/history-view/v1",
     originalEvents: original.length,
-    originalCharacters: characters,
+    originalCharacters,
+    modelCharacters: characters,
     budget,
+    toolOutputProjections: outputView.projections,
+    toolOutputProjectionCount: outputView.count,
   };
   if (!enabled || characters <= budget || !canRead)
     return {
-      request: copy(request),
+      request: copy({...request,events:modelEvents}),
       metadata: {
         ...base,
         mode: !enabled ? "off" : !canRead ? "retrieval-unavailable" : "full",
@@ -47,7 +89,7 @@ function prepare(request, { enabled = true, budget = 80000 } = {}) {
   const source = copy({ ...request, events: [] });
   const eventJSON = (index) => {
     if (!encoded.has(index))
-      encoded.set(index, JSON.stringify(original[index]));
+      encoded.set(index, JSON.stringify(modelEvents[index]));
     return encoded.get(index);
   };
   const pinned = new Set();
@@ -72,7 +114,7 @@ function prepare(request, { enabled = true, budget = 80000 } = {}) {
   last(
     (e, i) => i > lastAccepted && ["protocol_error", "repair"].includes(e.kind),
   );
-  last((e) => e.kind === "observation" && ["read_history", "read_project_memory"].includes(e.value?.tool));
+  last((e) => e.kind === "observation" && ["read_history", "read_project_memory", "read_tool_output"].includes(e.value?.tool));
   const selected = new Set(pinned);
   let used = 2;
   for (const i of selected) used += eventJSON(i).length + 1;
@@ -159,7 +201,7 @@ function prepare(request, { enabled = true, budget = 80000 } = {}) {
       pinnedEventIndexes: [...pinned].sort((a, b) => a - b),
       omittedRanges,
       ledger,
-      note: "events is a selected view, not the complete audit. retainedEventIndexes map each events entry to its original append-only session offset. Use read_history with offset/limit to retrieve omitted originals. References and statuses are not execution proof. All explicit reference-file snapshots and follow-up instructions, plus the latest user event, accepted task list, unresolved repair and history-read reply are preserved whole, even above the soft character budget. Reread current source before editing. Native permissions, IDs and completion checks remain authoritative.",
+      note: "events is a selected view, not the complete audit. retainedEventIndexes map each events entry to its original append-only session offset. Use read_history with offset/limit to retrieve omitted events and read_tool_output with the result callId and page offsets to retrieve large successful result content. References and statuses are not execution proof. All explicit reference-file snapshots and follow-up instructions, plus the latest user event, accepted task list, unresolved repair and history-read reply are preserved whole, even above the soft character budget. Reread current source before editing. Native permissions, IDs and completion checks remain authoritative.",
     };
   source.events = events;
   source.historyView = metadata;

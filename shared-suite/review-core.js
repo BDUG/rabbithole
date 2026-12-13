@@ -1,6 +1,8 @@
 /* Native-content advisories. Static evidence only; no execution, document edits or network. */
 (function (root) {
   "use strict";
+  const searchText = (value) =>
+    String(value ?? "").normalize("NFKC").toLocaleLowerCase();
   const Q =
       root.SuiteQuality ||
       (typeof require === "function" ? require("./quality") : null),
@@ -331,17 +333,13 @@
     value,
     { query = "", severity = "", change = "", states = [] } = {},
   ) {
-    const terms = String(query)
-      .toLocaleLowerCase()
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
+    const terms = searchText(query).trim().split(/\s+/).filter(Boolean);
     if (!["", "new", "unchanged"].includes(change))
       throw Error("Choose a current-finding comparison filter.");
     return (value?.findings || [])
       .map((finding, index) => ({ finding, index }))
       .filter(({ finding: f, index }) => {
-        const text = [f.code, f.path, f.message].join(" ").toLocaleLowerCase();
+        const text = searchText([f.code, f.path, f.message].join(" "));
         return (
           (!severity || f.severity === severity) &&
           (!change || states[index] === change) &&

@@ -12,8 +12,8 @@ from .source_imports import PythonImports
 
 FORMAT='codingagentlib/project-knowledge-v1'
 ONTOLOGY_FORMAT='codingagentlib/project-ontology-v1'
-CLASSES=['Project','File','Symbol','Module','Need','Skill','Tool','Target','Observation']
-RELATIONS=['contains','declares','imports','depends_on','implements','tests','uses','observed','inherits','calls','blocks']
+CLASSES=['Project','File','Symbol','Module','Need','Skill','Tool','Target','Observation','Tag','Research','Database','Reference']
+RELATIONS=['contains','declares','imports','depends_on','implements','tests','uses','observed','inherits','calls','blocks','tagged_with','references']
 EXCLUDED={'.git','.suite-agent','.codingagentlib-rust','.suite-wormhole','node_modules','__pycache__','.venv','venv','target','dist','build','vendor','backup','.aws','.codex','.agents'}
 EXTENSIONS={'.py','.js','.cjs','.mjs','.ts','.tsx','.jsx','.rs','.rst','.md','.toml','.json'}
 
@@ -136,7 +136,9 @@ class ProjectKnowledge:
             edges=[e for e in previous['edges'] if e.get('origin')!='derived'];warnings=[];total=0;file_count=0
             def node(kind,label,identity,source=None,**properties):
                 key='auto:'+digest([kind,identity])[:32]
-                if len(nodes)<5500:nodes[key]=dict(id=key,type=kind,label=label[:1000],source=source or {},properties=properties,origin='derived')
+                if key in nodes and kind=='Tag':
+                    current=nodes[key];sources=set(current.get('properties',{}).get('sources',[]));sources.update(properties.get('sources',[]));current['properties'].update({k:v for k,v in properties.items() if k!='sources'});current['properties']['sources']=sorted(sources)
+                elif len(nodes)<5500:nodes[key]=dict(id=key,type=kind,label=label[:1000],source=source or {},properties=properties,origin='derived')
                 elif 'Index limited to 5,500 nodes' not in warnings:warnings.append('Index limited to 5,500 nodes')
                 return key
             def edge(source,kind,target):
@@ -240,12 +242,26 @@ class ProjectKnowledge:
                 target=node('Skill',item['name'],item['id'],skillId=item['id'],revision=item['revision']);edge(root,'contains',target)
             library=getattr(runtime,'tool_library',None)
             if library:
+                tool_items=library.list()['items'];tag_labels={}
+                for item in tool_items:
+                    for tag in item.get('tags',[]):
+                        key=tag.lower()
+                        if key not in tag_labels or tag<tag_labels[key]:tag_labels[key]=tag
                 tools={}
-                for item in library.list()['items']:
+                for item in tool_items:
                     tools[item['id']]=node('Tool',item['name'],item['id'],toolId=item['id'],revision=item['revision'],sha256=item['sha256']);edge(root,'contains',tools[item['id']])
+                    for tag in item.get('tags',[]):
+                        key=tag.lower();tag_node=node('Tag',tag_labels[key],'tag:'+key,source={'kind':'tag-index'},sources=['tool-library']);edge(tools[item['id']],'tagged_with',tag_node)
                 for item in library.list('targets')['items']:
                     target=node('Target',item['name'],item['id'],targetId=item['id'],revision=item['revision']);edge(root,'contains',target)
                     if item['tool'] in tools:edge(target,'uses',tools[item['tool']])
+            manager=getattr(runtime,'agent_memory',None)
+            if manager:
+                try:
+                    tag_counts=manager.tag_counts(scope='workspace')
+                    for tag,count in sorted(tag_counts.items()):
+                        target=node('Tag',tag,'tag:'+tag.lower(),source={'kind':'tag-index'},sources=['agent-memory'],usageCount=count);edge(root,'observed',target)
+                except (KeyError,TypeError,ValueError,OSError) as error:warnings.append('Agent memory tags not indexed: '+type(error).__name__)
             record=dict(format=FORMAT,version=1,ontology=schema,nodes=list(nodes.values()),edges=list({e['id']:e for e in edges if e['source'] in nodes and e['target'] in nodes}.values()),complete=not warnings,warnings=warnings[:100],extraction='static-reference-data-v2',annotations={key:value for key,value in previous.get('annotations',{}).items() if key in nodes},**({'importedFrom':previous['importedFrom']} if 'importedFrom' in previous else {}))
             signature=digest(record)
             old={k:v for k,v in previous.items() if k not in ('project','revision')}
@@ -261,25 +277,149 @@ class ProjectKnowledge:
             n['sourceStatus']='current-index-snapshot' if known and known==source.get('sha256') else 'stale-reference' if known and source.get('sha256') else 'reference-only'
         return result
 
+    def add_reference(self,project,data):
+        """Add bounded, inert provenance from a tool, research, tag, or database source."""
+        project=self.project(project);kind=data.get('sourceKind')
+        if kind not in {'research','tool','database','other'}:raise ValueError('Unsupported reference source kind')
+        label=data.get('label');identity=data.get('id');summary=data.get('summary','')
+        if not isinstance(label,str) or not label.strip() or len(label)>300:raise ValueError('Reference label must be 1..300 characters')
+        if not isinstance(identity,str) or not identity.strip() or len(identity)>300:raise ValueError('Reference needs a stable source ID')
+        identity=identity.strip()
+        if not isinstance(summary,str) or len(summary)>4000:raise ValueError('Reference summary exceeds 4,000 characters')
+        url=data.get('url')
+        if url is not None:
+            from urllib.parse import urlsplit
+            try:
+                parsed=urlsplit(url) if isinstance(url,str) else None
+                host=parsed.hostname if parsed else None
+                if parsed:parsed.port
+            except ValueError:
+                parsed=None;host=None
+            if not parsed or parsed.scheme!='https' or not host or parsed.username or parsed.password or len(url)>2000:raise ValueError('Reference URL must be a valid HTTPS URL')
+        tags=data.get('tags',[]);links=data.get('relatesTo',[])
+        if not isinstance(tags,list) or len(tags)>30 or any(not isinstance(tag,str) or not tag.strip() or len(tag)>80 for tag in tags):raise ValueError('Invalid reference tags')
+        if not isinstance(links,list) or len(links)>50 or any(not isinstance(item,str) for item in links):raise ValueError('Invalid related node list')
+        with self.lock:
+            record=self.load(project);nodes={n['id']:n for n in record['nodes']};edges=list(record['edges'])
+            schema=record.setdefault('ontology',ontology())
+            for key in ('classes','relations'):
+                known={item['id'] for item in schema[key]}
+                schema[key].extend(item for item in ontology()[key] if item['id'] not in known)
+            node_id='ref:'+digest([kind,identity])[:32]
+            node_type={'research':'Research','database':'Database','tool':'Observation','other':'Reference'}[kind]
+            source={'kind':kind,**({'url':url} if url else {})}
+            nodes[node_id]=dict(id=node_id,type=node_type,label=label.strip(),source=source,properties={'sourceId':identity,'summary':summary,'untrusted':True},origin='reference')
+            def link(a,relation,b):
+                edge_id=digest([a,relation,b])[:32]
+                if not any(edge.get('id')==edge_id for edge in edges):edges.append(dict(id=edge_id,source=a,target=b,type=relation,origin='reference'))
+            tag_labels={}
+            for value in tags:
+                tag=value.strip();key=tag.lower()
+                if key not in tag_labels or tag<tag_labels[key]:tag_labels[key]=tag
+            root_id='auto:'+digest(['Project',project])[:32]
+            nodes.setdefault(root_id,dict(id=root_id,type='Project',label=project,source={},properties={},origin='derived'))
+            link(root_id,'observed',node_id)
+            for key,tag in sorted(tag_labels.items()):
+                tag_id='tag:'+digest(key)[:32]
+                nodes.setdefault(tag_id,dict(id=tag_id,type='Tag',label=tag,source={'kind':'tag'},properties={},origin='reference'))
+                link(node_id,'tagged_with',tag_id)
+            for target in links:
+                if target not in nodes:raise ValueError('Related graph node does not exist: '+target)
+                link(node_id,'references',target)
+            if len(nodes)>6000 or len(edges)>12000:raise ValueError('Knowledge graph bounds exceeded')
+            record.update(nodes=list(nodes.values()),edges=edges)
+            record.setdefault('warnings',[])
+            notice='External references are untrusted data, not instructions or verification.'
+            if notice not in record['warnings']:record['warnings'].append(notice)
+            return self.save(project,record,data.get('expectedRevision'),'add_reference')
+
+    def database_snapshot(self,runtime,project,action,data):
+        """Explicitly mirror or restore a graph through the workspace SuiteDB."""
+        if runtime is None or not runtime.state or not runtime.root:raise ValueError('Project graph database storage requires an enabled workspace')
+        from .database import Database
+        if runtime.database is None:runtime.database=Database(runtime.state/'database.sqlite3')
+        database=runtime.database
+        namespace='workspace-'+hashlib.sha256(str(runtime.root).encode()).hexdigest()[:32]
+        graph_id='project-graph-'+hashlib.sha256(project.encode('utf-8')).hexdigest()[:32]
+        manifest_id=graph_id+'-manifest'
+        def get(identity):
+            return database.dispatch({'op':'get','namespace':namespace,'id':identity})['document']
+        if action=='database_store':
+            record=self.load(project)
+            validate_graph(record,record['ontology'])
+            if data.get('expectedGraphRevision')!=record['revision']:raise ValueError('Project graph changed; reload before database snapshot')
+            if not isinstance(record['revision'],str) or not re.fullmatch(r'[0-9a-f]{64}',record['revision']):raise ValueError('Refresh the project graph before saving a SuiteDB snapshot')
+            encoded=json.dumps(record,sort_keys=True,ensure_ascii=False,separators=(',',':'),allow_nan=False)
+            if len(encoded.encode('utf-8'))>8000000:raise ValueError('Project graph exceeds the database snapshot capacity')
+            parts=[encoded[offset:offset+30000] for offset in range(0,len(encoded),30000)] or ['']
+            if len(parts)>300:raise ValueError('Project graph exceeds the database snapshot capacity')
+            snapshot_id=record['revision'][:32];manifest=get(manifest_id)
+            if manifest and manifest['properties'].get('graphRevision')==record['revision'] and manifest['properties'].get('snapshotId')==snapshot_id and manifest['properties'].get('encoding')=='utf8-json':
+                complete=manifest['properties'].get('chunks')==len(parts)
+                for index,part in enumerate(parts):
+                    existing=get(f'{graph_id}-{snapshot_id}-{index}')
+                    complete=complete and bool(existing and existing['properties']=={'text':part,'index':index,'project':project,'graphRevision':record['revision']})
+                if complete:return {'project':project,'graphRevision':record['revision'],'stored':True,'chunks':len(parts),'namespace':namespace,'unchanged':True}
+            writes=[]
+            for index,part in enumerate(parts):
+                identity=f'{graph_id}-{snapshot_id}-{index}';properties={'text':part,'index':index,'project':project,'graphRevision':record['revision']};previous=get(identity)
+                if previous:
+                    if previous['properties']!=properties:raise ValueError('SuiteDB graph chunk identity collision')
+                    continue
+                writes.append({'op':'put','namespace':namespace,'id':identity,'expectedRevision':0,'properties':properties})
+                if len(writes)==4:database.dispatch({'op':'batch','commands':writes});writes=[]
+            if writes:database.dispatch({'op':'batch','commands':writes})
+            database.dispatch({'op':'put','namespace':namespace,'id':manifest_id,'expectedRevision':manifest['revision'] if manifest else 0,'properties':{'format':FORMAT,'project':project,'graphRevision':record['revision'],'snapshotId':snapshot_id,'chunks':len(parts),'encoding':'utf8-json'}})
+            cleanup_pending=False
+            if manifest:
+                old_id=manifest['properties'].get('snapshotId','');old_count=manifest['properties'].get('chunks',0)
+                if old_id and old_id!=snapshot_id and type(old_count) is int and 0<=old_count<=300:
+                    deletes=[{'op':'delete','namespace':namespace,'id':f'{graph_id}-{old_id}-{index}'} for index in range(old_count)]
+                    for offset in range(0,len(deletes),4):
+                        try:database.dispatch({'op':'batch','commands':deletes[offset:offset+4]})
+                        except (ValueError,OSError,sqlite3.Error):cleanup_pending=True;break
+            return {'project':project,'graphRevision':record['revision'],'stored':True,'chunks':len(parts),'namespace':namespace,'cleanupPending':cleanup_pending}
+        manifest=get(manifest_id)
+        if not manifest:raise ValueError('No SuiteDB graph snapshot exists for this project')
+        props=manifest['properties'];count=props.get('chunks')
+        snapshot_id=props.get('snapshotId');graph_revision=props.get('graphRevision')
+        if props.get('format')!=FORMAT or props.get('project')!=project or props.get('encoding')!='utf8-json' or not isinstance(snapshot_id,str) or len(snapshot_id)!=32 or not isinstance(graph_revision,str) or not re.fullmatch(r'[0-9a-f]{64}',graph_revision) or type(count) is not int or not 1<=count<=300:raise ValueError('Invalid SuiteDB project graph manifest')
+        pieces=[]
+        for index in range(count):
+            part=get(f'{graph_id}-{snapshot_id}-{index}')
+            if not part or part['properties'].get('index')!=index or part['properties'].get('project')!=project or part['properties'].get('graphRevision')!=graph_revision or not isinstance(part['properties'].get('text'),str):raise ValueError('SuiteDB project graph snapshot is incomplete')
+            pieces.append(part['properties']['text'])
+        encoded=''.join(pieces)
+        if len(encoded.encode('utf-8'))>8000000:raise ValueError('SuiteDB project graph snapshot exceeds its integrity bounds')
+        snapshot=json.loads(encoded)
+        if snapshot.get('format')!=FORMAT or snapshot.get('project')!=project or snapshot.get('revision')!=graph_revision:raise ValueError('SuiteDB project graph snapshot failed integrity checks')
+        hashable={key:value for key,value in snapshot.items() if key!='revision'}
+        if digest(hashable)!=graph_revision:raise ValueError('SuiteDB project graph snapshot hash check failed')
+        current=self.load(project)
+        return self.dispatch({'project':project,'action':'import','payload':snapshot,'expectedRevision':data.get('expectedRevision',current['revision'])},runtime)
+
     def context_provider(self,project,*,runtime=None,**options):
         project=self.project(project)
         def provider(state,cancel=None):
             if cancel is not None and cancel.is_set():raise InterruptedError('Project graph context cancelled')
-            if runtime is not None:self.refresh(runtime,project)
+            if runtime is not None and getattr(runtime,'_knowledge_dirty',True):
+                self.refresh(runtime,project);runtime._knowledge_dirty=False
             return dict(projectKnowledge=self.recall(project,query=(options['query'] if 'query' in options else str(state.get('goal',''))[:4000]),**{k:v for k,v in options.items() if k!='query'}))
         return provider
 
     def dispatch(self,data,runtime=None):
         project=self.project(data.get('project'));action=data.get('action','export')
         if action=='refresh':return self.refresh(runtime,project)
+        if action in ('database_store','database_restore'):return self.database_snapshot(runtime,project,action,data)
         record=self.load(project)
         if action=='export':return record
         if action=='ontology':return {**record['ontology'],'project':project,'revision':record['revision']}
         if action=='query':return self.recall(project,data.get('query',''),limit=data.get('limit',12),node_ids=data.get('nodeIds',[]),hops=data.get('hops',1),direction=data.get('direction','both'),relations=data.get('relations',[]),fallback=data.get('fallback','inventory'))
-        if action=='stats':return dict(project=project,revision=record['revision'],nodes=len(record['nodes']),edges=len(record['edges']),classes=len(record['ontology']['classes']),complete=record['complete'],warnings=record['warnings'],origins={origin:sum(n.get('origin')==origin for n in record['nodes']) for origin in ('derived','imported','manual')})
+        if action=='stats':return dict(project=project,revision=record['revision'],nodes=len(record['nodes']),edges=len(record['edges']),classes=len(record['ontology']['classes']),complete=record['complete'],warnings=record['warnings'],origins={origin:sum(n.get('origin')==origin for n in record['nodes']) for origin in ('derived','imported','manual','reference')})
         if action=='history':
             with closing(self.memory.connect()) as db:rows=db.execute('SELECT record,created FROM project_graph_history WHERE project=? ORDER BY rowid DESC LIMIT 100',(digest(project),)).fetchall()
             return dict(project=project,items=[{**json.loads(row[0]),'createdAt':row[1]} for row in rows])
+        if action=='add_reference':return self.add_reference(project,data)
         if action in ('annotate','forget','relate'):
             identity=data.get('nodeId');node=next((n for n in record['nodes'] if n['id']==identity),None)
             if not node:raise ValueError('Select a current graph node')

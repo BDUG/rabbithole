@@ -40,7 +40,7 @@ class PackageTests(unittest.TestCase):
             environment={**os.environ,'PYTHONPATH':os.pathsep.join(str(destination/name) for name in ('codingagentcore','codingagentextensions','codingagentprotocols','codingagentstore','codingagentproviders','codingagentmemory','codingagenttools'))}
             code="""
 import sys
-from codingagentcore import create_agent, MemorySessionStore, AGENT_PROFILE_FORMAT, profile_worktree_backend, select_profile_session_store, WISPER_FORMAT, validate_wisper_conversation, export_wisper_session
+from codingagentcore import create_agent, MemorySessionStore, AGENT_PROFILE_FORMAT, profile_worktree_backend, select_profile_session_store, WISPER_FORMAT, validate_wisper_conversation, export_wisper_session, search_conversation, search_tools, StreamLoopGuard
 import codingagentcore
 import json, pathlib
 assert AGENT_PROFILE_FORMAT == 'rabbithole-agent-profile/v1'
@@ -52,6 +52,9 @@ document = json.loads(pathlib.Path(codingagentcore.__file__).with_name('wisper.s
 assert document['properties']['format']['const'] == WISPER_FORMAT
 archive = export_wisper_session({'id':'session','goal':'Inspect','events':[]})
 assert validate_wisper_conversation(archive)['messages'][0]['content'][0]['text'] == 'Inspect'
+assert search_conversation({'events':[{'kind':'tool_result','value':{'result':'rare otter finding'}}]},'otter')[0]['kind'] == 'tool_result'
+assert search_tools([{'name':'read_file','description':'Read workspace files'}],{'query':'workspace files'})['format']=='codingagentlib/tool-discovery-v1'
+guard=StreamLoopGuard();guard.push('we must inspect files we must inspect files we must inspect files');assert guard.finish()['format']=='codingagentlib/stream-loop-guard/v1'
 from codingagentextensions import delegation_tool, ShellMCP, RPCTransport, HttpMCPTransport, create_model_mosaic
 from codingagentprotocols import A2AServer, A2AClient, agent_card, agent_card_v1, SSEStreamBridge, GenAITracer
 from codingagentstore import SQLiteSessionStore
@@ -75,8 +78,13 @@ assert.equal(core.profileWorktreeBackend({format:'rabbithole-agent-profile/v1',w
 assert.ok(fs.existsSync('agent-core/profile-storage.js'));
 assert.ok(fs.readFileSync('agent-core/index.d.ts','utf8').includes("export * from './profile-storage'"));
 assert.equal(w.format,'wisper-conversation/v1');assert.equal(JSON.parse(fs.readFileSync('agent-core/wisper.schema.json','utf8')).properties.format.const,w.format);assert.equal(w.validate(w.fromSession({id:'session',goal:'Inspect',events:[]})).messages[0].content[0].text,'Inspect');
+assert.ok(core.conversationSearch.searchConversation([{kind:'tool_result',value:{result:'rare otter finding'}}],'otter')[0].score>0);
+assert.ok(fs.existsSync('agent-core/conversation-search.d.ts'));assert.ok(fs.readFileSync('agent-core/index.d.ts','utf8').includes("export * as conversationSearch from './conversation-search'"));
 fs.mkdirSync('node_modules/@tlal',{recursive:true});for(const name of ['agent-core','agent-extensions','agent-memory','agent-protocols'])fs.symlinkSync(path.resolve(name),'node_modules/@tlal/'+name,'dir');
-const {createModelMosaic}=require('@tlal/agent-extensions'),{ProjectGraphMemory}=require('@tlal/agent-memory'),{a2a,streaming,otelGenai}=require('@tlal/agent-protocols');
+const {createModelMosaic,toolDiscovery}=require('@tlal/agent-extensions'),{ProjectGraphMemory}=require('@tlal/agent-memory'),{a2a,streaming,otelGenai}=require('@tlal/agent-protocols');
+assert.equal(toolDiscovery.search([{name:'read_file',description:'Read workspace files'}],{query:'workspace files'}).format,'codingagentlib/tool-discovery-v1');
+assert.ok(fs.existsSync('agent-extensions/tool-discovery.d.ts'));assert.ok(fs.readFileSync('agent-extensions/index.d.ts','utf8').includes("export * as toolDiscovery from './tool-discovery'"));
+const {streamLoopGuard}=require('./agent-core');const streamGuard=new streamLoopGuard.StreamLoopGuard();streamGuard.push('we must inspect files we must inspect files we must inspect files');assert.equal(streamGuard.finish().format,'codingagentlib/stream-loop-guard/v1');assert.ok(fs.existsSync('agent-core/stream-loop-guard.d.ts'));
 assert.equal(a2a.agentCard({name:'Isolated'}).name,'Isolated');
 assert.equal(new streaming.SSEStreamBridge().fmt,'ag-ui');
 assert.equal(new otelGenai.GenAITracer().exportOtlpJson().resourceSpans.length,1);

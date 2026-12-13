@@ -125,17 +125,35 @@ Git refs, index state and commit history remain local. A failed local Git step
 after a successful remote commit requires local Git recovery; the remote
 change-set revision is retained.
 
-Supported adapters are Qdrant, Weaviate, and OpenSearch/Elasticsearch. These
-systems are document/vector indexes, not transactional filesystems. The adapter
-appends deterministic immutable revisions and detects some sibling heads. The
-Multiplexer UI and shared CLI board mutation paths now append an immutable
-revision and conditionally advance one coordination head on Qdrant,
-OpenSearch, and Elasticsearch. The head names the authoritative board revision;
+Supported adapters are Qdrant, Weaviate, OpenSearch/Elasticsearch and
+SurrealDB. Qdrant, Weaviate and the search engines are document/vector indexes,
+not transactional filesystems. The adapter appends deterministic immutable
+revisions and detects some sibling heads. SurrealDB uses one schemafull
+`workspace_record` table with a unique tenant/workspace/type/record/revision
+index, typed metadata and a flexible bounded payload object. Its idempotent
+schema is shared with the local Configurator service in
+`profiles/surrealdb/schema.surql`. `/sql` requests carry the selected
+`Surreal-NS` and `Surreal-DB` headers and the user's Bearer token; stored record
+IDs are deterministic, immutable creates use `CREATE ONLY`, and reads/listing
+use the tenant/workspace/type fields. Coordination-head updates and lock
+deletes compare the current content hash in one conditional statement and then
+read back the result. Each SurrealDB statement runs in a transaction, and
+concurrent writes to the same record produce a write conflict rather than a
+silent overwrite. This is a single-record guard, not a transaction over the
+workspace revision graph. Since SurrealDB sorts object keys on output, this
+adapter computes SurrealDB content and session-page hashes over canonical JSON;
+session readers also accept the legacy insertion-order event hash. The
+`parentRevision` field explicitly accepts stored `null` values. See [SurrealDB transactions](https://surrealdb.com/docs/learn/querying/concepts-and-guides/transactions),
+[UPDATE](https://surrealdb.com/docs/reference/query-language/statements/update),
+and the [HTTP protocol](https://surrealdb.com/docs/reference/protocols/http-protocol).
+The Multiplexer UI and shared CLI board mutation paths now append an immutable
+revision and conditionally advance one coordination head on Qdrant, SurrealDB,
+OpenSearch and Elasticsearch. The head names the authoritative board revision;
 an unsuccessful or ambiguous compare-and-set leaves the appended revision
 unreferenced and is not retried. Weaviate continues to use the legacy append and
 graph-conflict path. The coordination head now also supports shared factory
 run transitions, task reservations, bounded artifact chunks, completed-run
-registry updates, and head-reachable run listing and inspection on those three
+registry updates, and head-reachable run listing and inspection on the
 CAS-capable adapters. Workspace-file, session and follow-up writes do not
 participate in the head. The local factory stages are not wired to the shared
 run APIs, and task/candidate Git bundles are not yet generated, validated or
@@ -145,15 +163,16 @@ established. Clients must fail closed instead of silently using last-write-wins.
 
 Provider APIs expose different concurrency controls: Qdrant supports conditional
 point updates, OpenSearch and Elasticsearch support sequence-number conditional
-document writes, while this Weaviate REST adapter uses create-only immutable
-objects. Qdrant documents version-matched conditional updates for optimistic
+document writes, SurrealDB uses content-hash-filtered single-record statements,
+while this Weaviate REST adapter uses create-only immutable objects. Qdrant documents version-matched conditional updates for optimistic
 concurrency and requires `update_only` to prevent a missing point from being
 inserted by a conditional update ([Qdrant point updates](https://qdrant.tech/documentation/manage-data/points/)); its `ordering=strong` option serializes writes through the permanent leader ([Qdrant consistency](https://qdrant.tech/documentation/scaling/consistency-guarantees/)). OpenSearch and Elasticsearch compare `_seq_no` and `_primary_term` on conditional document writes ([OpenSearch update API](https://docs.opensearch.org/latest/api-reference/document-apis/update-document/), [Elasticsearch optimistic concurrency](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/optimistic-concurrency-control)). These are single-record controls, not interchangeable workspace transactions. Weaviate documents eventual consistency for distributed objects and no transaction or serializability guarantee ([Weaviate consistency](https://docs.weaviate.io/weaviate/concepts/replication-architecture/consistency), [Weaviate FAQ](https://docs.weaviate.io/weaviate/more-resources/faq#q-what-is-weaviates-consistency-model-in-a-distributed-setup)).
 
 A lock document alone cannot fence a paused client from writing a different
 immutable record after its lease expires. The board CAS currently fences
 Multiplexer board reads and writes, including UI edits, shared CLI migration,
-publish and conflict resolution, on the three CAS-capable adapters. Shared
+publish and conflict resolution, on Qdrant, SurrealDB, OpenSearch and
+Elasticsearch. Shared
 factory transition and reservation primitives also advance this head, but the
 local stage runner does not call them. Workspace-file/editor-sync and other
 record paths remain outside the head. Weaviate retains the legacy append and
@@ -520,7 +539,9 @@ that makes VS Code editor reads/writes database-backed before local mirror
 materialization. Database mode remains unqualified for concurrent multi-install
 writer fencing, and terminal or external process writes remain local-first.
 Database setup selects provider, endpoint, tenant/workspace identity, index or
-collection, and SecretStorage credential. A capability check shows the target
+collection and SecretStorage credential. SurrealDB setup also selects a
+namespace and database and uses the schema-owned `workspace_record` table. A
+capability check shows the target
 and enabled data classes before applying configuration. Settings never contain
 the API key. Configuration changes do not migrate or delete data implicitly.
 An explicit command can update provider settings later.
@@ -532,7 +553,11 @@ data remains available after migration, and an interrupted migration can be
 reviewed and explicitly resumed.
 Tenant/workspace IDs partition adapter reads and writes but do not grant
 authorization. Provider-side permissions must restrict each credential to its
-intended collection/index and tenant boundary.
+intended collection/index and tenant boundary. Configurator-created SurrealDB
+users use the database `EDITOR` role, so each token can edit all logical tenant
+and workspace records in that selected database. Use separate databases when
+collaborators need separate access boundaries. Per-user tokens last 30 days and
+are renewed by signing in again with the same username and password.
 
 The wizard explains that source files remain materialized in the opened
 workspace for VS Code, Git and build tools. It shows sync state, current remote
@@ -677,14 +702,15 @@ leases are not implemented.
 
 ## Current implementation limits
 
-The current v1 adapter maps all data classes to a provider collection/index and
+The current v1 adapter maps all data classes to a provider collection/index or
+SurrealDB table and
 uses append-only records, bounded payloads and content-hash read-back. It does
 not yet enforce the full logical schema above: actor leases and backup/restore
 are absent. A
 `workspace_change_set` marker gives compliant readers a logical visibility
 boundary for multi-file agent patches; providers still do not supply atomic
 multi-record writes or cross-install compare-and-set. The migration journal is immutable progress tracking, not a
-lease/fencing protocol or atomic cutover. Qdrant/Weaviate/OpenSearch/Elasticsearch
+lease/fencing protocol or atomic cutover. Qdrant/Weaviate/OpenSearch/Elasticsearch/SurrealDB
 behavior has not been qualified against supported server versions.
 The 30-second background pull, plus per-inference/action refresh, and record
 pagination need large-workspace load measurements. Visible conflicts pause the

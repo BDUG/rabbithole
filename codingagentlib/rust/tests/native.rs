@@ -1,11 +1,43 @@
 use codingagentlib::{Agent, Result, RunOptions};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 struct Workspace(PathBuf);
+#[test]
+fn shared_tool_discovery_contract_conformance() -> Result<()> {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../conformance/tool-discovery-v1.json"))?;
+    let tools = fixture["tools"].as_array().unwrap();
+    assert_eq!(fixture["format"], "codingagentlib/tool-discovery-v1");
+    for case in fixture["cases"].as_array().unwrap() {
+        let result = codingagentlib::tool_discovery::search(tools, &case["args"])?;
+        let actual: Vec<&str> = result["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        let expected: Vec<&str> = case["expected"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::as_str)
+            .collect::<Option<Vec<_>>>()
+            .unwrap();
+        assert_eq!(actual, expected);
+        for field in ["totalMatches", "nextOffset", "done", "unavailableNames"] {
+            assert_eq!(result[field], case["expected"][field], "field {field}");
+        }
+    }
+    assert!(codingagentlib::tool_discovery::search(tools, &json!({"limit":21})).is_err());
+    assert!(codingagentlib::tool_discovery::search(tools, &json!({"offset":1_000_001})).is_err());
+    Ok(())
+}
+
 impl Workspace {
     fn new() -> Result<Self> {
         let p = std::env::temp_dir().join(format!(
@@ -529,6 +561,41 @@ fn instruction_budget_and_symlinks_are_explicit() -> Result<()> {
 
 #[test]
 #[cfg(unix)]
+fn previously_read_files_are_reported_when_they_change() -> Result<()> {
+    let w = Workspace::new()?;
+    fs::write(w.0.join("dependency.txt"), "version one")?;
+    fs::write(w.0.join("parallel.txt"), "parallel one")?;
+    let mut agent = Agent::new(&w.0, &[])?;
+    let id = start(&mut agent, false, false)?;
+    let turn = agent.next(&id)?;
+    let read = agent.submit(&id, json!({"sessionId":id,"step":turn["step"],"status":"act","plan":"Inspect dependency","action":{"tool":"read_file","args":{"path":"dependency.txt"}}}))?;
+    let expected = read["observation"]["result"]["hash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let turn = agent.next(&id)?;
+    agent.submit(&id, json!({"sessionId":id,"step":turn["step"],"status":"act","plan":"Inspect related files","action":{"tool":"parallel_read","args":{"requests":[{"id":"parallel-one","tool":"read_file","args":{"path":"parallel.txt"}}]}}}))?;
+    fs::write(w.0.join("dependency.txt"), "version two")?;
+    fs::write(w.0.join("parallel.txt"), "parallel two")?;
+    let request = agent.next(&id)?;
+    let stale = request["verificationFreshness"]["staleReads"]
+        .as_array()
+        .unwrap();
+    assert_eq!(stale.len(), 2);
+    let dependency = stale
+        .iter()
+        .find(|row| row["path"] == "dependency.txt")
+        .unwrap();
+    assert_eq!(dependency["expectedHash"], expected);
+    assert_ne!(dependency["actualHash"], expected);
+    assert_eq!(dependency["actualHash"].as_str().unwrap().len(), 64);
+    assert!(stale.iter().any(|row| row["path"] == "parallel.txt"));
+    agent.close()?;
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
 fn verification_binds_source_and_blocks_changes_after_planning() -> Result<()> {
     let w = Workspace::new()?;
     let mut agent = Agent::new(&w.0, &["/bin/sh"])?;
@@ -864,8 +931,26 @@ fn core_agent_script_and_program_tools() -> Result<()> {
                 "plan": "Delete script",
                 "action": {"tool": "delete_script", "args": {"path": "hi.sh"}}
             }))
+        } else if obs.len() == 3 {
+            assert_eq!(obs[2]["value"]["result"]["stdout"], "rust-prog");
+            Ok(json!({
+                "sessionId": req["sessionId"],
+                "step": req["step"],
+                "status": "act",
+                "plan": "Read script before deletion",
+                "action": {"tool": "read_script", "args": {"path": "hi.sh"}}
+            }))
+        } else if obs.len() == 4 {
+            let expected = format!("{:x}", Sha256::digest(b"printf rust-script"));
+            Ok(json!({
+                "sessionId": req["sessionId"],
+                "step": req["step"],
+                "status": "act",
+                "plan": "Delete script",
+                "action": {"tool": "delete_script", "args": {"path": "hi.sh", "expectedHash": expected}}
+            }))
         } else {
-            assert_eq!(obs[3]["value"]["result"]["deleted"], "hi.sh");
+            assert_eq!(obs[4]["value"]["result"]["deleted"], "hi.sh");
             Ok(json!({
                 "sessionId": req["sessionId"],
                 "step": req["step"],
@@ -1122,11 +1207,32 @@ fn apply_patch_discover_tools_and_interactive_process() -> Result<()> {
         json!({"query":"patch"}),
     )?;
     assert_eq!(disc["ok"], true);
+    assert_eq!(disc["result"]["format"], "codingagentlib/tool-discovery-v1");
     assert!(disc["result"]["tools"]
         .as_array()
         .unwrap()
         .iter()
         .any(|t| t["name"] == "apply_patch"));
+    let exact = tool(
+        &mut agent,
+        &s,
+        "discover_tools",
+        "disc-exact",
+        json!({"names":["list_scripts","not_real"],"limit":1}),
+    )?;
+    assert_eq!(exact["result"]["tools"][0]["name"], "list_scripts");
+    assert_eq!(exact["result"]["totalMatches"], 1);
+    assert_eq!(exact["result"]["nextOffset"], 1);
+    assert_eq!(exact["result"]["done"], true);
+    assert_eq!(exact["result"]["unavailableNames"], json!(["not_real"]));
+    let invalid = tool(
+        &mut agent,
+        &s,
+        "discover_tools",
+        "disc-invalid",
+        json!({"limit":21}),
+    )?;
+    assert_eq!(invalid["ok"], false);
 
     // apply_patch (add + update + delete)
     let patch = "\

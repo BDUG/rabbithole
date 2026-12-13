@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build local desktop installers, the native VSIX, or coding-agent SDK packages."""
+"""Build the native VSIX or coding-agent SDK packages."""
 import argparse
 import json
 import os
@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-TARGETS = ("desktop", "vscode", "python", "javascript", "rust")
+TARGETS = ("vscode", "python", "javascript", "rust")
 
 
 def extension_target():
@@ -27,15 +27,9 @@ def plan(target, install=False):
     """Return ordered (working directory, argv) steps and artifact locations."""
     python = sys.executable
     cargo = os.environ.get("CARGO", "cargo")
-    folder = ROOT / ("desktop-tauri" if target == "desktop" else "codingagentlib")
+    folder = ROOT / "codingagentlib"
     steps = []
-    if target == "desktop":
-        if install:
-            steps += [(ROOT, [python, "-m", "pip", "install", "pyinstaller>=6.11,<7"]),
-                      (folder, ["npm", "ci", "--ignore-scripts"])]
-        steps += [(folder, ["npm", "run", "build"])]
-        output = folder / "src-tauri/target/release/bundle"
-    elif target == "vscode":
+    if target == "vscode":
         folder /= "vscode"
         host = extension_target()
         version = json.loads((folder / "package.json").read_text(encoding="utf-8"))["version"]
@@ -69,14 +63,12 @@ def main(argv=None):
     parser.add_argument("--install-deps", action="store_true", help="Install locked npm dependencies and Python packaging tools with the current Python")
     parser.add_argument("--dry-run", action="store_true", help="Print commands and outputs without writing files or running tools")
     args = parser.parse_args(argv)
-    targets = TARGETS if args.target == "all" else TARGETS[2:] if args.target == "sdks" else (args.target,)
+    targets = TARGETS if args.target == "all" else TARGETS[1:] if args.target == "sdks" else (args.target,)
     try:
         plans = [(target, *plan(target, args.install_deps)) for target in targets]
         if not args.dry_run:
             # Catch missing executables before any build/install step changes files.
             commands = {command[0] for _, steps, _ in plans for _, command in steps}
-            if "desktop" in targets:
-                commands.update({os.environ.get("CARGO", "cargo"), "rustc"})
             if "vscode" in targets:
                 commands.add(os.environ.get("CARGO", "cargo"))
             missing = sorted(command for command in commands if not shutil.which(command))
@@ -89,9 +81,7 @@ def main(argv=None):
             for cwd, command in steps:
                 print(f"[{cwd.relative_to(ROOT) or '.'}] {shlex.join(command)}", flush=True)
                 if not args.dry_run:
-                    # Reuse this interpreter for the desktop's Python sidecar build.
-                    env = dict(os.environ, PYTHON=sys.executable)
-                    subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=cwd, env=env, check=True)
+                    subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=cwd, check=True)
             print(f"{'Planned output' if args.dry_run else 'Build output'}: {output}", flush=True)
         return 0
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

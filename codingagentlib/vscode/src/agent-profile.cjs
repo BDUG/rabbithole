@@ -8,7 +8,7 @@ const ID = /^[a-z0-9][a-z0-9._-]{0,79}$/i;
 const SECRET_SETTING = /(api.?key|token|secret|password|credential|authorization|headers?)/i;
 const PROTECTED_SETTINGS = new Set([
   'allowEdits', 'allowCommands', 'allowedCommands', 'commandReview',
-  'mcpServers',
+  'mcpServers', 'desktopAdapterPath', 'workspaceBackendAdapterPath', 'hostToolAdapterPath',
 ]);
 const PROFILE_RESOURCE_CATEGORIES = Object.freeze({ skills: 8, workflows: 8, agents: 4, tools: 20 });
 const MAX_RESOURCE_ID = 200;
@@ -28,7 +28,7 @@ function uniqueId(value, label) {
   return id;
 }
 
-function normalizedTerm(value) { return String(value || '').trim().toLocaleLowerCase(); }
+function normalizedTerm(value) { return String(value || '').trim().toLowerCase(); }
 
 function normalizeResources(value) {
   if (value === undefined) value = {};
@@ -43,7 +43,7 @@ function normalizeResources(value) {
     }
     const seen = new Set();
     resources[category] = items.map(id => id.trim()).filter(id => {
-      const key = id.toLocaleLowerCase();
+      const key = id.toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

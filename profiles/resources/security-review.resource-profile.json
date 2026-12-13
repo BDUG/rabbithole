@@ -1,0 +1,41 @@
+{
+  "format": "rabbithole-resource-profile/v1",
+  "id": "security-review",
+  "name": "Security Review Resources",
+  "skills": [
+    {
+      "id": "security-scope",
+      "description": "Scope a security review",
+      "content": "# security-scope\n\nIdentify assets, trust boundaries, attacker-controlled inputs, sensitive data, and the changed code paths before assessing severity.\n"
+    },
+    {
+      "id": "vulnerability-analysis",
+      "description": "Analyze security behavior",
+      "content": "# vulnerability-analysis\n\nTrace attacker-controlled data to sensitive operations. Validate each finding against actual code paths and state concrete preconditions and impact.\n"
+    },
+    {
+      "id": "security-findings",
+      "description": "Write actionable security findings",
+      "content": "# security-findings\n\nReport each confirmed issue with severity, affected location, exploit preconditions, impact, and a specific correction. Separate confirmed findings from concerns.\n"
+    }
+  ],
+  "agents": [
+    {
+      "id": "security-analyst",
+      "description": "Security analyst",
+      "content": "# Security analyst\n\nPerform a read-only review of the declared scope. Trace inputs, authorization, secrets, and side effects; return evidence-backed candidate findings.\n"
+    },
+    {
+      "id": "security-reviewer",
+      "description": "Security reviewer",
+      "content": "# Security reviewer\n\nIndependently validate candidate findings against current source and reject unsupported claims. Return severity-ranked findings and uncovered areas.\n"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "security-review",
+      "description": "Security review",
+      "content": "{\n  \"format\": \"suite-tool-workflow/v2\",\n  \"id\": \"security-review\",\n  \"name\": \"Security review\",\n  \"description\": \"Review a bounded code surface for trust boundaries, exploit paths, and actionable fixes.\",\n  \"inputs\": {},\n  \"steps\": [\n    {\n      \"id\": \"map-boundaries\",\n      \"kind\": \"agent\",\n      \"ref\": \"security-analyst\",\n      \"args\": {\n        \"instruction\": \"Map assets, trust boundaries, inputs, and sensitive operations in scope.\"\n      },\n      \"dependsOn\": []\n    },\n    {\n      \"id\": \"trace-paths\",\n      \"kind\": \"agent\",\n      \"ref\": \"security-analyst\",\n      \"args\": {\n        \"instruction\": \"Trace untrusted data and authorization through the implementation.\"\n      },\n      \"dependsOn\": [\n        \"map-boundaries\"\n      ]\n    },\n    {\n      \"id\": \"validate\",\n      \"kind\": \"reviewer\",\n      \"ref\": \"security-reviewer\",\n      \"args\": {\n        \"instruction\": \"Validate candidate findings against current code and concrete preconditions.\"\n      },\n      \"dependsOn\": [\n        \"trace-paths\"\n      ]\n    },\n    {\n      \"id\": \"report\",\n      \"kind\": \"agent\",\n      \"ref\": \"security-reviewer\",\n      \"args\": {\n        \"instruction\": \"Return severity-ranked findings and explicit review coverage.\"\n      },\n      \"dependsOn\": [\n        \"validate\"\n      ]\n    }\n  ]\n}"
+    }
+  ]
+}

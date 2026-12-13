@@ -4,9 +4,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ResourceSources = require('./resource-sources.cjs');
+const Ontology = require('../../javascript/ontology.js');
 
 const FORMAT = 'rabbithole-global-resources';
-const VERSION = 5;
+const VERSION = 6;
 const MAX_ENTRY_BYTES = 64 * 1024;
 const MAX_FILE_BYTES = 12 * 1024 * 1024;
 const LIMITS = Object.freeze({ skills: 50, agents: 30, workflows: 50 });
@@ -14,7 +15,7 @@ const ID = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
 const TOOL_ID = /^[a-zA-Z][a-zA-Z0-9_-]{0,119}$/;
 
 function emptyCatalog() {
-  return { format: FORMAT, version: VERSION, skills: [], agents: [], workflows: [], sources: ResourceSources.normalizeSources(undefined), disabledResources: { skills: [], agents: [], workflows: [] }, disabledTools: [] };
+  return { format: FORMAT, version: VERSION, skills: [], agents: [], workflows: [], ontology: Ontology.normalize({ format: Ontology.FORMAT, version: 1, terms: [] }), sources: ResourceSources.normalizeSources(undefined), disabledResources: { skills: [], agents: [], workflows: [] }, disabledTools: [] };
 }
 
 function digest(value) {
@@ -50,13 +51,30 @@ function validateItem(kind, raw) {
   return { id, description, content, updatedAt };
 }
 
+function normalizeContent(kind, draft, id) {
+  const content = String(draft?.content || '');
+  if (kind !== 'workflows') return content;
+  let workflow;
+  try { workflow = JSON.parse(content); }
+  catch { throw Error('Global workflow content must be valid JSON.'); }
+  if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || (!Array.isArray(workflow.nodes) && !Array.isArray(workflow.steps))) {
+    throw Error('Global workflow JSON must contain a nodes or steps array.');
+  }
+  return JSON.stringify({
+    ...workflow,
+    id,
+    name: String(workflow.name || id),
+    description: String(draft.description || workflow.description || ''),
+  }, null, 2) + '\n';
+}
+
 function validateCatalog(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.format !== FORMAT || ![1, 2, 3, 4, VERSION].includes(raw.version)) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.format !== FORMAT || ![1, 2, 3, 4, 5, VERSION].includes(raw.version)) {
     throw Error('Global resource file has an unsupported format or version. It was left unchanged.');
   }
   const allowedFields = raw.version === 1
     ? ['format', 'version', 'skills', 'agents', 'workflows', 'disabledResources', 'disabledTools']
-    : ['format', 'version', 'skills', 'agents', 'workflows', 'sources', 'disabledResources', 'disabledTools'];
+    : raw.version < 6 ? ['format', 'version', 'skills', 'agents', 'workflows', 'sources', 'disabledResources', 'disabledTools'] : ['format', 'version', 'skills', 'agents', 'workflows', 'sources', 'disabledResources', 'disabledTools', 'ontology'];
   if (Object.keys(raw).some(key => !allowedFields.includes(key))) {
     throw Error('Global resource file contains unsupported fields. It was left unchanged.');
   }
@@ -95,6 +113,7 @@ function validateCatalog(raw) {
     throw Error('Global disabled-tool list is invalid.');
   }
   catalog.disabledTools = [...new Set(disabledTools)];
+  catalog.ontology = Ontology.normalize(raw.ontology || { format: Ontology.FORMAT, version: 1, terms: [] });
   return catalog;
 }
 
@@ -207,14 +226,8 @@ class GlobalResourceLibrary {
     if (!Object.hasOwn(LIMITS, kind)) throw Error('Unsupported global resource category.');
     return this._withLock(async () => {
       const catalog = await this._read();
-      let content = String(draft?.content || '');
       const id = validateId(String(draft?.id || ''), kind);
-      if (kind === 'workflows') {
-        let workflow;
-        try { workflow = JSON.parse(content); } catch { throw Error('Global workflow content must be valid JSON.'); }
-        if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || (!Array.isArray(workflow.nodes) && !Array.isArray(workflow.steps))) throw Error('Global workflow JSON must contain a nodes or steps array.');
-        content = JSON.stringify({ ...workflow, id, name: String(workflow.name || id), description: String(draft.description || workflow.description || '') }, null, 2) + '\n';
-      }
+      const content = normalizeContent(kind, draft, id);
       const entry = validateItem(kind, { id, description: String(draft.description || ''), content, updatedAt: new Date().toISOString() });
       const index = catalog[kind].findIndex(item => item.id.toLowerCase() === id.toLowerCase());
       if (index >= 0) {
@@ -228,6 +241,48 @@ class GlobalResourceLibrary {
       }
       await this._write(catalog);
       return publicItem(kind, entry);
+    });
+  }
+
+  async importResources(resources) {
+    const ontology = resources && Object.hasOwn(resources, 'ontology')
+      ? Ontology.normalize(resources.ontology)
+      : null;
+    return this._withLock(async () => {
+      const catalog = await this._read();
+      const added = { skills: 0, agents: 0, workflows: 0 };
+      const skipped = { skills: 0, agents: 0, workflows: 0 };
+      const pending = { skills: [], agents: [], workflows: [] };
+
+      for (const kind of Object.keys(LIMITS)) {
+        const items = resources?.[kind];
+        if (!Array.isArray(items)) throw Error(`Imported ${kind} list is invalid.`);
+        const seen = new Set(catalog[kind].map(item => item.id.toLowerCase()));
+
+        for (const draft of items) {
+          const id = validateId(String(draft?.id || ''), kind);
+          const key = id.toLowerCase();
+          if (seen.has(key)) {
+            skipped[kind]++;
+            continue;
+          }
+          seen.add(key);
+
+          const description = String(draft.description || '');
+          const content = normalizeContent(kind, draft, id);
+          pending[kind].push(validateItem(kind, { id, description, content, updatedAt: new Date().toISOString() }));
+        }
+
+        if (catalog[kind].length + pending[kind].length > LIMITS[kind]) {
+          throw Error(`Loading this profile would exceed the global ${kind} limit.`);
+        }
+        added[kind] = pending[kind].length;
+      }
+
+      for (const kind of Object.keys(LIMITS)) catalog[kind].push(...pending[kind]);
+      if (ontology) catalog.ontology = ontology;
+      if (ontology || Object.values(added).some(count => count > 0)) await this._write(catalog);
+      return { added, skipped };
     });
   }
 
@@ -270,6 +325,16 @@ class GlobalResourceLibrary {
       catalog.disabledTools = [...disabled].sort();
       await this._write(catalog);
       return catalog.disabledTools;
+    });
+  }
+
+  async setOntology(ontology) {
+    const normalized = Ontology.normalize(ontology);
+    return this._withLock(async () => {
+      const catalog = await this._read();
+      catalog.ontology = normalized;
+      await this._write(catalog);
+      return catalog.ontology;
     });
   }
 

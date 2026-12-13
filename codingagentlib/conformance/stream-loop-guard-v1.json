@@ -1,0 +1,25 @@
+{
+  "format": "codingagentlib/stream-loop-guard/v1",
+  "cases": [
+    {
+      "name": "repetition across chunk boundaries",
+      "chunks": ["we must", " inspect files we must inspect", " files we must inspect files"],
+      "expected": { "periodTokens": 4, "repetitions": 3, "pattern": ["we", "must", "inspect", "files"] }
+    },
+    {
+      "name": "short loop below threshold",
+      "chunks": ["we must inspect files we must inspect files"],
+      "expected": null
+    },
+    {
+      "name": "repeated token run",
+      "chunks": ["ha ha ha ha", " ha ha ha ha ha ha ha ha"],
+      "expected": { "periodTokens": 1, "repetitions": 12, "pattern": ["ha"] }
+    },
+    {
+      "name": "near repetition with changed token",
+      "chunks": ["we must inspect files we must inspect files we must inspect folders"],
+      "expected": null
+    }
+  ]
+}

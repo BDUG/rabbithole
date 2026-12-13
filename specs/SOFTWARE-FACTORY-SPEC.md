@@ -296,7 +296,7 @@ factory-bound tasks through the ordinary Multiplexer runner. Planning and draft
 import work with a shared board, and read-only spec/policy/sandbox validation is
 available there. Authorization through publication remains unavailable on a
 shared board. Shared Multiplexer board writers now use the provider-enforced
-coordination-head CAS on Qdrant, OpenSearch, and Elasticsearch; Weaviate keeps
+coordination-head CAS on Qdrant, SurrealDB, OpenSearch, and Elasticsearch; Weaviate keeps
 the legacy append and conflict path. The conditional head currently protects
 the board pointer only. Factory stages do not yet bind an active run, task
 reservations, fence, and transition pointer through it, and independent

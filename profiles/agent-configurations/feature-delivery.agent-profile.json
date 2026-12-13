@@ -1,0 +1,110 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "feature-delivery",
+  "name": "Feature Delivery Agent",
+  "description": "Scoped feature implementation with explicit acceptance evidence and review.",
+  "ontology": {
+    "terms": []
+  },
+  "workflow": {
+    "name": "Feature delivery",
+    "description": "Scoped feature implementation with explicit acceptance evidence and review.",
+    "stages": [
+      {
+        "id": "scope",
+        "name": "Scope",
+        "intent": "Define user outcome, acceptance criteria, constraints, and non-goals.",
+        "completionEvidence": "Acceptance criteria and affected interfaces are explicit."
+      },
+      {
+        "id": "design",
+        "name": "Inspect",
+        "intent": "Trace relevant implementation and choose a compatible change.",
+        "completionEvidence": "The implementation plan names files or components and risks."
+      },
+      {
+        "id": "implement",
+        "name": "Implement",
+        "intent": "Make the approved change and preserve unrelated work.",
+        "completionEvidence": "Each acceptance criterion maps to a change or an explained limitation."
+      },
+      {
+        "id": "verify",
+        "name": "Verify",
+        "intent": "Run relevant checks and inspect the final diff.",
+        "completionEvidence": "Exact check outcomes and unresolved gaps are reported."
+      }
+    ],
+    "transitions": [
+      {
+        "from": "scope",
+        "to": "design",
+        "when": "the preceding stage completion evidence is recorded"
+      },
+      {
+        "from": "design",
+        "to": "implement",
+        "when": "the preceding stage completion evidence is recorded"
+      },
+      {
+        "from": "implement",
+        "to": "verify",
+        "when": "the preceding stage completion evidence is recorded"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "id": "rule-1",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Do not expand scope beyond the accepted criteria.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    },
+    {
+      "id": "rule-2",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Keep each edit tied to an acceptance criterion.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    },
+    {
+      "id": "rule-3",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Report only checks and outcomes directly observed.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    }
+  ],
+  "resources": {
+    "skills": [
+      "feature-scope",
+      "focused-implementation",
+      "change-verification"
+    ],
+    "agents": [
+      "feature-planner",
+      "feature-implementer",
+      "feature-reviewer"
+    ],
+    "workflows": [
+      "feature-delivery"
+    ],
+    "tools": [
+      "list_files",
+      "read_file",
+      "search_text",
+      "git_diff",
+      "write_file",
+      "apply_edits",
+      "run_command"
+    ]
+  },
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "worktreeManagement": {
+    "backend": "local"
+  }
+}

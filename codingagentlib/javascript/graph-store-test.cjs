@@ -24,5 +24,11 @@ const assert=require('node:assert/strict'),{ProjectGraphMemory,buildProjectGraph
  const updating=memory.refresh('frozen',sources);sources[0].content='class ChangedAgain: pass\n';assert.ok((await updating).nodes.some(n=>n.label==='After'));
  const ids=[node.id],result=queryGraph(current,{nodeIds:ids});result.seeds.length=0;result.annotations[node.id].text='Mutated query';assert.equal(ids.length,1);assert.notEqual(current.annotations[node.id].text,'Mutated query');
  const longProvider=memory.contextProvider('flight');assert.ok((await longProvider({goal:'x'.repeat(5000)})).projectKnowledge.nodes.length>0);
+ const referenceBase=await memory.refresh('references',files),target=referenceBase.nodes.find(node=>node.type==='Symbol');
+ const referenced=await memory.addReference('references',{sourceKind:'research',id:'search-1',label:'Graph retrieval notes',url:'https://example.test/graph',summary:'Bounded reference metadata.',tags:['knowledge','Research'],relatesTo:[target.id],expectedRevision:referenceBase.revision});
+ const referenceNode=referenced.nodes.find(node=>node.properties?.sourceId==='search-1');assert.equal(referenceNode.type,'Research');assert.equal(referenceNode.source.url,'https://example.test/graph');
+ const tagNodes=referenced.nodes.filter(node=>node.type==='Tag');assert.deepEqual(tagNodes.map(node=>node.label).sort(),['Research','knowledge']);
+ assert.ok(referenced.edges.some(edge=>edge.source===referenceNode.id&&edge.target===target.id&&edge.type==='references'));
+ await assert.rejects(()=>memory.addReference('references',{sourceKind:'research',id:'bad-url',label:'Unsafe',url:'http://example.test',expectedRevision:referenced.revision}),/HTTPS/);
  console.log('PASS graph store snapshot isolation, atomic revisions, standalone ontology exchange, no-op refresh, edge deduplication, bounded local history and project scope.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

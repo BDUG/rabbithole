@@ -56,6 +56,51 @@ test('headless CLI documents and validates portable Agent Profiles without chang
   assert.equal(instructions.code, 0, instructions.stderr);
   assert.match(JSON.parse(instructions.stdout).instructions, /planning guidance/);
   assert.deepEqual(await fs.readFile(file), before, 'read-only profile commands leave the selected file intact');
+
+  const patchFile = path.join(root, 'profile-patch.json');
+  const editedFile = path.join(root, 'profile-edited.json');
+  await fs.writeFile(patchFile, JSON.stringify({ set: { configuration: { settings: {
+    'codingagent.transport': 'openai',
+    'codingagent.endpoint': 'https://api.example.test/v1',
+    'codingagent.apiKey': 'must-not-be-exported',
+    'editor.fontSize': 18,
+  } } } }));
+  const edited = await runCli(['--workspace', root, 'profile', 'edit', file, patchFile, '--output', editedFile]);
+  assert.equal(edited.code, 0, edited.stderr);
+  const editedProfile = JSON.parse(await fs.readFile(editedFile, 'utf8'));
+  assert.deepEqual(editedProfile.configuration.settings, {
+    'codingagent.transport': 'openai',
+    'codingagent.endpoint': 'https://api.example.test/v1',
+  }, 'profile editing retains only portable, credential-free Coding Agent settings');
+  assert.deepEqual(await fs.readFile(file), before, 'profile edit writes a new file and preserves its source');
+
+  const vscodeSettings = path.join(root, 'vscode-settings.json');
+  const capturedFile = path.join(root, 'captured-profile.json');
+  await fs.writeFile(vscodeSettings, JSON.stringify({
+    'codingagent.model': 'model-from-vscode',
+    'codingagent.transport': 'openai',
+    'codingagent.apiKey': 'must-not-be-exported',
+    'editor.fontSize': 18,
+  }));
+  const captured = await runCli(['--workspace', root, 'profile', 'settings', 'capture', file, vscodeSettings, '--output', capturedFile]);
+  assert.equal(captured.code, 0, captured.stderr);
+  assert.deepEqual(JSON.parse(await fs.readFile(capturedFile, 'utf8')).configuration.settings, {
+    'codingagent.model': 'model-from-vscode',
+    'codingagent.transport': 'openai',
+  });
+  const renderedFile = path.join(root, 'reviewed-settings.json');
+  const rendered = await runCli(['--workspace', root, 'profile', 'settings', 'render', editedFile, '--output', renderedFile]);
+  assert.equal(rendered.code, 0, rendered.stderr);
+  assert.deepEqual(JSON.parse(await fs.readFile(renderedFile, 'utf8')), {
+    'codingagent.endpoint': 'https://api.example.test/v1',
+    'codingagent.transport': 'openai',
+  });
+  assert.deepEqual(await fs.readFile(vscodeSettings), Buffer.from(JSON.stringify({
+    'codingagent.model': 'model-from-vscode',
+    'codingagent.transport': 'openai',
+    'codingagent.apiKey': 'must-not-be-exported',
+    'editor.fontSize': 18,
+  })), 'capture and render never modify the exported settings source');
 });
 
 test('headless CLI manages session-local scripts with explicit permissions and hash checks', async t => {

@@ -1,6 +1,6 @@
 # codingagentlib
 
-Runnable UI: [SVG + rich text + AI chat + exportable trace](examples/two-views/README.md), with native Python, JavaScript/TypeScript and Rust SDK hosts.
+Runnable UI: [SVG + rich text + AI chat + exportable trace](examples/two-views/README.md), , with native Python, JavaScript/TypeScript and Rust SDK hosts.
 
 Opt-in [Extension Pack 1.2](extension_pack/README.md): durable Python-host checkpoints, verification gates, isolated worktrees, authenticated A2A, filtered MCP, sandbox actions, routing/budgets and governance. Uses public SDK hooks; no JavaScript/Rust extension-pack parity is implied.
 
@@ -20,7 +20,6 @@ This README consolidates the library guides. Component-specific documentation
 remains in [Rust](rust/README.md) and [VS Code](vscode/README.md).
 
 - [Suite coding-agent protocol: short practical guide](SUITEAGENT.md)
-- [App views, tools and integration requirements](apps.md)
 - [HOWTO: files and integration cases](#howto)
 - [Portable SDK contracts and lifecycle](#sdk)
 - [Embedding and dynamic host integration](#integration)
@@ -62,9 +61,11 @@ The suite's headless coding-agent components, reusable without the desktop, chat
   - **GAM** (`memory_research`): Dual-module Memorizer (page store) + Researcher (iterative multi-hop retrieval & synthesis across all memory layers).
 - **CLI**: `python3 -m codingagentlib.cli --workspace PATH {react,env,scripts,memory} ...`
 - **ReAct Loop Protocols & Standards**:
-  - **Thought → Action (`providers.py`)**: Native JSON Schema tool-use adapters (`openai_tool_model`, `anthropic_tool_model`, `gemini_tool_model`, `tool_schemas`, `parse_provider_response`, `tool_use_to_react_model`) extracting reasoning tokens, `tool_calls`, normalized `stop_reason`, and token `usage`.
+  - **Thought → Action (`providers.py`)**: Native JSON Schema tool-use adapters (`openai_tool_model`, `anthropic_tool_model`, `gemini_tool_model`, `tool_schemas`, `parse_provider_response`, `tool_use_to_react_model`) extracting reasoning tokens, `tool_calls`, normalized `stop_reason`, and token `usage`, including provider-reported cached input and cache creation counts where supplied.
+  - **Documentation lookup (`internet_research.py`, `internet-research.js`, Rust `research.rs`)**: `codingagentlib/docs-lookup-v1` composes host-supplied search, HTTPS page-fetch, result-selection and literal approval callbacks. It bounds queries, results and excerpts, rejects non-public URLs and marks page text untrusted; the SDK itself performs no network calls or UI approvals. See [SDK contracts](SDK.md#documentation-lookup).
+  - **Cross-model history attribution (`CoreAgent`, `CoreOptions`, model mosaics)**: Optional strict `{model, provider?, route?}` labels are attached to model-response audit events and preserved as routing metadata in later requests. Labels pass the secret redactor; hosts own these identifiers and must not put credentials in them.
   - **Action → Observation (`mcp_transports.py`, `rpc.py`)**: MCP stdio (`ShellMCP`, `MCPService`) and session-based Streamable HTTP (`POST /api/mcp`, optional session `GET` SSE and `DELETE`). The relay validates the required POST/GET `Accept` types and negotiated protocol-version headers, streams request-correlated progress on POST SSE when a client supplies a progress token, and accepts cancellation notifications for active requests while suppressing their JSON-RPC replies.
-  - **Nested ReAct Loops (`a2a.py`)**: Agent2Agent (`agent_card`, Python `agent_card_v1`, `A2AServer`, `A2AClient`, `a2a_delegation_tool`). The local Python relay preserves v0.3 on `GET /.well-known/agent.json` and `POST /api/a2a`, and adds synchronous v1.0 JSON-RPC on `GET /.well-known/agent-card.json` and `POST /api/a2a/v1` (`SendMessage`, `GetTask`, `CancelTask`). Python `A2AClient(protocol_version="1.0")` uses that method and message shape. New v1.0 tasks receive server-generated IDs; a supplied `taskId` must name an existing task, and a supplied `contextId` must match that task. The relay serializes same-task continuations, permits separate task handlers to run concurrently, and keeps its task registry in memory. The v1.0 endpoint does not advertise streaming, task listing or push notifications. JavaScript and Rust SDK A2A helpers retain their documented v0.3 contracts.
+  - **Nested ReAct Loops (`a2a.py`)**: Agent2Agent (`agent_card`, `agent_card_v1`, `A2AServer`, `A2AClient`, `a2a_delegation_tool`). The local Python relay preserves v0.3 on `GET /.well-known/agent.json` and `POST /api/a2a`, and adds synchronous v1.0 JSON-RPC on `GET /.well-known/agent-card.json` and `POST /api/a2a/v1` (`SendMessage`, `GetTask`, `ListTasks`, `CancelTask`). Python `A2AClient(protocol_version="1.0")` and JavaScript `A2AClient({protocolVersion: '1.0'})` support bounded task listing with context/status/time filters, cursor page tokens, bounded history, and opt-in artifacts. JavaScript exports `agentCardV1`; Rust exports `a2a::agent_card_v1`; both build v1 AgentCards. JavaScript `A2AServer.handleV1` and Rust `A2AServer::handle_v1` serve synchronous v1 task methods over in-memory task registries while preserving their `handle` methods for v0.3. Rust `A2AClient::with_protocol_version("1.0")` supports v1 method names and bounded `ListTasks`; `A2AListTasksOptions` adds fluent filtering and paging with page-size 50/history-length 20 defaults while the existing positional method remains supported. Rust clients require an injected transport to supply the matching endpoint and version header. Results are sorted newest-first; task state remains in-memory. New v1.0 tasks receive server-generated IDs; a supplied `taskId` must name an existing task, and a supplied `contextId` must match that task. The Python relay serializes same-task continuations and permits separate task handlers to run concurrently. Streaming and push notifications remain unavailable.
   - **Loop → Editor / UI (`streaming.py`)**: SSE Data Streams (`format_sse`, `SSEStreamBridge`), AG-UI lifecycle events (`ag_ui_events`, `POST /api/agent/stream`), and Zed ACP (`ACPServer` `initialize`, `session/new`, `session/prompt`, `session/update`, `session/request_permission`).
   - **Loop Observability (`otel_genai.py`)**: OpenTelemetry GenAI Semantic Conventions (`GenAITracer`, `ReactOtelObserver`, `TraceContext` W3C `traceparent`, OTLP JSON export via `export_otlp_json()` and `GET /api/agent/otel`).
 - **Hybrid Orchestration (`hybrid_agent.py`)**: `HybridPlanReflexionAgent` combines Plan-and-Execute (DAG task decomposition & adaptive `replanner`), Reflexion (mandatory post-failure self-critique + episodic memory capture), and ReAct execution.
@@ -72,19 +73,37 @@ The suite's headless coding-agent components, reusable without the desktop, chat
 
 ## Portable SDK v1
 
-The versioned generic `createAgent` / `create_agent` core supports registered host tools, phase-scoped guardrails, policy, context, pluggable sessions, budgets, replay, streaming, MCP transports and scoped delegation without requiring a coding workspace. [Contracts, lifecycle, optional packages and compatibility](README.md#sdk). Existing coding APIs remain available.
+The versioned generic `createAgent` / `create_agent` core supports registered host tools, phase-scoped guardrails, policy, context, pluggable sessions, budgets, replay, bounded streamed-response loop detection, opt-in bounded tool-result context projection, MCP transports, scoped delegation and evidence-based run acceptance rules without requiring a coding workspace. Acceptance rules in JavaScript (`acceptanceRules`), Python (`acceptance_rules`) and Rust (`CoreOptions.acceptance_rules`) validate their referenced tool and gate completion on the latest matching recorded result; later successful edits make default freshness checks stale. The current report is included in model requests and successful completion results. Streamed structured responses are rejected before parsing or action dispatch when a repeated token cycle is detected. Model-facing tool-result previews preserve full stored receipts; host spill callbacks do not grant read permission. [Contracts, lifecycle, optional packages and compatibility](README.md#sdk). Existing coding APIs remain available.
+
+Portable Python contracts are also available from the public package entry point:
+`PeerMailbox`, `BackgroundTasks`, `SessionWakeups`, `BrowserCapability`,
+`DesktopCapability`, `WorkspaceBackend`, the Temporal/Prefect/DBOS/Restate session-store
+adapters, plan-approval helpers, managed-prompt resolution, Code Mode, and
+`generate_structured_output` can be imported directly from
+`codingagentlib`. These wrappers validate host callback contracts; they do not
+provide storage, browser sessions, workspace isolation, or permission grants.
+See [SDK integration cases](README.md#howto) and the [contract reference](SDK.md).
+
+The JavaScript package entry point exports `peerMessaging` alongside the other
+portable contract namespaces, including `toolRouting`, `contracts`, `adapters`,
+`extensions`, `wisper`, `checks`, `acceptance`, `planning`, and `context`. Their
+TypeScript declarations match the corresponding runtime modules. Import from
+`javascript/index.js` in Node.js; the callback contract is documented under
+[Cross-session peer mailbox](SDK.md#cross-session-peer-mailbox).
 
 Portable conversation archives use the **Wisper** contract (`wisper-conversation/v1` and `/v2`). The JavaScript, Python and Rust SDKs validate archives, import legacy `suite-conversation/v1` transcripts and export SDK session snapshots with their ordered event payloads as inert `agentEvents`. V2 adds workspace-scoped task snapshots, integrity-only workspace/conversation snapshot references and explicit branch points; these remain reference data on import. Session completions include standardized outcome and verification interactions, with runtime evidence and acceptance results when the host provides them; public reflections retain their observation, adjustment and evidence references. See [the Wisper spec](../specs/WISPER-SPEC.md) and [SDK contract reference](SDK.md#wisper-conversation-archives). Archive import never resumes a session or creates a task.
+
+Conversation search is available in all three SDKs as `conversationSearch.searchConversation` (JavaScript), `search_conversation` (Python) and `conversation_search::search_conversation` (Rust). It ranks full session events, Wisper messages and agent events—including retained compaction summaries—with BM25 and returns source/index references plus bounded redacted previews. It is an in-memory query, not a persisted index or semantic search. See [conversation search](SDK.md#conversation-search).
 
 ## Project knowledge, Python tools, skills and targets
 
 The optional **model mosaic** routes planning, coding and review turns to host-configured models with one provider call per turn, pinned routes, a model-call budget and an inspectable route history. JavaScript `createModelMosaic`, Python `create_model_mosaic` and Rust `mosaic::ModelMosaic` work with generic SDK agents and coding callbacks. Browser agents expose the option beside runtime settings; load saved model profiles before selecting routes. Errors return to normal orchestration without a fallback model. [Deterministic JavaScript example](examples/model-mosaic.cjs) · [Python example](examples/model_mosaic.py).
 
-Graph recall now follows bounded neighborhoods with explicit seeds, relation filters and direction. Python AST indexing adds qualified symbols, same-file inheritance and direct-call references; moving an unchanged Python declaration preserves its identity and annotations. Hosts can annotate entities, inspect change history and remove imported entities with revision guards. JavaScript's optional `@tlal/agent-memory` builds graphs from host-supplied source snapshots and supplies generic agent context providers. Python `ProjectKnowledge.context_provider` and Rust `graph_memory::ProjectGraphMemory`/`query` provide equivalent host integration. Imported annotations remain reference data.
+Graph recall now follows bounded neighborhoods with explicit seeds, relation filters and direction. Python AST indexing adds qualified symbols, same-file inheritance and direct-call references; moving an unchanged Python declaration preserves its identity and annotations. Hosts can annotate entities, inspect change history, add tagged research/tool/database references, and remove imported entities with revision guards. Python and Rust runs capture web result titles and HTTPS URLs without copying page bodies; Python also indexes workspace-memory tag frequencies and saved tool recipe tags, while Rust indexes its native tool catalog and capability tags. JavaScript's optional `@tlal/agent-memory` builds graphs from host-supplied source snapshots, supports `ProjectGraphMemory.addReference`, and supplies generic agent context providers. Python `ProjectKnowledge.context_provider` and Rust native dispatch provide equivalent host integration. Imported and external references remain inert reference data.
 
 The [graphical skill-flow editor](../shared-suite/skill-flow/README.md) supports sketch-style editing, dependency validation, pinned skill prerequisites, workflow JSON exchange and revision-safe saves from an agent session. Saving never runs a workflow. Both editors export static embeddable illustrations.
 
-Coding sessions automatically derive project-local ontology/knowledge-graph references from bounded source inspection and include them in planning context. Graph and ontology can be exported separately or imported into a selected project with revision checks; they never grant permissions or count as verification. The browser agent and VS Code Project memory dialogs expose these operations.
+Coding sessions automatically derive project-local ontology/knowledge-graph references from bounded source inspection and include them in planning context. Python and Rust refresh at session start, after agent edits/commands, tag-index changes or user follow-up, and on explicit refresh; unchanged planning turns reuse the graph. Graph and ontology can be exported separately or imported into a selected project with revision checks; they never grant permissions or count as verification. Graph state is worktree-scoped by the Python/Rust hosts; JavaScript hosts inject their chosen durable store or use the in-memory default. Python and Rust hosts can explicitly store or restore bounded graph snapshots in SuiteDB; VS Code exposes add-reference, snapshot and restore actions in Project memory.
 
 Parameterized managed Python scripts are the standard reusable coding approach when Python is approved. Successful scripts with a `codingagent-tool` header can populate a private, versioned recipe library without overwriting existing tools. Skills and named targets remain explicit, revision/hash-pinned data. Preparing a recipe never executes it; normal script/command permissions still apply. Libraries are project-independent and portable, with an optional configured shared SQLite path.
 
@@ -234,9 +253,9 @@ fn main() -> codingagentlib::Result<()> {
 }
 ```
 
-`RunOptions` controls `allow_edits`, `allow_commands` and `max_steps` (default 500). A host may update a stopped session’s `allowEdits` and `allowCommands` through `dispatch({"op":"session_update", "session": id, ...})`; updates are persisted and rejected while the session is running. Plan-mode hosts must continue to cap both permissions to false. Rust callbacks return `serde_json::Value`; Rust validates identities/plans, executes tools and persists observations itself. Low-level `start`, `next`, `submit`, `dispatch`, `health`, `cancel`, `request` and `close` remain public. `cancel_handle()` can interrupt a command from another thread. `Agent::spawn` is deprecated compatibility syntax whose interpreter argument is ignored; it does not launch a worker.
+`RunOptions` controls `allow_edits`, `allow_commands` and `max_steps` (default 500). For a stable caller-selected identity use `Agent::run_with_id(goal, Some(id), options, model)` or `CoreAgent::run_with_id(goal, Some(id), options)`; low-level `Agent::start_with_id` is also available. IDs use 1–128 filename-safe ASCII characters and an existing ID cannot be overwritten by a new run. A host may update a stopped session’s `allowEdits` and `allowCommands` through `dispatch({"op":"session_update", "session": id, ...})`; updates are persisted and rejected while the session is running. Plan-mode hosts must continue to cap both permissions to false. Rust callbacks return `serde_json::Value`; Rust validates identities/plans, executes tools and persists observations itself. Low-level `start`, `next`, `submit`, `dispatch`, `health`, `cancel`, `request` and `close` remain public. `cancel_handle()` can interrupt a command from another thread. `Agent::spawn` is deprecated compatibility syntax whose interpreter argument is ignored; it does not launch a worker.
 
-The Rust runtime is independent of Python and has its own versioned storage and supported-tool list. It supports guarded file edits, scripts, allowlisted commands, output paging, action checks, completion verification, local findings, revisioned skills/literal workflows and result ZIPs. It does not implement the Python runtime's optional semantic navigation/ONNX embeddings, shared remote catalog, browser context/project protocol, independent review, acceptance rules or the JavaScript driver's compression/live steering heuristics. Hosts inject their model/provider transport in every language. See [native Rust details](rust/README.md) before migrating persisted sessions or relying on advanced features.
+The Rust runtime is independent of Python and has its own versioned storage and supported-tool list. It supports guarded file edits, scripts, allowlisted commands, output paging, action checks, completion verification, local findings, revisioned skills/literal workflows, result ZIPs, opt-in bounded model-history projection and evidence-based run acceptance rules in generic `CoreAgent`. It does not implement the Python runtime's optional semantic navigation/ONNX embeddings, shared remote catalog, browser context/project protocol or independent review, or the JavaScript driver's live steering heuristics. Hosts inject their model/provider transport in every language. See [native Rust details](rust/README.md) before migrating persisted sessions or relying on advanced features.
 
 ## Worker protocol
 
@@ -289,7 +308,7 @@ node -e "require('fs').writeFileSync('codingagentlib/protocol.json',JSON.stringi
 [`vscode/`](vscode/README.md) provides a standalone, installable VS Code extension with native Rust workspace execution, model chat/follow-ups, saved sessions, live trace, file comparisons and ZIP exports. It needs no Python package or suite server. API keys use VS Code SecretStorage; trust and per-run permissions are explicit. Build the platform-specific VSIX with `npm ci`, `npm run verify`, and `npm run package -- --target linux-x64` from that directory. See its guide for direct provider setup, optional relay transport, remote hosts and supported capabilities.
 
 RabbitHole's optional shared database mode supports Qdrant, Weaviate,
-OpenSearch and Elasticsearch. The VS Code host migrates selected workspace
+OpenSearch, Elasticsearch and SurrealDB. The VS Code host migrates selected workspace
 data with a resumable, immutable migration journal, shares task/session state
 and checkpoints RabbitHole sessions at action boundaries using append-only
 event pages. Native single-file edits write immutable database revisions
@@ -306,7 +325,7 @@ failure; see the extension guide for current qualification limits.
 JavaScript, Python and Rust now export `EmbeddedAgent` for registering application tools and injecting model callbacks, public progress events, approval hooks, context and cancellation. Questions and follow-up resumes share the same JSON protocol. See [cross-language integration examples and contracts](README.md#integration), including a small [Rust browser UI](rust/examples/ui.rs) using actual native workspace tools.
 
 The JavaScript planning core exposes `loop.failureRecovery(events)` for structured, observation-based recovery guidance. The suite shows it in a foldable panel, offers an unsent follow-up draft and exports a linked JSON report. See the [agent recovery guide](../shared-agent/README.md#evidence-based-failure-recovery).
-Optional progressive tool discovery reduces current-turn definitions in the JavaScript loop/LocalRuntime, with audited read-only lookup in the Python runtime. It does not enable tools or change permissions. See the [integration guide](README.md#integration-progressive-tool-definitions).
+Staged tool discovery uses the versioned `codingagentlib/tool-discovery-v1` contract in all SDKs. JavaScript hosts call `toolDiscovery.search(catalog, args)`; Python hosts use `codingagentlib.search_tools(catalog, args)`; native Rust hosts use `tool_discovery::search(&catalog, &args)`. Start with `listGroups:true`, then select a returned purpose group to retrieve definitions; focused queries and exact names are also supported. Coding runtimes expose the same behavior through read-only `discover_tools`. Group labels/counts and definitions are descriptive only: current host catalogues and permission checks still govern which definitions can be advertised or executed. JavaScript suite/LocalRuntime and generic `CoreAgent` routing are opt-in. The native Rust workspace runtime advertises up to 32 current definitions by default on large catalogs; generic Rust `CoreAgent` can do the same with `CoreOptions.tool_discovery = true`. The VS Code controller also prunes injected host tools and offers `discover_host_tools` with purpose groups, focused queries, exact names and paged definitions; its complete result envelope is capped at 16,000 UTF-8 bytes and reports when definitions are omitted. Python's workspace `Agent` advertises up to 32 tools on large catalogs; generic `CoreAgent` can opt in with `tool_discovery=True`. Each generic core supplies a built-in read-only `discover_tools` tool unless the host registered one. See the [integration guide](INTEGRATION.md#progressive-tool-definitions).
 
 
 ## Scoped repository instructions
@@ -327,6 +346,13 @@ Validation: `python3 -m unittest codingagentlib.test_project_instructions`, `nod
 New command receipts bind observed success to the known source inputs: files inspected or edited through file tools, and managed scripts. Python and native Rust hash these inputs before and after each command. Each result includes `verificationBinding` with exact input hashes, an aggregate SHA-256 `inputDigest`, the number of bound files, stability and warnings. Bindings are saved with the session and command receipt; they survive restarts. File contents are not copied into this metadata.
 
 Planning requests expose `verificationFreshness`:
+
+The report also carries bounded `staleReads` entries for workspace files or
+managed scripts whose hashes changed since the latest successful `read_file`,
+`read_files`, `read_script` or native `parallel_read`. Each entry includes the
+expected and current hash; re-reading refreshes the comparison, and a later
+successful agent edit clears the old read baseline. This is a notice to inspect
+current contents, not a write conflict override or a completion certificate.
 
 | Status | Meaning |
 | --- | --- |
@@ -489,31 +515,107 @@ Ten web-chat providers are available without API keys. The VS Code extension use
 | Plain HTML text chat | No agent library required | UI, conversation history and backend model call | Send messages to your authenticated `/api/chat`; render its text. |
 | HTML assistant with application tools | `javascript/embedded.js` | UI, model callback, application tool handlers | Change the selected SVG rectangle through an editor callback. See A. |
 | Portable conversation archives | `wisper.schema.json` (v1), `wisper-v2.schema.json` (v2); JS `wisper.js`, Python `wisper.py`, Rust `wisper` module | V1/V2 archive document or native session snapshot | Validate, migrate, branch and export inert conversation history, workspace task records and snapshot references across SDK languages. |
-| Generic SDK with contracts, policies, guardrails, budgets and profile-selected session storage | `javascript/core.js`, Python `create_agent`, Rust `CoreOptions` | Model, tool registry, context, policy, a portable Agent Profile and host-configured session stores | Select the `local` or `database` session adapter from `worktreeManagement.backend`, or inherit the current store. Profiles never contain endpoints or credentials. See B and [profile storage selection](SDK.md#profile-selected-session-storage). |
+| Generic SDK with contracts, policies, guardrails, budgets and profile-selected session storage | `javascript/core.js`, Python `create_agent`, Rust `CoreOptions` | Model, tool registry, context, policy, a portable Agent Profile and host-configured session stores | Select a local directory or database session adapter from `worktreeManagement.backend`, or inherit the current store. Optional caller-selected session IDs let durable hosts bind workflow/task identity to a session; persistence and engine retry semantics remain host-owned. Profiles never contain endpoints or credentials. See B and [profile storage selection](SDK.md#profile-selected-session-storage). |
+| Dynamic structured output | JavaScript `structuredOutput.generateStructuredOutput`, Python `generate_structured_output`, Rust `structured_output::generate_structured_output` | A trusted host model callback, a schema from the bounded SDK JSON Schema subset, and an untrusted prompt/context | Get a validated JSON value with a bounded repair loop, cancellation and no tools. The SDK makes no provider calls, persists no result and does not treat generated data as trusted instructions. See [SDK structured output](SDK.md#dynamic-structured-output). |
+| Workspace backend lifecycle | JavaScript `workspaceBackend.createWorkspaceBackend`, Python `WorkspaceBackend`, Rust `workspace_backend::WorkspaceBackend` | Host callbacks for prepare, execute, cancel and dispose; workspace authorization and isolation remain host-owned | Bind a remote or local workspace provider through bounded argv requests and validated receipts. VS Code and CLI Code Mode accept an explicitly trusted `workspace-backend-v1` adapter path, with per-step approvals; the contract does not create a sandbox or execute commands itself. Provider-specific adapters remain host-owned. See [SDK workspace backend contract](SDK.md#workspace-backend-contract). |
+| Code Mode model/executor loop | JavaScript `codeMode.runCodeMode`, Python `run_code_mode` / `run_code_mode_async`, Rust `code_mode::run_code_mode` | Model callback and trusted executor that enforces current permissions and OS isolation | Later turns receive only bounded `modelOutput` selected by the executor; receipts remain audit events. JavaScript exposes `error.uncertain`, Python raises `CodeModeCancelled(uncertain=True)`, and Rust returns `UncertainCodeModeExecution` when cancellation interrupts execution, so hosts can distinguish a possibly completed side effect from cancellation before execution. Python's async form awaits async model, executor, and event callbacks and cancels pending callback tasks when its signal is set. Host callbacks must honor cancellation to stop their underlying work. The SDK hashes submitted code and bounds steps/bytes but never evaluates it or grants tools. The VS Code extension exposes an opt-in executor through `codingagent.codeModeEnabled`; the built-in CLI exposes it with `--code-mode`. The default Linux backend runs each step through the portable workspace contract inside a separately approved, no-network Bubblewrap boundary whose only writable host mount is the workspace; it fails closed if the profile or matching allowlisted Node.js executable is unavailable. Native session history retains bounded receipts while model history omits them. Trusted adapters can be selected with a machine setting or `--workspace-backend-adapter`, with separate approval for every generated code step. Adapters run with host privileges and remain unavailable in Plan, command-sandbox and multi-agent runs. Provider modules, credentials and remote isolation remain host-owned and require qualification. See [SDK Code Mode](SDK.md#code-mode-executor-contract). |
+| Cross-session peer mailbox | JavaScript `createSessionPeerMailbox`, Python `create_session_peer_mailbox`, Rust `PeerMailbox::from_session_store`; callback-based `createPeerMailbox` / `PeerMailbox::new` also remain available | Host-configured leased session store, per-operation authorization callback, or explicit mailbox callbacks; optional paused-session discovery | Session-store adapters persist messages under host authorization, cap recipients at 256 peer messages, and require paused sessions. Hosts sharing a directory store and tenant can address cross-workspace sessions; target enumeration remains host-owned and end-to-end cross-runtime resume qualification remains open. VS Code uses machine-allowlisted shared database workspaces; CLI accepts `--peer-workspace-id` when shared database configuration is available. Both require confirmation and append validated child revisions. The VS Code shared reader bounds manifests to 10,001 pages, one million events, 10,000 events per page, 1.5 MB of metadata and 12 MB total event data. See [SDK peer mailbox](SDK.md#cross-session-peer-mailbox). |
+| Long-running background tools | JavaScript `background-tasks.js`, Python `background_tasks.py`, Rust `background_tasks`; VS Code/CLI `background-command-host.cjs` | Session-scoped start, inspect and cancel callbacks with idempotency keys | Keep permission checks, scheduling, persistence and side-effect reconciliation in the host. VS Code/CLI provide confirmed allowlisted command jobs, bounded to 4 per session and 16 per host process; detached supervisors persist session-scoped status across normal host restarts. See [SDK background tasks](SDK.md#background-tool-tasks) and [host integration](vscode/README.md#background-command-tools). |
+| Timer-triggered session wakeups | JavaScript `session-wakeups.js`, Python `session_wakeups.py`, Rust `session_wakeups`; VS Code/CLI `session-wakeup-host.cjs` | Session-bound one-shot schedule, claim and cancel callbacks | Native session events persist schedules and claims. VS Code restores timers when a workspace worker opens; CLI `sessions watch` keeps a foreground watcher. Both notify only; resuming remains explicit. See [SDK session wakeups](SDK.md#timer-triggered-session-wakeups) and [host integration](vscode/README.md#session-wakeups). |
+| Staged tool-catalog lookup | JavaScript `toolDiscovery.search`, Python `search_tools`, Rust `tool_discovery::search`; workspace runtimes expose `discover_tools` | Current host tool definitions; purpose groups, optional query or exact names | List purpose groups, then page definitions without enabling or invoking tools; recheck current host authorization before advertising/execution. |
+| Trusted host tool adapters | JavaScript `hostTools.createHostToolAdapter` / `coreTools()`, Python `create_host_tool_adapter` / `async_core_tools()`, Rust `host_tools::HostToolAdapter::into_core_tools` | 1–16 namespaced, schema-checked definitions, 64 KiB argument/result bounds and permission classes | Convert the callback catalog into generic CoreAgent registrations; callbacks receive the active edit/command permission ceiling. JavaScript and Python provide explicit idempotent close methods with optional disposers; Rust supports explicit close and drop cleanup. Keep callbacks in trusted host code and request fresh host approval through host policy. VS Code and CLI close trusted JavaScript adapters at teardown and bind the adapter ID plus dependency-graph/catalog hashes into native session events; the same configured adapter is required on resume. Native callbacks also receive the exact turn number as context.step and a copied editor-context snapshot as context.context when one was sent to the model; it remains untrusted reference data and does not grant permissions or assert freshness. Callback code and module paths remain host-owned. |
+| Managed prompt resolution boundary | JavaScript `managedPrompts.resolveManagedPrompt`, Langfuse/LangSmith/PromptLayer adapters; Python `resolve_managed_prompt`, Langfuse/LangSmith/PromptLayer adapters; Rust `managed_prompts::resolve_managed_prompt` and Langfuse/LangSmith/PromptLayer adapters | Host API credential and HTTP transport; Langfuse additionally needs project ID; PromptLayer needs a provider selection | Resolve bounded versioned prompts with primitive variables. External prompt content remains reviewable and never activates automatically; live provider qualification remains open. See [managed prompts](README.md#managed-prompts). |
+| Browser capability boundary | JavaScript `browserCapability.createBrowserCapability`, Python `BrowserCapability`, Rust `browser_capability::BrowserCapability` | Session-owned host inspect/action callbacks and an approval callback | Read bounded untrusted snapshots; validate bounded navigation/click/type/key/screenshot/history actions; require host approval for every action and pass through cancellation. No browser engine, session sharing or OS access is built into the SDK. |
+| Desktop screenshot/input capability | JavaScript `desktopCapability.createDesktopCapability`, Python `DesktopCapability`, Rust `desktop_capability::DesktopCapability` | Session-owned screen capture, input execution, and per-action approval callbacks | Capture bounded PNG/JPEG/WebP frames with optional bounded text description; accept click/type/key/scroll actions only for the latest successful screen ID/revision and consume the frame after an approved input; require host approval for screenshots and every input; mark results untrusted and pass through cancellation. Hosts should recheck the revision at execution. CLI and VS Code can load explicitly trusted CommonJS adapters for Build runs and attach captured images only to image-capable routes; neither bundles an OS driver. See the [simulated SDK example](examples/desktop-capability.cjs) and [CLI adapter example](examples/desktop-cli-adapter.cjs). |
+| Repeated-content guard for streamed model text | JavaScript `streamLoopGuard.StreamLoopGuard`, Python `StreamLoopGuard`, Rust `stream_loop_guard::StreamLoopGuard`; generic structured-stream buffers use it automatically | Text chunks from the model transport; no additional dependencies | Stop a response when the same normalized token cycle repeats, before parsing or dispatching a tool. Plain non-streamed model responses are unchanged. |
+| Bounded tool output in generic SDK model context | JavaScript `createAgent({toolOutputContext})`, Python `create_agent(tool_output_context=...)`, Rust `CoreOptions.tool_output_max_bytes` and `tool_output_spill`; `toolOutputContext.projectToolOutputEvents` / `project_tool_output_events`; `pageToolOutput` / `page_tool_output` | Opt-in per-result byte bound and optional host spill callback; the core adds a read-only, session-scoped `read_tool_output` unless the host supplied one | Model requests receive a redacted bounded preview and optional `codingagentlib/tool-output-ref/v1`; durable session receipts and host events keep the full result. The built-in reader applies normal core policy and guardrails, redacts again, and returns pages capped at 2,000 Unicode characters. Spilling does not itself grant read access. |
 | Node coding agent over local files | `javascript/local.js`, or `coding.js` for exclusive ownership | Workspace, installed Python package, provider callback, permissions | Read, edit and verify an SVG file on disk. See C. |
-| Headless RabbitHole CLI | `vscode/src/cli.cjs` (`rabbithole`), `vscode/src/cli-research.cjs`, `vscode/src/cli-telegram.cjs`, `vscode/src/cli-multiplexer.cjs`, `vscode/src/software-factory.cjs`, `vscode/src/software-factory-planning.cjs`, `vscode/src/software-factory-run.cjs`, `vscode/src/software-factory-sandbox.cjs`, `vscode/src/task-worktrees.cjs` and `vscode/src/headless-host.cjs` | Node.js 18+; tool-free research synthesis and specification drafting need only a provider route and do not start the Rust worker; agent commands require the matching Rust worker; optional Python 3.10+ codingagentlib install for `python-env`; workspace and relay/OpenAI-compatible provider | Run/resume sessions with compact model-history views, configure/list/revoke Multiplexer MCP identities and inspect receipts from `--multiplexer-mcp-storage`, then run direct local-board tools through the emitted stdio server without VS Code or the native worker, and `/goal`, `/plan`, `/build`, `/review` and `/agents` aliases through `run --goal` with portable file, skill, agent, memory, Git-change and workspace-inventory mentions, independently review saved-session evidence, export sanitized provider recovery reports on failures with `--recovery-output`, pass bounded editor-context snapshots with optional selected text, export result ZIPs, use Plan, one-time continuation/evaluator, Decision Model and completion Judge routes, draft tool-free structured specifications with the shared questionnaire protocol, synthesize bounded caller-supplied research excerpts with the Research & RAG route, add bounded attachments, select a portable profile, manage snapshots, project memory/knowledge, session scripts, Python environments via `python-env`, per-run native/browser tool allowlists with `--tool-name`, invocation-scoped persona/skill/tool exclusions, bounded default-role delegation for new runs with `--multi-agent` (saved role policy resumes with its session), and the local Multiplexer board with three-round no-tools team planning to inert Flow JSON, optional validated task-template input and separately confirmed draft import, plus headless tracker issue import/refresh across at most 10 pages and confirmed issue create/update through the loopback Suite bridge using hidden per-action tokens. `multiplexer factory validate|authorize|prepare|run|integrate|verify|review|publish-run` pins a spec, policy, requirement map, task DAG and origin base SHA; it executes plan-generated tasks in dependency order, integrates their commits into a separate candidate, verifies the exact integrated SHA, gets a separate review and human acceptance, and confirms GitHub draft publication. Per-task publication remains available only when independent review is not required. `factory plan` and `import-plan` propose rationale-bearing requirement coverage and add draft-only tasks; planning audit questions, risks, gaps and coverage issues block authorization until a human resolves them in the reviewed plan. Live elapsed-time and model-call budgets stop factory attempts and provider requests at their authorized limits; per-task native tool and executable allowlists are pinned and enforced; Linux command-enabled worktree tasks and policy checks use a pinned Bubblewrap boundary with no network or host environment; non-Linux hosts fail closed; the VS Code Multiplexer exposes planning, reviewed draft import and run-level stages on local boards; shared-board execution and live GitHub/editor qualification remain open. The offline deterministic orchestration demo is accepted for its fixture-only scope and provides no live provider, check, review, GitHub or production evidence. Built-in and external CLI tasks can run inside prepared local Git worktrees, which the CLI can prepare, inspect, diff, merge and close; typed prerequisite data ports, schema-validated structured task results, sequential and invocation-only parallel queue execution, task answers, automatic startup reconciliation of verified stale headless attempts and detached CLI receipts (runtime qualification pending), reviewed interrupted-CLI retries and one-time schedules with `run-due` and a foreground `watch` loop are available; built-in Multiplexer tasks can use bounded default-role groups or resume with saved session roles; opted-in automatic restart is implemented after verified interruption when process identity, prerequisite, setup-receipt and clean-worktree checks pass, with runtime qualification pending. OS service installation, custom Multiplexer role configuration, live tracker provider qualification, automatic shared-board sync and direct shared-state runs remain open. Explicit HTTP/stdio MCP connections and RAG profiles use separate private CLI stores; RAG search is per-run opt-in and remote changes require review. The foreground Telegram bridge uses an environment-only bot token, reports pairing/token/poller status, supports headless built-in task status/pause and locally approved stop for active external CLI tasks, and requires local approval for phone run/resume requests. Only one poller can use a storage directory; `telegram disconnect` stops it and clears pairing state. Broader editor parity remains open. See the [CLI guide](vscode/README.md#headless-cli). |
+| Agent Resources ontology and term mapping | `javascript/ontology.js`, `javascript/ontology-mcp.js`; VS Code resource library and `resources` CLI | Node.js 18+ for the MCP stdio host; an ontology supplied by the host; no additional package dependency | Validate concepts, resolve preferred terms and aliases, or expose the ontology as MCP tool `agent_ontology` and resource `rabbithole://agent-resources/ontology`. VS Code provides graphical mind-map/list editing; CLI actions inspect, replace and serve the global ontology. |
+| Headless RabbitHole CLI | `vscode/src/cli.cjs` (`rabbithole`), `vscode/src/cli-research.cjs`, `vscode/src/cli-telegram.cjs`, `vscode/src/cli-multiplexer.cjs`, `vscode/src/cli-evaluations.cjs`, `vscode/src/software-factory.cjs`, `vscode/src/software-factory-planning.cjs`, `vscode/src/software-factory-run.cjs`, `vscode/src/software-factory-sandbox.cjs`, `vscode/src/task-worktrees.cjs` and `vscode/src/headless-host.cjs` | Node.js 18+; tool-free research synthesis and specification drafting need only a provider route and do not start the Rust worker; agent commands require the matching Rust worker; optional Python 3.10+ codingagentlib install for `python-env`; workspace and relay/OpenAI-compatible provider | Run/resume sessions with compact model-history views, configure/list/revoke Multiplexer MCP identities and inspect receipts from `--multiplexer-mcp-storage`, then run direct local-board tools through the emitted stdio server without VS Code or the native worker, and `/goal`, `/plan`, `/build`, `/review` and `/agents` aliases through `run --goal` with portable file, skill, agent, memory, Git-change and workspace-inventory mentions, independently review saved-session evidence, export sanitized provider recovery reports on failures with `--recovery-output`, interactively resume a failed session with a separately approved follow-up, and activate persistent workspace fleets shared with VS Code for `--multi-agent` runs, pass bounded editor-context snapshots with optional selected text, export result ZIPs, use Plan, one-time continuation/evaluator, Decision Model and completion Judge routes, draft tool-free structured specifications with the shared questionnaire protocol, synthesize bounded caller-supplied research excerpts with the Research & RAG route, add bounded attachments, select a portable profile, manage snapshots, project memory/knowledge, session scripts, Python environments via `python-env`, per-run native/browser tool allowlists with `--tool-name`, invocation-scoped persona/skill/tool exclusions, bounded default-role delegation for new runs with `--multi-agent` (saved role policy resumes with its session), and the local Multiplexer board with three-round no-tools team planning to inert Flow JSON, optional validated task-template input and separately confirmed draft import, plus headless tracker issue import/refresh across at most 10 pages and confirmed issue create/update through the loopback Suite bridge using hidden per-action tokens. `multiplexer factory validate|authorize|prepare|run|integrate|verify|review|publish-run` pins a spec, policy, requirement map, task DAG and origin base SHA; it executes plan-generated tasks in dependency order, integrates their commits into a separate candidate, verifies the exact integrated SHA, gets a separate review and human acceptance, and confirms GitHub draft publication. Per-task publication remains available only when independent review is not required. `factory plan` and `import-plan` propose rationale-bearing requirement coverage and add draft-only tasks; planning audit questions, risks, gaps and coverage issues block authorization until a human resolves them in the reviewed plan. Live elapsed-time and model-call budgets stop factory attempts and provider requests at their authorized limits; per-task native tool and executable allowlists are pinned and enforced; Linux command-enabled worktree tasks and policy checks use a pinned Bubblewrap boundary with no network or host environment; non-Linux hosts fail closed; the VS Code Multiplexer exposes planning, reviewed draft import and run-level stages on local boards; shared-board execution and live GitHub/editor qualification remain open. The offline deterministic orchestration demo is accepted for its fixture-only scope and provides no live provider, check, review, GitHub or production evidence. Built-in and external CLI tasks can run inside prepared local Git worktrees, which the CLI can prepare, inspect, diff, merge and close; typed prerequisite data ports, schema-validated structured task results, sequential and invocation-only parallel queue execution, task answers, automatic startup reconciliation of verified stale headless attempts and detached CLI receipts (runtime qualification pending), reviewed interrupted-CLI retries and one-time schedules with `run-due` and a foreground `watch` loop are available; built-in Multiplexer tasks can use bounded default-role groups or resume with saved session roles; opted-in automatic restart is implemented after verified interruption when process identity, prerequisite, setup-receipt and clean-worktree checks pass, with runtime qualification pending. OS service installation, live tracker provider qualification, automatic shared-board sync and direct shared-state runs remain open. Explicit HTTP/stdio MCP connections and RAG profiles use separate private CLI stores; RAG search is per-run opt-in and remote changes require review. The foreground Telegram bridge uses an environment-only bot token, reports pairing/token/poller status, supports headless built-in task status/pause and locally approved stop for active external CLI tasks, and requires local approval for phone run/resume requests. Only one poller can use a storage directory; `telegram disconnect` stops it and clears pairing state. Broader editor parity remains open. See the [CLI guide](vscode/README.md#headless-cli). |
 | Native Python coding automation | `from codingagentlib import Agent` or `ReactAgent` | Workspace, model callback, executable allowlist | Fix a source file and run its existing checks. See D. |
 | Native Rust coding automation | `rust/` crate: `Agent`, `RunOptions` | Workspace and model callback | Compile a standalone native coding tool. See E. |
+| Worktree knowledge graph | Python `project_knowledge`, JavaScript `ProjectGraphMemory`, Rust native `project_knowledge` dispatch | Revision-guarded external reference metadata; optional SuiteDB address/store | Index workspace source, tags, tool metadata and web provenance; query with the active run; explicitly save/restore a graph snapshot in SuiteDB when configured. |
 | Another language talking to Python | Root `__main__.py` worker | Subprocess transport and JSON frame handling | C# host sends `agent_next` and `agent_submit`. See F. |
 | Existing suite app/browser coding tab | `javascript/loop.js` and its script dependencies; suite host code outside this library | Runtime/project bridge, provider relay, context and UI | Apply reviewed changes to the open browser project. See G. |
-| Durable generic sessions | `node-store.js`, `python/sqlite_store.py`, or Rust host `SessionStore` | Private storage location and lifecycle handling | Resume after a process restart. See H. |
+| Durable generic sessions | JavaScript/Rust `DirectorySessionStore`, Python `DirectorySessionStore` or `SQLiteSessionStore`; Rust also exposes `AsyncSessionStore`, `MemoryAsyncSessionStore` and a host-proxied Temporal Activity store adapter | Private storage location and lifecycle handling; async Rust stores must implement awaitable lease/load/revision-checked save | Resume after a process restart with durable stores; all three directory stores share a versioned identity hash and JSON snapshot layout. SQLite remains Python-specific. Rust's async store contract is not yet accepted by `CoreAgent`, so Rust Temporal workflow replay remains open. See H and [Rust async session persistence](SDK.md#rust-async-session-persistence). |
+| Temporal TypeScript workflow sessions | JavaScript `temporalSessionStore.createTemporalSessionStore` or package `@tlal/agent-store-temporal` | Temporal workflow `proxyActivities` for acquire/release/load/save plus host-owned durable storage Activities | Persist SDK snapshots through replayable Activity commands with stable write operation IDs. Supply Temporal's deterministic `Date.now()` and `uuid4` as the CoreAgent clock and ID factory, and move model/tool I/O into Activities. The SDK does not select retry policy or provide Activity implementations. See [Temporal checkpoints](SDK.md#temporal-session-store). |
+| Temporal Python workflow sessions | Python `create_temporal_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | Async wrappers around Temporal Activities for acquire/release/load/save; Temporal Python SDK remains host-installed | Persist generic Python CoreAgent snapshots through replayable Activities with stable write operation IDs. Inject `workflow.time` and `lambda: str(workflow.uuid4())` as `clock` and `id_factory`; move model/tool I/O into Activities. The SDK does not select retry policy or provide Activity implementations. See [Temporal checkpoints](SDK.md#temporal-session-store). |
+| Prefect Python flow sessions | Python `create_prefect_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | Host-defined Prefect tasks for acquire/release/load/revision-checked save; Prefect remains host-installed | Call the adapter from an async Prefect flow. The SDK supplies bounded JSON snapshots and stable operation IDs; the host owns storage, task retries, idempotency, and cancellation. Prefect task persistence is not workflow replay. See [Prefect checkpoints](SDK.md#prefect-session-store). |
+| Prefect JavaScript flow sessions | JavaScript `prefectSessionStore.createPrefectSessionStore` or package `@tlal/agent-store-prefect` | Host-defined Prefect task callables for acquire/release/load/revision-checked save; Prefect remains host-installed | Call the adapter from an async Prefect flow. The SDK supplies bounded JSON snapshots and stable operation IDs; the host owns storage, task retries, idempotency, and cancellation. Prefect task persistence is not workflow replay. |
+| DBOS Python workflow sessions | Python `create_dbos_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | DBOS `run_step` and host-owned synchronous persistence callbacks; DBOS remains host-installed | Persist generic Python CoreAgent snapshots through named durable steps with stable operation IDs. The host owns DBOS initialization, database storage, retries, idempotency and model/tool activity routing. See [DBOS checkpoints](SDK.md#dbos-session-store). |
+| Restate Python workflow sessions | Python `create_restate_session_store` plus `CoreAgent.async_run`, `async_resume`, and `async_resolve_pending` | Restate `Context.run_typed`/`ObjectContext.run_typed` and host-owned async persistence callbacks; Restate remains host-installed | Checkpoint acquire/release/load/save through named journaled steps with stable operation IDs. The host owns Restate setup, durable model/tool effects, payload sizing, storage and retry semantics. See [Restate checkpoints](SDK.md#restate-session-store). |
+| Restate JavaScript workflow sessions | JavaScript `restateSessionStore.createRestateSessionStore` or package `@tlal/agent-store-restate` | Restate TypeScript `Context`/`ObjectContext.run` named steps plus host-owned persistence callbacks | Checkpoint acquire/release/load/save through journaled steps with stable operation IDs. Keep all model/tool effects in durable steps and keep step order stable across handler versions. Restate remains host-installed. See [Restate checkpoints](SDK.md#restate-session-store). |
+| DBOS TypeScript workflow sessions | JavaScript `dbosSessionStore.createDBOSSessionStore` or package `@tlal/agent-store-dbos` | DBOS `runStep` plus host-owned durable storage callbacks | Checkpoint acquire/release/load/save through ordered DBOS steps. Host callbacks must be idempotent across uncertain completion; model and tool I/O must also run through durable DBOS steps. See [DBOS checkpoints](SDK.md#dbos-session-store). |
 | Portable Agent Profile storage selection | `javascript/profile-storage.js`, `python/profile_storage.py`, `rust/src/profile_storage.rs` | A v1 profile plus host-configured `local` and/or `database` session-store adapters | Select task/session persistence while keeping database connection details in the host. See [profile storage selection](SDK.md#profile-selected-session-storage). |
-| MCP / A2A / editor protocols | MCP transports; Python A2A `agent_card`/`agent_card_v1`, `A2AServer` and `A2AClient`; JS/Rust A2A v0.3 helpers | Explicit trust, authentication and real transport; Python A2A version `0.3` or `1.0` | Delegate a bounded read-only subtask or expose a reviewed tool through MCP. A2A v1.0 currently supports synchronous `SendMessage`, `GetTask` and `CancelTask` in Python; stream, task-list and push operations are not advertised. See I. |
+| MCP / A2A / editor protocols | MCP transports; Python A2A client/server relay; JavaScript and Rust A2A clients/servers with v0.3 and in-process v1 handling | Explicit trust, authentication and real transport; the Python relay is the shipped network server; JS/Rust v1 HTTP transport setup is host supplied | Delegate a bounded read-only subtask or expose a reviewed tool through MCP. The local Python relay and portable JS/Rust in-process handlers support synchronous v1 `SendMessage`, `GetTask`, `ListTasks` and `CancelTask`; stream and push operations are not advertised. See I. |
 | Multiple model roles / complex planning | Mosaic, handoff, collaboration, state machines or other orchestrators | Explicit role callbacks, budgets and evidence policy | Ask a bounded reviewer to inspect a proposed change. See J. |
+
+### Managed prompts
+
+The managed-prompt helpers validate an adapter boundary; they do not call a
+provider or grant the returned text instruction authority. Keep provider clients
+and credentials in the host, pin versions when reproducibility matters, and
+review the resolved text before using it as model instructions. Variable values
+are bounded primitive data, and resolved content is capped at 256 KiB.
+
+```js
+const {managedPrompts} = require('codingagentlib');
+const resolved = await managedPrompts.resolveManagedPrompt(
+  (request, {signal}) => providerPromptClient.resolve(request, {signal}),
+  {providerId:'acme', promptId:'review-change', version:'7', variables:{language:'Rust'}}
+);
+```
+
+Python exposes the async `resolve_managed_prompt(adapter, request)` helper;
+native Rust exposes `managed_prompts::resolve_managed_prompt(&mut adapter,
+&request, &cancel)`. VS Code and CLI use this boundary to resolve source-controlled
+local prompt workflows and report their content revision. External provider
+clients remain optional adapters; JavaScript, Python and Rust provide
+first-party Langfuse adapters, JavaScript provides LangSmith and PromptLayer
+adapters, and Python provides PromptLayer.
+For Langfuse, the JavaScript SDK includes an optional REST adapter:
+`langfusePromptAdapter.createLangfuseManagedPromptAdapter(...)`. Supply its
+secret key and project ID from the host process environment. It
+fetches a numeric pinned version or the `production` label, rejects redirects,
+times out and caps response bodies at 1 MiB. Text prompts and text-only chat
+messages are rendered with bounded primitive variables. Langfuse retains the
+prompt content and version; the adapter returns that resolved content through
+the existing normalized resolver contract. Python and Rust adapters accept a
+host HTTP callback that must enforce the supplied timeout, 1 MiB body cap and
+no-redirect policy; they add no HTTP dependency. Credentials are captured by
+the adapter closure and never written to session state. Python exposes
+`create_langfuse_managed_prompt_adapter(...)` from `codingagentlib`; Rust
+exposes `managed_prompts::create_langfuse_managed_prompt_adapter(...)` and
+accepts a mutable host transport callback. VS Code's
+**RabbitHole: Resolve Langfuse prompt** command and CLI
+`prompts resolve NAME` expose the same adapter. Resolution displays a reviewable
+draft; it does not install or activate instructions automatically.
+The optional JavaScript `langsmithPromptAdapter.createLangSmithManagedPromptAdapter(...)`
+uses LangSmith's prompt commit API and `x-api-key` header. References use
+`owner/name`; the version can pin a commit or tag, with `latest` resolved to a
+concrete commit first. It supports only plain LangChain `PromptTemplate`,
+`ChatPromptTemplate`, and a `RunnableSequence`'s prompt component. Manifests
+are inspected as inert JSON; model bindings and serialized LangChain objects
+are never deserialized or executed. The adapter bounds responses, rejects
+redirects, and returns rendered text or normalized chat JSON. The CLI accepts
+`prompts resolve langsmith:OWNER/NAME [--prompt-version COMMIT_OR_TAG]`; VS Code
+provides **RabbitHole: Resolve LangSmith Prompt**. Both keep API keys ephemeral
+and open a reviewable plain-text draft. Python now exposes
+`create_langsmith_managed_prompt_adapter(...)` with a host-supplied bounded HTTP
+transport. Rust now exposes the same provider through
+`managed_prompts::create_langsmith_managed_prompt_adapter(...)`. Its host HTTP
+callback must enforce the timeout, 1 MiB response cap and redirect rejection.
+Live provider qualification remains open.
+The JavaScript `promptLayerPromptAdapter.createPromptLayerManagedPromptAdapter(...)`, Python `create_promptlayer_managed_prompt_adapter(...)` and Rust `managed_prompts::create_promptlayer_managed_prompt_adapter(...)` use PromptLayer's versioned prompt-template retrieval endpoint. They request provider-rendered `llm_kwargs`, check returned prompt identity/version, reject redirects, bound response and rendered content, and return a reviewable plain-text or normalized chat draft. Python and Rust accept host HTTP callbacks and add no HTTP dependency. The adapters do not execute prompts or use PromptLayer's logging APIs. CLI `prompts resolve promptlayer:NAME_OR_ID` reads `PROMPTLAYER_API_KEY` from the process environment; `PROMPTLAYER_API_BASE_URL` and `PROMPTLAYER_PROVIDER` optionally select the endpoint and provider. VS Code provides **RabbitHole: Resolve PromptLayer Prompt** and prompts for an ephemeral key if the environment key is absent. Resolution remains read-only and requires review before use.
+| SDK agent fleets and audit trails | JavaScript `agentFleet`, Python `run_fleet`/`AgentTrail`, Rust `agent_fleet` | Host callbacks, explicit concurrency, optional host-persisted trails; Docker command isolation in JavaScript, Python and Rust | Run bounded pods, validate portable fleet definitions, retain ordered hash-chained lifecycle events, or run a command in isolated Docker. See [Agent fleets](AGENT-FLEETS.md). |
+| VS Code and CLI agent fleets | VS Code **RabbitHole: Manage Agent Fleets**; CLI `fleet list|show|import|export|delete --scope workspace|global`, `run --fleet ID [--fleet-scope global]` | Workspace-local JSON definitions plus a global catalog in VS Code global storage / CLI `--global-storage`; host role permissions and group budgets | Create, import, export, activate and remove portable pod/role definitions for one project or reuse them across projects, then assign enabled roles to delegated work. Trails export native session metadata. See [Agent fleets](AGENT-FLEETS.md). |
 | Governed durable Python jobs | `extension_pack`: `ExtensionPack.core_options` around `create_agent` | Git repository, private state, trusted check/model callbacks; POSIX locks | Checkpoints, verification, approval and budget controls. See L. |
 | SVG + rich text + chat UI | `examples/two-views/` and Rust `examples/two_views.rs` | Python UI host plus selected SDK runtime; optional model endpoint | Separate view tools and exportable communication trace. See M. |
 | VS Code user interface | `vscode/` extension | Supported native worker build and provider settings | Install a VSIX with chat slash prompts including read-only `/plan`, approved `/build`, autonomous `/goal`, read-only `/review` and multi-persona `/consortia` runs, file review, saved sessions and independent chat branches with workspace snapshots, tabbed Agent Resources and Workflow Designer views, table/graph workflow editing, explicit n8n publishing, local relay workflow runs, AI profile drafting, a dedicated Agent Profile editor and portable default, game, RAG, SDK, flow design, browser QA, and API migration profile examples with per-profile new-run defaults. The optional Ratatui terminal workbench presents all six webview areas through the headless CLI; editor-only context remains unavailable. See K, the [profile guide](vscode/README.md#agent-harness-profiles) and [terminal workbench](rust/README.md#interactive-ratatui-workbench). |
-| Headless RabbitHole CLI | `vscode/src/cli.cjs`, `vscode/src/cli-editor-context.cjs`, `vscode/src/cli-review.cjs`, `vscode/src/cli-resources.cjs`, `vscode/src/cli-workflow-relay.cjs`, `vscode/src/cli-mcp.cjs`, `vscode/src/cli-rag.cjs`, `vscode/src/cli-research.cjs`, `vscode/src/cli-workspace.cjs`, `vscode/src/cli-knowledge.cjs`, `vscode/src/cli-multiplexer.cjs`, `vscode/src/software-factory.cjs`, `vscode/src/software-factory-planning.cjs`, `vscode/src/software-factory-run.cjs`, `vscode/src/software-factory-sandbox.cjs`, `vscode/src/task-worktrees.cjs`, `vscode/src/cli-shared.cjs`, `vscode/src/cli-telegram.cjs`, `vscode/src/headless-host.cjs`, `vscode/src/controller.cjs`, `vscode/src/worker.cjs` | Workspace, optional global resource storage, private MCP/RAG/shared-store/Telegram CLI storage, optional VS Code extension `storageUri` for Multiplexer MCP client identities and receipts, native worker (not required for `multiplexer mcp` commands or direct board stdio mode), optional Python 3.10+ codingagentlib install for `python-env`, local relay or OpenAI-compatible provider, optional exact command allowlist | Run/resume native sessions with compact model-history views, pass bounded editor-context snapshots with optional selected text, independently review saved-session evidence, export sanitized provider recovery reports on failures with `--recovery-output`, export result ZIPs, use bounded attachments and portable profile guidance, inspect tools/output, route one-time handoff continuation/evaluator roles plus per-run Decision Model and completion Judge roles, draft tool-free structured specifications with the shared questionnaire and a dedicated purpose route, use the Research & RAG route for Agent Profile drafts, direct RAG chunk proposals and tool-free synthesis of bounded supplied excerpts, opt into bounded default-role delegation on new runs with `--multi-agent` (saved role policy resumes with its session), select per-run native/browser tools with `--tool-name`, opt into integrity-checked browser screenshot image input with `--input-modalities text,image`, exclude personas, skills or tools for one invocation, and manage saved-session resource switches with `resources session` and versioned browser-flow archive import/export, with local per-action browser review; run model-directed visual workflows with selected MCP tools and ordinary per-call approval; execute saved native tool workflows with `workflows run-relay` through the matching loopback relay; publish saved n8n workflows by env-based API credentials; call selected MCP tools with per-action review; manage RAG profiles and content with explicit remote confirmations, and manage workspace/global Agent Resources, snapshots, project memory/knowledge, session scripts, workspace-scoped reusable native tools via explicit revision-checked tool calls (with bounded JSON argument files), Python environments and the local Multiplexer board without VS Code, including three-round no-tools team planning to inert Flow JSON with separately confirmed draft import; explicit tracker issue import/refresh across at most 10 pages and confirmed title/goal create/update use the loopback Suite bridge with hidden per-action tokens. Built-in and detached or foreground-terminal external tasks can run in prepared task worktrees; typed prerequisite data ports, schema-validated structured task results, sequential and bounded parallel queue execution, paused question answers and temporary task-resolution chat, identity-checked pause of a single running headless built-in task, reviewed interrupted-CLI retries, automatic startup reconciliation of verified stale headless attempts and detached CLI receipts (runtime qualification pending), opted-in one-time automatic restart after verified interruption (runtime qualification pending), and opt-in one-time schedules with a foreground `watch` process are supported. Shared workspace-file configuration, migration, sync and revision-conflict resolution are available with private CLI state and environment credentials; explicit shared-board inspection, one-time migration, revision-guarded empty-board import/full-board publication and revision selection plus shared-session migration, conflict resolution, import, local resume and explicit child-revision publication are also available. The foreground Telegram bridge uses an environment-only bot token, reports pairing/token/poller status, supports headless built-in task status/pause and locally approved stop for active external CLI tasks, and requires local approval for phone run/resume requests; disconnect stops its sole poller and clears pairing state. Automatic shared-board sync/direct shared-state runs, automatic shared-session sync and worktree/runtime migration remain open. OS service installation, custom Multiplexer role configuration and live tracker provider qualification remain open. Broader editor parity remains open. See the [CLI guide](vscode/README.md#headless-cli) and [parity spec](../specs/VSCODE-CLI-SPEC.md). |
+| Headless RabbitHole CLI | `vscode/src/cli.cjs`, `vscode/src/cli-editor-context.cjs`, `vscode/src/cli-review.cjs`, `vscode/src/cli-resources.cjs`, `vscode/src/cli-workflow-relay.cjs`, `vscode/src/cli-mcp.cjs`, `vscode/src/cli-rag.cjs`, `vscode/src/cli-research.cjs`, `vscode/src/cli-workspace.cjs`, `vscode/src/cli-knowledge.cjs`, `vscode/src/cli-multiplexer.cjs`, `vscode/src/software-factory.cjs`, `vscode/src/software-factory-planning.cjs`, `vscode/src/software-factory-run.cjs`, `vscode/src/software-factory-sandbox.cjs`, `vscode/src/task-worktrees.cjs`, `vscode/src/cli-shared.cjs`, `vscode/src/cli-telegram.cjs`, `vscode/src/headless-host.cjs`, `vscode/src/controller.cjs`, `vscode/src/worker.cjs` | Workspace, optional global resource storage, private MCP/RAG/shared-store/Telegram CLI storage, optional VS Code extension `storageUri` for Multiplexer MCP client identities and receipts, native worker (not required for `multiplexer mcp` commands or direct board stdio mode), optional Python 3.10+ codingagentlib install for `python-env`, local relay or OpenAI-compatible provider, optional exact command allowlist | Run/resume native sessions with compact model-history views, pass bounded editor-context snapshots with optional selected text, independently review saved-session evidence, export sanitized provider recovery reports on failures with `--recovery-output` and interactively resume saved sessions with a separately approved follow-up, export result ZIPs, use bounded attachments and portable profile guidance, inspect tools/output, route one-time handoff continuation/evaluator roles plus per-run Decision Model and completion Judge roles, draft tool-free structured specifications with the shared questionnaire and a dedicated purpose route, use the Research & RAG route for Agent Profile drafts, direct RAG chunk proposals and tool-free synthesis of bounded supplied excerpts, opt into bounded default-role delegation on new runs with `--multi-agent` (saved role policy resumes with its session), select per-run native/browser/desktop tools with `--tool-name` and trusted `--desktop-adapter` callbacks with per-action approval, opt into integrity-checked browser and desktop screenshot image input with `--input-modalities text,image`, save bounded provider-generated PNG/JPEG/WebP outputs as new workspace files with `--media-output DIR`, exclude personas, skills or tools for one invocation, and manage saved-session resource switches with `resources session` and versioned browser-flow archive import/export, with local per-action browser review; run model-directed visual workflows with selected MCP tools and ordinary per-call approval; execute saved native tool workflows with `workflows run-relay` through the matching loopback relay; publish saved n8n workflows by env-based API credentials; call selected MCP tools with per-action review; manage RAG profiles and content with explicit remote confirmations, and manage workspace/global Agent Resources, snapshots, project memory/knowledge, session scripts, workspace-scoped reusable native tools via explicit revision-checked tool calls (with bounded JSON argument files), Python environments and the local Multiplexer board without VS Code, including three-round no-tools team planning to inert Flow JSON with separately confirmed draft import; explicit tracker issue import/refresh across at most 10 pages and confirmed title/goal create/update use the loopback Suite bridge with hidden per-action tokens. Built-in and detached or foreground-terminal external tasks can run in prepared task worktrees; typed prerequisite data ports, schema-validated structured task results, sequential and bounded parallel queue execution, paused question answers and temporary task-resolution chat, identity-checked pause of a single running headless built-in task, reviewed interrupted-CLI retries, automatic startup reconciliation of verified stale headless attempts and detached CLI receipts (runtime qualification pending), opted-in one-time automatic restart after verified interruption (runtime qualification pending), and opt-in one-time schedules with a foreground `watch` process are supported. Shared workspace-file configuration, migration, sync and revision-conflict resolution are available with private CLI state and environment credentials; explicit shared-board inspection, one-time migration, revision-guarded empty-board import/full-board publication and revision selection plus shared-session migration, conflict resolution, import, local resume and explicit child-revision publication are also available. The foreground Telegram bridge uses an environment-only bot token, reports pairing/token/poller status, supports headless built-in task status/pause and locally approved stop for active external CLI tasks, and requires local approval for phone run/resume requests; disconnect stops its sole poller and clears pairing state. Automatic shared-board sync/direct shared-state runs, automatic shared-session sync and worktree/runtime migration remain open. OS service installation and live tracker provider qualification remain open. Broader editor parity remains open. See the [CLI guide](vscode/README.md#headless-cli) and [parity spec](../specs/VSCODE-CLI-SPEC.md). |
 | VS Code RAG integration and ingestion | `vscode/src/rag-integrations.cjs`, `vscode/src/rag-ingestion.cjs`, `vscode/src/rag-content-adapters.cjs` and `vscode/src/rag-integrations-view.cjs` | Ten provider profiles, separate SecretStorage keys, generic active `rag_search` plus configured profile-bound read-only tools, file/folder staging, Coding Agent chunk proposals, optional read-only relay workers, multi-profile upserts and JSONL export | Manage retrieval endpoints, toggle saved-profile search tools in Agent Resources, stage supported text files, review deterministic chunks, and index to one or more configured provider profiles after confirmation. See the [RAG Integrations view](vscode/README.md#rag-integrations-view). |
 | VS Code Agent Multiplexer task sync | `vscode/src/multiplexer-view.cjs`, `../mcp-server/tracker`, and the local suite server bridge | Optional workspace tracker settings and a token entered for each explicit action | Import external issues as drafts or publish a task title and goal. See [tracker MCP guide](../mcp-server/README.md) and [VS Code guide](vscode/README.md). |
-| VS Code shared workspace | `vscode/src/remote-workspace-store.cjs`, `workspace-sync.cjs`, `shared-file-tools.cjs`, `shared-workspace-filesystem.cjs` | Qdrant, Weaviate, OpenSearch or Elasticsearch endpoint, shared tenant/workspace IDs and SecretStorage key | Configure and migrate, then optionally open the `rabbithole-db` workspace so VS Code editor reads and writes go through shared revisions before the local mirror. Agent Profiles can select local or configured database storage for task worktree files and runtime/session state; Git worktrees remain local. Terminals and external processes remain local-first. See [shared database setup and limits](vscode/README.md#shared-database-for-rabbithole-and-the-agent-multiplexer). |
-
-The headless Node CLI reads the same portable profile setting for Multiplexer
-task and factory worktrees. `--profile PATH` selects `inherit`, `local` or
-`database`; `--shared-storage PATH` selects the CLI's separate Shared Database
-configuration. Generic JavaScript, Python and Rust SDKs select host-supplied
-session-store adapters from the profile. Neither the profile nor the SDK helper
-contains database endpoints or credentials.
+| VS Code shared workspace | `vscode/src/remote-workspace-store.cjs`, `workspace-sync.cjs`, `shared-file-tools.cjs`, `shared-workspace-filesystem.cjs` | Qdrant, Weaviate, OpenSearch, Elasticsearch or SurrealDB endpoint, shared tenant/workspace IDs and SecretStorage credential | Configure and migrate, then optionally open the `rabbithole-db` workspace so VS Code editor reads and writes go through shared revisions before the local mirror. Agent Profiles can select local or configured database storage for task worktree files and runtime/session state; Git worktrees remain local. Terminals and external processes remain local-first. See [shared database setup and limits](vscode/README.md#shared-database-for-rabbithole-and-the-agent-multiplexer). |
 
 The headless Node CLI reads the same portable profile setting for Multiplexer
 task and factory worktrees. `--profile PATH` selects `inherit`, `local` or
@@ -588,6 +690,7 @@ const {createAgent} = require('./codingagentlib/javascript/core.js');
 const agent = createAgent({
   tools: [{
     name: 'lookup', version: 1, description: 'Read a demonstration record',
+    purposeGroup: 'records',
     permission: 'read',
     parameters: {type: 'object', required: ['id'],
       properties: {id: {type: 'string'}}, additionalProperties: false},
@@ -758,7 +861,9 @@ The browser coding tab uses `loop.js`, the coding spec, context/planning/check a
 review helpers plus the host's script loading order. The host in
 [shared-agent/ui.js](../shared-agent/ui.js) supplies runtime calls, turn reservation,
 recording, app snapshots, provider transport and UI. Inspect an existing suite
-app's script tags before constructing that integration yourself.
+app's script tags before constructing that integration yourself. Independent
+review reports progress while it pages through changed files and session scripts,
+then while the fresh reviewer context checks the collected evidence.
 
 This stack supports both open-project tools and a relay filesystem workspace.
 It offers richer coding behavior than the lightweight `EmbeddedAgent`, but the
@@ -772,8 +877,8 @@ UI is not necessary when all you want is an HTML assistant with a few editor too
 | Need | Files / example |
 | --- | --- |
 | Restore generic Node sessions | `node-store.js`: inject `DirectorySessionStore` into core options; choose a private directory. |
-| Restore generic Python sessions | `python/sqlite_store.py`: inject `SQLiteSessionStore`. |
-| Native durable generic Rust sessions | Implement `SessionStore` as described in the Rust/core API. |
+| Restore generic Python sessions | `python/directory_store.py` for shared directory storage, or `python/sqlite_store.py` for Python-only SQLite storage. |
+| Native durable generic Rust sessions | `rust/src/directory_store.rs`: construct `DirectorySessionStore` with a private directory and inject it in `CoreOptions.session_store`. |
 | Select session persistence from an Agent Profile | JavaScript `profile-storage.js`, Python `profile_storage.py`, Rust `profile_storage.rs`; pass `worktreeManagement.backend` and the matching host-configured `local` or `database` adapter. Missing profiles inherit the existing store. These helpers add no runtime dependency and never configure database credentials or endpoints. |
 | Live editor selection/document context | `integration.js` / `python/integration.py`; follow `examples/dynamic-editor.cjs` or `dynamic_context.py`. |
 | Source-derived project graph | `graph-memory.js`, Python `project_knowledge.py`/`graph_query.py`, Rust graph modules; supply source snapshots or the configured workspace. |
@@ -824,8 +929,10 @@ Raise the cap up to 4096 when needed; repeated cursors, page overflow and oversi
 catalogs fail without returning a partial registry. Rust hosts can namespace
 with `mcp_tools_prefixed`.
 
-Python-specific optional modules also provide A2A client/server helpers, SSE/AG-UI
-and ACP event bridges, and GenAI tracing. They do not start a public network
+Python-specific optional modules provide the local A2A client/server relay;
+JavaScript and Rust expose A2A clients with bounded v1.0 task listing when
+configured for the v1 transport. SSE/AG-UI and ACP event bridges and GenAI
+tracing are also available. These modules do not start a public network
 service just because you import them. The suite server explicitly wires supported
 routes. Concurrent first requests to the relay share one lazily-created A2A
 server and task registry. Same-task continuations serialize, separate tasks can
@@ -847,9 +954,12 @@ protocol label alone is insufficient.
 
 | Requirement | Modules | Example decision |
 | --- | --- | --- |
+| Bind Build to reviewed plan | `plan-approval.js`, `python/plan_approval.py`, Rust `plan_approval.rs` | Persist an explicit host decision against a stable content digest; changed plans require fresh review and permissions stay within the host ceiling. |
 | Choose a configured model per role | `mosaic.js`, `python/mosaic.py`, Rust `mosaic.rs` | Planning, coding and review routes with explicit call budgets. |
 | One-way model handoff | `handoff.js`, Python/Rust handoff | Switch once after actual evidence; preserve permissions and session state. |
-| Advisory model discussions | `collaboration.js` | Solver/critic suggestions to a coordinator; agreement is not tool evidence. |
+| Advisory model discussions | `collaboration.js`, `python/collaboration.py`, Rust `collaboration.rs` | Solver/critic suggestions to a coordinator; agreement is not tool evidence. |
+| Cross-session peer mailbox | `javascript/peer-messaging.js`, `python/peer_messaging.py`, Rust `peer_messaging.rs` | Host-owned bounded callbacks plus leased session-store adapters; VS Code uses machine-allowlisted shared database workspaces and CLI accepts explicit `--peer-workspace-id` values when shared database configuration is available. Cross-workspace sends require confirmation and append validated child revisions. Messages and summaries remain untrusted and never start sessions. Cross-runtime storage and target enumeration remain host-owned. |
+| Plan review binding | `javascript/plan-approval.js`, `python/plan_approval.py`, Rust `plan_approval.rs` | Bind an explicit host decision to canonical plan content and the already-approved permission ceiling; edits invalidate approval. |
 | Explicit state graph | `state-machine.js`, Python/Rust equivalent | Route inspection → proposal → review with a bounded transition budget. |
 | Explore candidates | `tree-search.js`, Python/Rust equivalents | Evaluate candidate plans before selecting one. |
 | Higher-level orchestration | `beyond-react.js`; Python `codeact.py`, `pipelines.py`, `multi_agent.py`, `hybrid_agent.py` | Planner/executor or Reflexion workflows with explicitly configured callbacks. |
@@ -899,7 +1009,8 @@ worktree directories and metadata stay local. The headless CLI profile format
 accepts the field for portability but does not manage VS Code database-backed
 worktrees.
 
-Before the first request for each chat session/provider, a login-only window opens without entering or submitting a prompt. Sign in if needed, then close that tab/window within the request timeout; the pending request proceeds in a new page using the same temporary login cookies. Later turns reuse that login. Cancellation during login sends no prompt.
+For browser-based web provider sign-in and request behavior, see the
+[automatic web provider host](README.md#howto-automatic-web-provider-browser-host).
 
 `vscode/` contains an extension host (`src/`), webview UI (`media/`), build scripts,
 manifest and tests. It launches the native Rust worker, not `LocalRuntime`'s Python
@@ -927,6 +1038,18 @@ the extension's existing native worker and snapshot storage, with no added packa
 dependency. See the [saved-session workflow](vscode/README.md#version-02-workspace-workflow).
 RabbitHole includes a native visual Workflow Designer in the **Agent Resources** activity bar, accessible through its **Workflow Designer** tab, from workflow resources or with **RabbitHole: Open Workflow Designer**. The **Resources** tab opens the resource manager. The designer's table and graph views edit the same model. It edits workspace and global `suite-tool-workflow/v2` workflows, and can edit/import n8n-native workflow JSON. n8n publishing uses the public REST API; the endpoint and API key are entered for each publish action and remain transient. Users choose whether to save an inactive draft or publish active. Native Suite tool workflows can run through the relay's versioned local SQLite library after preflight and explicit approval; the relay applies its tool allowlist and records an audited session. Global workflows persist across workspaces on the extension host. The Agent Multiplexer remains beside Agent Resources, with its separate task-flow visualization unchanged.
 The Agent Resources designer's **Draft Prompt** action sends a native Suite workflow prompt to the RabbitHole composer for review without starting a run. The relay adapter supports 1–16 native tool steps and executes dependency graphs in topological sequence; agent, skill and reviewer references remain prompt/orchestration metadata.
+Agent Resources stores a validated ontology with stable concept IDs, preferred terms, aliases, definitions and optional parent concepts. The VS Code resource editor offers mind-map and list views. The JavaScript SDK exports the ontology normalizer, term mapper and MCP service adapter; the headless CLI exposes `resources ontology`, `resources ontology-save` and an MCP stdio service through `resources mcp`. MCP clients can call `agent_ontology` and read `rabbithole://agent-resources/ontology`.
+
+```javascript
+const {ontology} = require('./codingagentlib/javascript');
+const schema = ontology.normalize({
+  format: ontology.FORMAT,
+  version: 1,
+  terms: [{id: 'incident', preferred: 'Incident', aliases: ['outage'], definition: 'An unexpected service disruption.'}],
+});
+const match = ontology.mapTerm(schema, 'outage'); // {conceptId: 'incident', ...}
+const mcp = ontology.mcpService(async () => schema); // tool + resource definitions
+```
 The headless CLI exposes `workflows edit` for revision-checked native workflow metadata, node, dependency-edge and step-order changes, and `workflows edit-n8n` for revision-checked n8n node and typed/branched connection edits from bounded JSON operation files; saves require the workflow hash from `workflows list` and local confirmation, and do not execute the definition. Raw n8n workflow JSON can also be validated and saved with `workflows save-n8n`, exported with `workflows export`, and published separately after explicit confirmation. Visual graph presentation remains in the editor.
 The separate **Agent Resources** Activity Bar view manages skills, agent personas,
 workflow definitions and native-tool defaults without opening the chat panel.
@@ -1065,7 +1188,7 @@ its own `EmbeddedAgent` tools: `svg_color` changes the fixed SVG circle and
 commands (`svg_color purple`, `rich_text Hello`) use a deterministic callback;
 configure the documented endpoint environment variables for natural-language chat.
 Python serves the page/provider bridge in every mode; Rust/Node execute their own
-tools. This example is separate from the extension pack and the 24 suite apps.
+tools. This example is a standalone UI integration and does not depend on the extension pack.
 
 The bottom panel shows model requests/responses, public steps and observations.
 JSON export retains page runs and document state. Events appear after each bounded
@@ -1102,8 +1225,10 @@ own dependencies; avoid manually copying selected internal files.
 | File | Environment / purpose | Needed when |
 | --- | --- | --- |
 | `embedded.js` | Browser script / Node; lightweight `EmbeddedAgent` | HTML assistant with registered tools; case A. |
+| `code-mode.js`, `code-mode.d.ts` | Portable bounded model/executor loop | Host-controlled Code Mode with separate model output and audit receipts. |
+| `structured-output.js`, `structured-output.d.ts` | Dynamic structured output with bounded validation and repair | No-tools model callback contract for caller-supplied schemas. |
 | `core.js` | Node / browser bundle; generic SDK loop | Policies, schema validation, budgets and stores; B. |
-| `guardrails.js` | Node / browser bundle; SDK guardrail checks and sanitizers | Custom phase checks, secret redaction and destructive-command rule. |
+| `guardrails.js` | Node / browser bundle; SDK guardrail checks and sanitizers | Custom phase checks, secret redaction, destructive-command rule, bounded untrusted-content triage and static artifact scanning, including bounded ZIP central-directory inspection. |
 | `contracts.js` | Core JSON/schema validators | Automatically loaded by generic core/extensions. |
 | `contracts-data.js` | Generated contract schema data | Required by validators; regenerate, do not hand-edit. |
 | `index.js` | CommonJS aggregate exports | Node convenience imports; not a raw HTML script. |
@@ -1120,11 +1245,18 @@ own dependencies; avoid manually copying selected internal files.
 | `independent-review.js` | Review checkpoint orchestration | Separate coding completion review. |
 | `integration.js` | Live named `ContextRegistry` | Current app/document state per turn; H. |
 | `tool-routing.js` | Progressive coding tool definitions | Reduce advertised schemas without granting new permissions. |
+| `tool-discovery.js`, `tool-discovery.d.ts` | Portable staged purpose-group catalogue discovery | List purpose groups, then filter and page current definitions for JavaScript hosts. |
+| `host-tools.js`, `host-tools.d.ts` | Trusted host callback adapter | Validate namespaced tool definitions and bounded JSON results for per-call host approval integrations. |
+| `tool-output-context.js`, `tool-output-context.d.ts` | Bounded redacted model-context projection and paged result reading | Preserve full receipts, optionally spill redacted output through a host callback, and page results through the built-in reader when configured. |
+| `workspace-backend.js`, `workspace-backend.d.ts` | Host-owned workspace lifecycle contract | Validate bounded argv execution requests, cancellation and receipts for a host-selected backend. |
+| `tool-output-context.js` | Bounded tool-result context projection and paging | Truncate oversized successful results with a digest and optional spill reference; add a policy-checked session reader when enabled. |
+| `stream-loop-guard.js`, `stream-loop-guard.d.ts` | Bounded incremental repeated-token-cycle detection | Reuse the same stream check as the generic core. |
 | `providers.js` | CommonJS provider transports/retry helper | Host configured OpenAI-compatible/Anthropic/Gemini/Ollama calls. |
-| `node-store.js` | Node filesystem session store | Durable generic sessions; H. |
+| `node-store.js` | Node filesystem session store | Shared JavaScript/Python/Rust directory sessions; H. |
 | `extensions.js` | Generic MCP/delegation adapters | Trusted remote tools or child agents; I. |
 | `mcp-transports.js` | Node JSON-RPC/stdio transport helpers | External MCP bridge with literal argv; I. |
-| `graph-memory.js` | Portable source-snapshot graph memory | Host-supplied project graph context; H. |
+| `graph-memory.js` | Portable source-snapshot graph memory | Host-supplied project graph context and bounded external references; H. |
+| `conversation-search.js` | BM25 session event and Wisper archive search | Search tool inputs/results and compacted history with source references. |
 | `mosaic.js` | Model role routing | Configured model-per-turn selection; J. |
 | `handoff.js` | Evidence-driven model handoff | Optional primary-to-continuation policy; J. |
 | `collaboration.js` | Advisory multi-model coordination | Explicit solver/critic consultation; J. |
@@ -1146,7 +1278,12 @@ runtime implementation modules, automatically composed by the coding entry point
 | --- | --- |
 | `agent.py`, `react.py`, `agent_runtime.py` | Coding next/submit/run, enhanced ReAct driver, actual workspace runtime; D. |
 | `core.py`, `embedded.py`, `adapters.py`, `coding.py` | Generic core, lightweight host API, migration and exclusive coding adapter; B/D. |
-| `guardrails.py` | Portable guardrail callbacks, secret redaction and destructive-command checks | Used by generic Python `create_agent`; exposed publicly. |
+| `code_mode.py` | Host-executor Code Mode loop with bounded model-facing output, audit events and explicit uncertain-cancellation errors. |
+| `browser_capability.py` | Session-scoped browser action boundary with per-action host approval and bounded untrusted observations. |
+| `host_tools.py` | Namespaced trusted host callbacks with schema validation, permission checks, cancellation, bounded JSON results and async generic-CoreAgent tool adapters. |
+| `managed_prompts.py` | Bounded async-capable managed prompt resolution boundary; provider transport and secrets remain host-owned. |
+| `guardrails.py` | Portable guardrail callbacks, secret redaction, destructive-command checks, bounded untrusted-content triage and static artifact scanning, including bounded ZIP central-directory inspection | Used by generic Python `create_agent`; exposed publicly. |
+| `conversation_search.py` | BM25 session event, Wisper message and compacted-history search | Search tool logs with bounded references and redacted previews; exposed as `codingagentlib.search_conversation`. |
 | `contracts.py`, `contracts_data.py` | Contract validators and generated types/schema data. |
 | `providers.py` | Provider adapters, retry, and native tool-use conversion; host model transport. |
 | `integration.py` | Named dynamic context sources; H. |
@@ -1162,7 +1299,7 @@ runtime implementation modules, automatically composed by the coding entry point
 | `agent_project_memory.py` | Persistent project memory integration. |
 | `project_knowledge.py`, `graph_query.py`, `source_imports.py` | Source-provenanced project ontology/graph creation, queries and import extraction. |
 | `agent_memory.py` | Coding working-memory retrieval/storage. |
-| `agent_memory_manager.py` | Long-term facts/lessons, lifecycle and scratchpad. |
+| `agent_memory_manager.py` | Long-term facts/lessons, tag frequencies, lifecycle and scratchpad. |
 | `agent_memory_architectures.py` | StructMem, egGENT, A-MEM, MAGMA and GAM layers. |
 | `agent_embeddings.py` | Optional local learned embedding backend; prepared model/dependencies required. |
 | `agent_navigation.py`, `code-navigation/` | Optional compiler-assisted navigation; trusted Node/TypeScript helper. |
@@ -1170,13 +1307,16 @@ runtime implementation modules, automatically composed by the coding entry point
 | `tool_library.py` | Reusable parameterized Python tools/targets. |
 | `agent_pyenv.py`, `agent_harness.py` | Managed uv/venv environments and structured script execution/library capture. |
 | `runtime_tools.py` | Portable SDK v1 (`CoreAgent`) tool adapters for generated scripts, `ScriptLibrary`, `PythonEnvironments`, `ToolLibrary`, and allowlisted programs. |
-| `agent_tool_discovery.py` | Tool definition discovery; does not execute or authorize tools. |
+| `agent_tool_discovery.py` | Staged purpose-group tool definition discovery; does not execute or authorize tools. |
+| `tool_output_context.py` | Bounded tool-result context projection, optional spill references, and redacted Unicode-character paging for retained results. |
+| `stream_loop_guard.py` | Incremental repeated-token-cycle detection for streamed model text. |
 | `agent_package.py` | Result ZIP creation, separate from completion. |
 | `extensions.py`, `mcp_transports.py` | Generic MCP/delegation plus transport implementations; I. |
 | `a2a.py` | Explicit agent-card/client/server/delegation helpers; I. |
 | `streaming.py` | SSE, AG-UI and ACP bridges; I. |
 | `otel_genai.py` | Trace context, public operation spans and export helpers; I. |
 | `mosaic.py`, `handoff.py`, `decision_model.py` | Model routing, handoff and advisory/gate callbacks; J. |
+| `tool_output_context.py` | Bounded model-facing tool-result projection, optional spill references, and redacted Unicode-character paging for retained results. |
 | `state_machine.py`, `tree_search.py` | Bounded state orchestration and candidate search; J. |
 | `codeact.py`, `pipelines.py`, `multi_agent.py`, `hybrid_agent.py` | Optional higher-level execution/planning/Reflexion composition; J. |
 | `__init__.py` | Internal Python subpackage marker. |
@@ -1212,7 +1352,7 @@ Rust fixtures are shared test inputs. Root `test_*.py`, JS `*-test.cjs`, Rust
 to import. A passing deterministic example does not establish live-model quality,
 provider availability or compatibility with every remote protocol implementation.
 
-<a id="howto-complete-source-file-index"></a>
+<a id="howto-automatic-web-provider-browser-host"></a>
 
 ### Automatic web provider browser host
 
@@ -1269,6 +1409,123 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 ```
 
 ### Complete source-file index
+- [javascript/host-tools.js](javascript/host-tools.js) — Validates trusted host tool adapter definitions, arguments and bounded JSON results.
+- [javascript/host-tools.d.ts](javascript/host-tools.d.ts) — Public types for trusted host tool adapter creation and invocation.
+- [javascript/managed-prompts.js](javascript/managed-prompts.js) — Host-callback boundary for bounded, version-pinned managed prompt resolution.
+- [javascript/managed-prompts-langfuse.js](javascript/managed-prompts-langfuse.js) — Optional bounded Langfuse REST adapter for versioned text and chat prompt retrieval.
+- [javascript/managed-prompts-langfuse.d.ts](javascript/managed-prompts-langfuse.d.ts) — Public types for the Langfuse managed-prompt adapter.
+- [javascript/managed-prompts-langsmith.js](javascript/managed-prompts-langsmith.js) — Optional bounded LangSmith adapter that extracts supported text/chat templates without deserializing stored LangChain objects.
+- [javascript/managed-prompts-langsmith.d.ts](javascript/managed-prompts-langsmith.d.ts) — Public types for the LangSmith managed-prompt adapter.
+- [javascript/managed-prompts-promptlayer.js](javascript/managed-prompts-promptlayer.js) — Optional bounded PromptLayer adapter for versioned provider-rendered prompt templates.
+- [javascript/managed-prompts-promptlayer.d.ts](javascript/managed-prompts-promptlayer.d.ts) — Public types for PromptLayer managed-prompt resolution.
+- [javascript/dbos-session-store.js](javascript/dbos-session-store.js) — DBOS durable-step adapter for the portable JavaScript session-store contract.
+- [javascript/dbos-session-store.d.ts](javascript/dbos-session-store.d.ts) — Public DBOS session operations and runtime types.
+- [javascript/prefect-session-store.js](javascript/prefect-session-store.js) — Prefect host-task adapter for the portable JavaScript session-store contract.
+- [javascript/prefect-session-store.d.ts](javascript/prefect-session-store.d.ts) — Public Prefect task and session-store types.
+- [javascript/restate-session-store.js](javascript/restate-session-store.js) — Restate named-step adapter for the portable JavaScript session-store contract.
+- [javascript/restate-session-store.d.ts](javascript/restate-session-store.d.ts) — Public Restate context, callback, and session-store types.
+- [javascript/temporal-session-store.js](javascript/temporal-session-store.js) — Temporal workflow Activity adapter for the portable JavaScript session-store contract.
+- [javascript/temporal-session-store.d.ts](javascript/temporal-session-store.d.ts) — Public Temporal Activity and session-store types.
+- [javascript/contracts-runtime.d.ts](javascript/contracts-runtime.d.ts) — Type declarations for the JavaScript runtime contract validator namespace.
+- [javascript/checks.d.ts](javascript/checks.d.ts) — Public types for declarative verification checks and recorded check history.
+- [javascript/acceptance.d.ts](javascript/acceptance.d.ts) — Public types for run-level acceptance rules and evidence results.
+- [javascript/planning.d.ts](javascript/planning.d.ts) — Public types for dependency-aware task plans and readiness analysis.
+- [javascript/context.d.ts](javascript/context.d.ts) — Public types for bounded context packing, conversation compaction, and snapshot recovery.
+- [javascript/loop.d.ts](javascript/loop.d.ts) — Public types for the transport-independent agent orchestration loop and evidence helpers.
+- [javascript/browser-capability.js](javascript/browser-capability.js) — Host-owned browser callbacks, bounded actions/observations and per-action approval.
+- [javascript/browser-capability.d.ts](javascript/browser-capability.d.ts) — Public types for browser capability callbacks and actions.
+- [javascript/desktop-capability.js](javascript/desktop-capability.js) — Host-owned desktop screenshot/input callbacks, bounded frame data and per-action approval.
+- [javascript/desktop-capability.d.ts](javascript/desktop-capability.d.ts) — Public desktop screenshot and input types.
+- [javascript/managed-prompts.d.ts](javascript/managed-prompts.d.ts) — Public types for managed prompt references and resolved content.
+- [python/browser_capability.py](python/browser_capability.py) — Async-capable browser capability callbacks with bounded results.
+- [python/host_tools.py](python/host_tools.py) — Async-capable trusted host tool callbacks, schema/permission checks, bounded JSON results, generic CoreAgent adapter definitions and optional async cleanup.
+- [python/directory_store.py](python/directory_store.py) — Private Python directory session store interoperable with JavaScript and Rust directory stores.
+- [python/desktop_capability.py](python/desktop_capability.py) — Async-capable desktop capture/input callbacks with bounded screenshot data and per-action approval.
+- [python/managed_prompts.py](python/managed_prompts.py) — Async-capable managed prompt resolver callback boundary.
+- [python/managed_prompts_langfuse.py](python/managed_prompts_langfuse.py) — Async Langfuse prompt API adapter over a bounded host-supplied HTTP transport.
+- [python/managed_prompts_langsmith.py](python/managed_prompts_langsmith.py) — Async LangSmith prompt commit adapter with inert manifest extraction and a bounded host-supplied HTTP transport.
+- [python/managed_prompts_promptlayer.py](python/managed_prompts_promptlayer.py) — Async PromptLayer prompt-template adapter over a bounded host-supplied HTTP transport.
+- [python/temporal_session_store.py](python/temporal_session_store.py) — Async Temporal Activity adapter for the Python generic CoreAgent session-store contract.
+- [python/prefect_session_store.py](python/prefect_session_store.py) — Async Prefect task adapter for the Python generic CoreAgent session-store contract.
+- [python/dbos_session_store.py](python/dbos_session_store.py) — Async CoreAgent session-store adapter that checkpoints host persistence callbacks through DBOS named steps.
+- [python/restate_session_store.py](python/restate_session_store.py) — Async CoreAgent session-store adapter that checkpoints host persistence callbacks through Restate journaled steps.
+- [rust/src/browser_capability.rs](rust/src/browser_capability.rs) — Synchronous host-owned browser capability and approval contract.
+- [rust/src/host_tools.rs](rust/src/host_tools.rs) — Synchronous trusted host tool callback registry with schema/permission checks, bounded JSON results and optional disposal.
+- [rust/src/desktop_capability.rs](rust/src/desktop_capability.rs) — Synchronous host-owned desktop capture/input and approval contract.
+- [rust/src/async_session_store.rs](rust/src/async_session_store.rs) — Awaitable Rust session-store contract and volatile async store for custom hosts.
+- [rust/src/temporal_session_store.rs](rust/src/temporal_session_store.rs) — Host-proxied Temporal Activity adapter for Rust's async session-store contract.
+- [rust/src/managed_prompts.rs](rust/src/managed_prompts.rs) — Synchronous managed-prompt resolver plus bounded Langfuse, LangSmith and PromptLayer host-transport adapters.
+- [vscode/src/managed-prompts.cjs](vscode/src/managed-prompts.cjs) — Generated VS Code/CLI copy of the canonical JavaScript SDK resolver boundary.
+- [vscode/src/managed-prompts-langfuse.cjs](vscode/src/managed-prompts-langfuse.cjs) — Generated VS Code/CLI copy of the optional canonical Langfuse prompt adapter.
+- [vscode/src/managed-prompts-langsmith.cjs](vscode/src/managed-prompts-langsmith.cjs) — Generated VS Code/CLI copy of the optional canonical LangSmith prompt adapter.
+- [vscode/src/managed-prompts-promptlayer.cjs](vscode/src/managed-prompts-promptlayer.cjs) — Generated VS Code/CLI copy of the optional canonical PromptLayer prompt adapter.
+- [vscode/src/langfuse-prompt-command.cjs](vscode/src/langfuse-prompt-command.cjs) — VS Code prompt for ephemeral credentials and reviewable Langfuse prompt drafts.
+- [vscode/src/langsmith-prompt-command.cjs](vscode/src/langsmith-prompt-command.cjs) — VS Code prompt for ephemeral credentials and reviewable LangSmith prompt drafts.
+- [vscode/src/promptlayer-prompt-command.cjs](vscode/src/promptlayer-prompt-command.cjs) — VS Code prompt for ephemeral credentials and reviewable PromptLayer prompt drafts.
+- [javascript/structured-output.js](javascript/structured-output.js) — Bounded, tool-free dynamic structured output against the SDK schema subset.
+- [javascript/structured-output.d.ts](javascript/structured-output.d.ts) — Public types for the dynamic structured output callback contract.
+- [python/structured_output.py](python/structured_output.py) — Portable Python structured output with bounded validation retries.
+- [rust/src/structured_output.rs](rust/src/structured_output.rs) — Portable Rust structured output with bounded validation retries.
+- [javascript/code-mode.d.ts](javascript/code-mode.d.ts) — Public types for the bounded Code Mode executor loop.
+- [javascript/code-mode.js](javascript/code-mode.js) — Host-executed Code Mode loop; only explicit model output enters future model requests.
+- [python/code_mode.py](python/code_mode.py) — Portable Python Code Mode loop with host-owned execution and audit callbacks.
+- [rust/src/code_mode.rs](rust/src/code_mode.rs) — Portable Rust Code Mode loop with a host-owned executor callback.
+- [javascript/session-wakeups.d.ts](javascript/session-wakeups.d.ts) — Public types for session-bound one-shot wakeup scheduling and claims.
+- [javascript/session-wakeups.js](javascript/session-wakeups.js) — Host-owned session wakeup validation with idempotent scheduling and separate claims.
+- [javascript/workspace-backend.d.ts](javascript/workspace-backend.d.ts) — Public types for bounded workspace backend lifecycle callbacks.
+- [javascript/workspace-backend.js](javascript/workspace-backend.js) — Host-owned workspace lifecycle contract and command receipt validation.
+- [javascript/host-tools.d.ts](javascript/host-tools.d.ts) — Types for trusted namespaced host callback tools.
+- [javascript/host-tools.js](javascript/host-tools.js) — Validates trusted host tool definitions and bounded JSON results.
+- [javascript/background-tasks.d.ts](javascript/background-tasks.d.ts) — Public types for bounded session-scoped background tool lifecycle callbacks.
+- [javascript/background-tasks.js](javascript/background-tasks.js) — Host-owned background job start, inspect and cancel contract.
+- [javascript/plan-approval.d.ts](javascript/plan-approval.d.ts) — Public types for content-bound plan decisions and permission ceilings.
+- [javascript/plan-approval.js](javascript/plan-approval.js) — Canonical plan digest, explicit decision and stale/permission checks.
+- [python/plan_approval.py](python/plan_approval.py) — Portable Python content-bound plan approval contract.
+- [rust/src/plan_approval.rs](rust/src/plan_approval.rs) — Portable Rust content-bound plan approval contract.
+- [vscode/src/plan-approval-host.cjs](vscode/src/plan-approval-host.cjs) — VS Code/CLI event-store adapter for current-plan approval and permission-ceiling checks.
+- [vscode/src/plan-approval.cjs](vscode/src/plan-approval.cjs) — Generated VS Code/CLI host copy of the canonical SDK plan-approval helper.
+- [javascript/peer-messaging.d.ts](javascript/peer-messaging.d.ts) — Public types for bounded callback-based and session-store-backed cross-session peer messaging.
+- [javascript/peer-messaging.js](javascript/peer-messaging.js) — Host-neutral peer mailbox validation, untrusted-message marking and leased session-store adapter.
+- [python/peer_messaging.py](python/peer_messaging.py) — Portable Python peer mailbox callbacks and leased session-store adapter.
+- [python/background_tasks.py](python/background_tasks.py) — Portable Python background task lifecycle and result validation.
+- [python/session_wakeups.py](python/session_wakeups.py) — Portable Python one-shot session wakeup scheduler contract.
+- [python/workspace_backend.py](python/workspace_backend.py) — Portable Python workspace backend lifecycle and bounded command contract.
+- [rust/src/peer_messaging.rs](rust/src/peer_messaging.rs) — Portable Rust peer mailbox callbacks and leased session-store adapter.
+- [rust/src/background_tasks.rs](rust/src/background_tasks.rs) — Portable Rust background task lifecycle and result validation.
+- [rust/src/session_wakeups.rs](rust/src/session_wakeups.rs) — Portable Rust one-shot session wakeup scheduler contract.
+- [rust/src/workspace_backend.rs](rust/src/workspace_backend.rs) — Portable Rust workspace backend lifecycle and bounded command contract.
+- [vscode/src/peer-mailbox-host.cjs](vscode/src/peer-mailbox-host.cjs) — VS Code/CLI native worker adapter with confirmed sends and bounded inbox tools.
+- [vscode/src/shared-peer-mailbox.cjs](vscode/src/shared-peer-mailbox.cjs) — Validates shared session revisions and appends confirmed cross-workspace peer messages without rewriting prior event pages.
+- [vscode/src/host-tool-discovery.cjs](vscode/src/host-tool-discovery.cjs) — Bounded schema search and progressive catalog selection for host-provided tools.
+- [vscode/src/peer-messaging.cjs](vscode/src/peer-messaging.cjs) — Generated VS Code/CLI host copy of the canonical SDK mailbox helper.
+- [vscode/src/background-tasks.cjs](vscode/src/background-tasks.cjs) — Generated VS Code/CLI host copy of the canonical SDK task lifecycle helper.
+- [vscode/src/background-command-host.cjs](vscode/src/background-command-host.cjs) — VS Code/CLI session-scoped, allowlisted command job runner with confirmation, bounded output and cancellation.
+- [vscode/src/background-command-supervisor.cjs](vscode/src/background-command-supervisor.cjs) — Detached owner for confirmed background commands with bounded persistent state and redacted terminal output.
+- [vscode/src/code-mode.cjs](vscode/src/code-mode.cjs) — Generated VS Code/CLI host copy of the canonical SDK Code Mode loop.
+- [vscode/src/code-mode-host.cjs](vscode/src/code-mode-host.cjs) — VS Code/CLI Code Mode host adapter using the workspace backend contract, separately approved trusted adapters and durable audit events.
+- [vscode/src/structured-output-host.cjs](vscode/src/structured-output-host.cjs) — Opt-in VS Code/CLI adapter for bounded nested structured output with a per-run model-call cap.
+- [vscode/src/structured-output.cjs](vscode/src/structured-output.cjs) — Generated VS Code/CLI host copy of the canonical SDK structured-output helper.
+- [vscode/src/session-wakeup-host.cjs](vscode/src/session-wakeup-host.cjs) — VS Code/CLI native event-store scheduler with durable one-shot claims and user-only wake notifications.
+- [vscode/src/session-wakeups.cjs](vscode/src/session-wakeups.cjs) — Generated VS Code/CLI host copy of the canonical SDK wakeup contract.
+- [vscode/src/workspace-backend.cjs](vscode/src/workspace-backend.cjs) — Generated VS Code/CLI host copy of the canonical SDK workspace backend contract.
+- [javascript/plan-approval.d.ts](javascript/plan-approval.d.ts) — Public types for content-bound plan decisions and permission ceilings.
+- [javascript/plan-approval.js](javascript/plan-approval.js) — Canonical plan digest, explicit decision and stale/permission checks.
+- [python/plan_approval.py](python/plan_approval.py) — Portable Python content-bound plan approval contract.
+- [rust/src/plan_approval.rs](rust/src/plan_approval.rs) — Portable Rust content-bound plan approval contract.
+- [AGENT-FLEETS.md](AGENT-FLEETS.md) — JavaScript fleet/pod orchestration, optional Docker command isolation, and Agent Trail contract and limitations.
+- [javascript/agent-fleet.d.ts](javascript/agent-fleet.d.ts) — Public types for bounded agent fleets, trails, and optional Docker command isolation.
+- [javascript/agent-fleet.js](javascript/agent-fleet.js) — Host-neutral fleet/pod runner, hash-chained trail utilities, and opt-in Docker command adapter.
+- [vscode/src/agent-fleet-store.cjs](vscode/src/agent-fleet-store.cjs) — Bounded workspace and global JSON fleet-definition stores shared by the VS Code extension and CLI.
+- [python/agent_fleet.py](python/agent_fleet.py) — Bounded Python SDK fleet runner, hash-chained trails and opt-in Docker command adapter.
+- [rust/src/agent_fleet.rs](rust/src/agent_fleet.rs) — Bounded Rust callback fleets, portable hash-chained trails and an opt-in Docker command adapter.
+- [javascript/ontology.d.ts](javascript/ontology.d.ts) — Types for portable, bounded Coding Agent resource ontologies.
+- [javascript/ontology.js](javascript/ontology.js) — Normalization, lookup, term mapping and MCP service for resource ontologies.
+- [javascript/ontology-mcp.js](javascript/ontology-mcp.js) — Stdio JSON-RPC host for the inert agent-resource ontology MCP service.
+- [javascript/ontology-mcp.d.ts](javascript/ontology-mcp.d.ts) — TypeScript declarations for the ontology MCP stdio host.
+- [vscode/src/agent-trails.cjs](vscode/src/agent-trails.cjs) — VS Code and CLI adapter that converts native session events into bounded, metadata-only Agent Trails and verifies exported trails.
+- [vscode/src/agent-fleet.cjs](vscode/src/agent-fleet.cjs) — Generated VS Code host copy of the canonical SDK fleet and Docker isolation module.
+- [vscode/test/agent-ontology.test.cjs](vscode/test/agent-ontology.test.cjs) — Ontology term validation, profile round-trip, global storage migration, CLI mapping and MCP tool/resource checks.
+- [vscode/test/agent-fleets.test.cjs](vscode/test/agent-fleets.test.cjs) — Fleet definition validation, role-setting round trips, workspace/global storage boundaries, CLI persistence and fleet selection.
 - [EXAMPLES-PLAYBOOK.md](EXAMPLES-PLAYBOOK.md) — Ordered instructions for runnable SDK and extension examples.
 - [examples/skills/project-discovery/SKILL.md](examples/skills/project-discovery/SKILL.md) — Reusable read-only codebase discovery procedure.
 - [examples/flow_support.py](examples/flow_support.py) — Prompt asset loading and model callback instruction composition for examples.
@@ -1307,10 +1564,12 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/test/web-browser.test.cjs](vscode/test/web-browser.test.cjs) — Real local browser fixtures for submission and cancellation.
 
 - [vscode/src/configmanager.cjs](vscode/src/configmanager.cjs) — Configuration archive exchange or isolated qualification.
+- [vscode/src/configmanager-mcp.cjs](vscode/src/configmanager-mcp.cjs) — Validates fixed ConfigManager recipe MCP server IDs and local binaries, then manages trusted stdio connections and tool discovery.
+- [vscode/test/configmanager-mcp.test.cjs](vscode/test/configmanager-mcp.test.cjs) — ConfigManager recipe MCP validation, trust, binary inspection, idempotent connection and build-required behavior.
 - [vscode/src/agent-profile.cjs](vscode/src/agent-profile.cjs) — Versioned ontology, semantic workflow, preferred resource validation, new-run permission defaults, worktree storage preference, configuration capture and model-context formatting for VS Code profiles.
 - [vscode/src/agent-profile-builder.cjs](vscode/src/agent-profile-builder.cjs) — Bounded, tool-free profile drafting, permission defaults and resource-reference validation.
 - [vscode/src/agent-profile-view.cjs](vscode/src/agent-profile-view.cjs) — CSP-restricted dedicated VS Code Agent Profile editor view.
-- [vscode/src/remote-workspace-store.cjs](vscode/src/remote-workspace-store.cjs) — HTTP document adapters, additive v1/v2/v3 manifests, immutable shared records and a conditional coordination-head CAS primitive for Qdrant, OpenSearch and Elasticsearch.
+- [vscode/src/remote-workspace-store.cjs](vscode/src/remote-workspace-store.cjs) — HTTP document adapters, additive v1/v2/v3 manifests, immutable shared records and a conditional coordination-head CAS primitive for Qdrant, SurrealDB, OpenSearch and Elasticsearch.
 - [vscode/test/remote-workspace-store-coordination.test.cjs](vscode/test/remote-workspace-store-coordination.test.cjs) — Additive v1/v2/v3 schema, provider-specific coordination-head CAS, fencing, transition, conflict and ambiguous-readback tests.
 - [vscode/src/workspace-sync.cjs](vscode/src/workspace-sync.cjs) — Bounded workspace mirroring, migration, conflict handling and database-first native file commits.
 - [vscode/src/shared-workspace-filesystem.cjs](vscode/src/shared-workspace-filesystem.cjs) — Optional VS Code virtual filesystem that reads shared revisions and commits editor writes before updating the local mirror.
@@ -1341,7 +1600,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/src/multiplexer-cli.cjs](vscode/src/multiplexer-cli.cjs) — Bounded external CLI process runner using literal arguments, cancellation and output caps.
 - [vscode/src/multiplexer-cli-supervisor.cjs](vscode/src/multiplexer-cli-supervisor.cjs) — Detached per-task process owner, private control socket, bounded redacted runtime journal and extension-host reattachment.
 - [vscode/src/multiplexer-cli-terminal.cjs](vscode/src/multiplexer-cli-terminal.cjs) — Optional VS Code integrated terminal runner, lifecycle reconciliation and focus/stop actions for interactive CLI tasks.
-- [vscode/src/multiplexer-browser.cjs](vscode/src/multiplexer-browser.cjs) — Task-scoped Playwright browser tools and bounded workspace flow recording/replay, per-action approval, persisted native receipts, multimodal screenshot artifacts, context lifecycle and validated ConfigManager flow archive hooks.
+- [vscode/src/multiplexer-browser.cjs](vscode/src/multiplexer-browser.cjs) — Task-scoped Playwright browser tools (including bounded key presses and back/forward history), bounded workspace flow recording/replay, per-action approval, persisted native receipts, multimodal screenshot artifacts, context lifecycle and validated ConfigManager flow archive hooks.
 - [vscode/src/multiplexer-board-tools.cjs](vscode/src/multiplexer-board-tools.cjs) — Versioned, bounded native tool schemas and validation for task-board list/search, task detail reads, conflict-checked draft proposals, proposer-scoped draft updates, task handoffs and attributed discussion comments.
 - [vscode/src/multiplexer-mcp-bridge.cjs](vscode/src/multiplexer-mcp-bridge.cjs) — Local stdio MCP server, private token-authenticated IPC bridge to VS Code host board tools, direct headless local-board provider, and CLI identity/receipt lifecycle.
 - [vscode/src/multiplexer-model.cjs](vscode/src/multiplexer-model.cjs) — Bounded task schema, lifecycle transitions, and safe visual flow mapping.
@@ -1354,7 +1613,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/src/software-factory-planning.cjs](vscode/src/software-factory-planning.cjs) — Three-round no-tools spec planning, requirement coverage, unresolved questions and draft-only task import validation.
 - [vscode/src/software-factory-run.cjs](vscode/src/software-factory-run.cjs) — Private revision-guarded factory manifests, DAG snapshots, requirement coverage, authorization evidence and the pinned task executable intersection.
 - [vscode/src/software-factory-artifacts.cjs](vscode/src/software-factory-artifacts.cjs) — Bounded Git bundle creation, exact-ref/prerequisite verification, pack object accounting and isolated no-checkout import for shared factory runs.
-- [vscode/src/software-factory-sandbox.cjs](vscode/src/software-factory-sandbox.cjs) — Linux Bubblewrap command execution for prepared Multiplexer worktrees and factory verification checks, with resolved executable evidence and fail-closed platform checks.
+- [vscode/src/software-factory-sandbox.cjs](vscode/src/software-factory-sandbox.cjs) — Linux Bubblewrap execution for Code Mode and prepared Multiplexer worktrees/factory checks, with resolved executable evidence and fail-closed platform checks.
 - [vscode/src/software-factory-ui.cjs](vscode/src/software-factory-ui.cjs) — Board-aware VS Code factory menu choices; shared boards expose planning, draft import and read-only validation while local boards retain the complete run pipeline.
 - [vscode/src/task-worktrees.cjs](vscode/src/task-worktrees.cjs) — Explicit local Git worktree preparation, bounded status/diff inspection, committed candidate path inspection, clean merge and safe close operations.
 - [vscode/test/multiplexer-browser.cjs](vscode/test/multiplexer-browser.cjs) — Chromium task configuration, launch and responsive-layout check.
@@ -1391,7 +1650,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/media/playbook/workflow-designer.png](vscode/media/playbook/workflow-designer.png) — Installed VS Code screenshot of Workflow Designer.
 
 
-Inventory: **662 existing nonignored SDK files**, including examples, documentation,
+Inventory: **820 existing nonignored SDK files**, including examples, documentation,
 fixtures and tests; build/cache/session artifacts are excluded. Each is listed
 below. Counts include the optional extension pack; importing the core does not
 load all these files.
@@ -1449,7 +1708,6 @@ packaging support. No integration requires you to load this whole index.
 | --- | --- |
 | [LICENSE](LICENSE) | License / source or distribution housekeeping |
 | [README.md](README.md) | Usage or design documentation; not executable |
-| [apps.md](apps.md) | Per-app native views, editor tools, scripts, services and integration requirements |
 | [CODING_GUIDE.md](CODING_GUIDE.md) | SDK coding and project-knowledge guide |
 | [FEATURES.md](FEATURES.md) | Feature assessment, runtime review integration or acceptance tests |
 | [INTEGRATION.md](INTEGRATION.md) | SDK host integration framework and lifecycle |
@@ -1470,6 +1728,7 @@ packaging support. No integration requires you to load this whole index.
 | [test_beyond_react.py](test_beyond_react.py) | Test / fixture: test beyond react |
 | [test_command_resolution.py](test_command_resolution.py) | Test / fixture: test command resolution |
 | [test_core.py](test_core.py) | Test / fixture: portable core and tool-budget conformance |
+| [test_agent_fleet.py](test_agent_fleet.py) | Test / fixture: portable fleet definitions, callback binding and Agent Trail verification |
 | [test_embedded.py](test_embedded.py) | Test / fixture: test embedded |
 | [test_graph_query.py](test_graph_query.py) | Test / fixture: test graph query |
 | [test_handoff.py](test_handoff.py) | Test / fixture: test handoff |
@@ -1506,7 +1765,13 @@ packaging support. No integration requires you to load this whole index.
 | --- | --- |
 | [conformance/core-v1.json](conformance/core-v1.json) | Shared cross-language protocol fixture |
 | [conformance/tool-budgets-v1.json](conformance/tool-budgets-v1.json) | Shared cross-language per-tool, total and exact-repeat budget cases |
-| [conformance/loop-detection-v1.json](conformance/loop-detection-v1.json) | Shared cross-language repeated-call, repeated-result, alternating-call and nudge cases |
+| [conformance/loop-detection-v1.json](conformance/loop-detection-v1.json) | Shared cross-language repeated-call, repeated-result, alternating-call, repeated-response and nudge cases |
+| [conformance/conversation-search-v1.json](conformance/conversation-search-v1.json) | Shared BM25 ranking, compacted event, message and secret-preview checks |
+| [conformance/tool-discovery-v1.json](conformance/tool-discovery-v1.json) | Shared query ranking, exact-name lookup and bounded page checks |
+| [conformance/stream-loop-guard-v1.json](conformance/stream-loop-guard-v1.json) | Shared cross-language chunk-boundary, repetition-threshold and near-match cases |
+| [conformance/session-store-directory-v1.json](conformance/session-store-directory-v1.json) | Shared directory-session filename hash, lease and snapshot layout contract |
+| [conformance/temporal-session-store-v1.json](conformance/temporal-session-store-v1.json) | Shared Temporal Activity request, revision, idempotency and snapshot contract |
+| [conformance/restate-session-store-v1.json](conformance/restate-session-store-v1.json) | Shared Restate named-step, revision, idempotency and snapshot contract |
 | [conformance/guardrails-v1.json](conformance/guardrails-v1.json) | Shared cross-language phase, fail-closed, redaction and destructive-action cases |
 | [conformance/fixtures/mcp_server.py](conformance/fixtures/mcp_server.py) | Shared cross-language protocol fixture |
 | [conformance/graph-query-v1.json](conformance/graph-query-v1.json) | Shared cross-language protocol fixture |
@@ -1524,6 +1789,8 @@ packaging support. No integration requires you to load this whole index.
 | --- | --- |
 | [examples/dynamic-editor.cjs](examples/dynamic-editor.cjs) | Runnable integration example: dynamic editor |
 | [examples/dynamic_context.py](examples/dynamic_context.py) | Runnable integration example: dynamic context |
+| [examples/desktop-capability.cjs](examples/desktop-capability.cjs) | Simulated desktop capability host; no OS input is sent |
+| [examples/desktop-cli-adapter.cjs](examples/desktop-cli-adapter.cjs) | Simulated CLI driver module; no OS input is sent |
 | [examples/embedded.cjs](examples/embedded.cjs) | Runnable integration example: embedded |
 | [examples/embedded.py](examples/embedded.py) | Runnable integration example: embedded |
 | [examples/javascript-agent.cjs](examples/javascript-agent.cjs) | Runnable integration example: javascript agent |
@@ -1561,6 +1828,18 @@ packaging support. No integration requires you to load this whole index.
 | [javascript/core-test.cjs](javascript/core-test.cjs) | Test / fixture: portable core and tool-budget conformance |
 | [javascript/core.d.ts](javascript/core.d.ts) | TypeScript declarations; corresponding API type support |
 | [javascript/core.js](javascript/core.js) | Runtime module; see language reference above: core |
+| [javascript/conversation-search.d.ts](javascript/conversation-search.d.ts) | TypeScript declarations; source-indexed BM25 conversation search results |
+| [javascript/conversation-search.js](javascript/conversation-search.js) | Runtime module; BM25 search across session events and Wisper archive records |
+| [javascript/tool-discovery.d.ts](javascript/tool-discovery.d.ts) | TypeScript declarations for portable tool catalog search |
+| [javascript/tool-discovery.js](javascript/tool-discovery.js) | Runtime module; bounded, read-only staged purpose-group tool lookup |
+| [javascript/host-tools.js](javascript/host-tools.js) | Runtime module; validates namespaced trusted host callbacks and bounded results |
+| [javascript/host-tools.d.ts](javascript/host-tools.d.ts) | TypeScript declarations for host tool adapter instances |
+| [javascript/tool-output-context.js](javascript/tool-output-context.js) | Runtime module; bounded tool-result projection, optional spill references, and redacted Unicode-character paging |
+| [javascript/tool-output-context.d.ts](javascript/tool-output-context.d.ts) | TypeScript declarations for bounded tool-output projection and paging |
+| [javascript/workspace-backend.js](javascript/workspace-backend.js) | Runtime module; host-owned workspace backend lifecycle and bounded command receipt validation |
+| [javascript/workspace-backend.d.ts](javascript/workspace-backend.d.ts) | TypeScript declarations for workspace backend lifecycle callbacks |
+| [javascript/stream-loop-guard.d.ts](javascript/stream-loop-guard.d.ts) | TypeScript declarations for incremental streamed-content loop detection |
+| [javascript/stream-loop-guard.js](javascript/stream-loop-guard.js) | Runtime module; bounded incremental repeated-token-cycle detection |
 | [javascript/embedded-test.cjs](javascript/embedded-test.cjs) | Test / fixture: embedded test |
 | [javascript/embedded.d.ts](javascript/embedded.d.ts) | TypeScript declarations; corresponding API type support |
 | [javascript/embedded.js](javascript/embedded.js) | Runtime module; see language reference above: embedded |
@@ -1569,9 +1848,9 @@ packaging support. No integration requires you to load this whole index.
 | [javascript/extensions.d.ts](javascript/extensions.d.ts) | TypeScript declarations; corresponding API type support |
 | [javascript/extensions.js](javascript/extensions.js) | Runtime module; see language reference above: extensions |
 | [javascript/guardrails.d.ts](javascript/guardrails.d.ts) | TypeScript declarations for guardrail phases, decisions and helpers |
-| [javascript/guardrails.js](javascript/guardrails.js) | Runtime module; portable guardrail phases, secret redaction and destructive-command checks |
+| [javascript/guardrails.js](javascript/guardrails.js) | Runtime module; portable guardrail phases, secret redaction, destructive-command checks, bounded untrusted-content triage and static artifact scanning |
 | [javascript/graph-memory.d.ts](javascript/graph-memory.d.ts) | TypeScript declarations; corresponding API type support |
-| [javascript/graph-memory.js](javascript/graph-memory.js) | Runtime module; see language reference above: graph memory |
+| [javascript/graph-memory.js](javascript/graph-memory.js) | Runtime module; source graph and bounded external reference ingestion |
 | [javascript/graph-query-test.cjs](javascript/graph-query-test.cjs) | Test / fixture: graph query test |
 | [javascript/graph-store-test.cjs](javascript/graph-store-test.cjs) | Test / fixture: graph store test |
 | [javascript/handoff-test.cjs](javascript/handoff-test.cjs) | Test / fixture: handoff test |
@@ -1635,6 +1914,8 @@ packaging support. No integration requires you to load this whole index.
 | [python/agent_acceptance.py](python/agent_acceptance.py) | Runtime module; see language reference above: agent acceptance |
 | [python/agent_checks.py](python/agent_checks.py) | Runtime module; see language reference above: agent checks |
 | [python/agent_context.py](python/agent_context.py) | Runtime module; see language reference above: agent context |
+| [python/collaboration.py](python/collaboration.py) | Runtime module; bounded async solver/critic consultations for host-owned Python providers |
+| [rust/src/collaboration.rs](rust/src/collaboration.rs) | Runtime module; bounded solver/critic consultations for host-owned Rust providers |
 | [python/agent_edits.py](python/agent_edits.py) | Runtime module; see language reference above: agent edits |
 | [python/agent_embeddings.py](python/agent_embeddings.py) | Runtime module; see language reference above: agent embeddings |
 | [python/agent_harness.py](python/agent_harness.py) | Runtime module; see language reference above: agent harness |
@@ -1642,7 +1923,7 @@ packaging support. No integration requires you to load this whole index.
 | [python/agent_instructions.py](python/agent_instructions.py) | Runtime module; see language reference above: agent instructions |
 | [python/agent_memory.py](python/agent_memory.py) | Runtime module; see language reference above: agent memory |
 | [python/agent_memory_architectures.py](python/agent_memory_architectures.py) | Runtime module; see language reference above: agent memory architectures |
-| [python/agent_memory_manager.py](python/agent_memory_manager.py) | Runtime module; see language reference above: agent memory manager |
+| [python/agent_memory_manager.py](python/agent_memory_manager.py) | Runtime module; long-term memory plus bounded workspace tag-frequency access |
 | [python/agent_navigation.py](python/agent_navigation.py) | Runtime module; see language reference above: agent navigation |
 | [python/agent_package.py](python/agent_package.py) | Runtime module; see language reference above: agent package |
 | [python/agent_parallel.py](python/agent_parallel.py) | Runtime module; see language reference above: agent parallel |
@@ -1653,7 +1934,10 @@ packaging support. No integration requires you to load this whole index.
 | [python/agent_review.py](python/agent_review.py) | Runtime module; see language reference above: agent review |
 | [python/agent_runtime.py](python/agent_runtime.py) | Runtime module; see language reference above: agent runtime |
 | [python/agent_skills.py](python/agent_skills.py) | Runtime module; see language reference above: agent skills |
-| [python/agent_tool_discovery.py](python/agent_tool_discovery.py) | Runtime module; see language reference above: agent tool discovery |
+| [python/agent_tool_discovery.py](python/agent_tool_discovery.py) | Runtime module; see language reference above: staged purpose-group agent tool discovery |
+| [python/tool_output_context.py](python/tool_output_context.py) | Runtime module; bounded successful tool-result projection, optional spill references, and redacted Unicode-character paging for retained results |
+| [python/workspace_backend.py](python/workspace_backend.py) | Runtime module; host-owned workspace backend lifecycle and bounded command receipt validation |
+| [python/stream_loop_guard.py](python/stream_loop_guard.py) | Runtime module; bounded incremental repeated-token-cycle detection |
 | [python/agent_verification.py](python/agent_verification.py) | Runtime module; see language reference above: agent verification |
 | [python/agent_workflows.py](python/agent_workflows.py) | Runtime module; see language reference above: agent workflows |
 | [python/code-navigation/package-lock.json](python/code-navigation/package-lock.json) | Package/build manifest or pinned dependency lock |
@@ -1668,7 +1952,7 @@ packaging support. No integration requires you to load this whole index.
 | [python/embedded.py](python/embedded.py) | Runtime module; see language reference above: embedded |
 | [python/extensions.py](python/extensions.py) | Runtime module; see language reference above: extensions |
 | [python/graph_query.py](python/graph_query.py) | Runtime module; see language reference above: graph query |
-| [python/guardrails.py](python/guardrails.py) | Runtime module; portable guardrail phases, secret redaction and destructive-command checks |
+| [python/guardrails.py](python/guardrails.py) | Runtime module; portable guardrail phases, secret redaction, destructive-command checks, bounded untrusted-content triage and static artifact scanning |
 | [python/handoff.py](python/handoff.py) | Runtime module; see language reference above: handoff |
 | [python/hybrid_agent.py](python/hybrid_agent.py) | Runtime module; see language reference above: hybrid agent |
 | [python/integration.py](python/integration.py) | Runtime module; see language reference above: integration |
@@ -1677,19 +1961,21 @@ packaging support. No integration requires you to load this whole index.
 | [python/multi_agent.py](python/multi_agent.py) | Runtime module; see language reference above: multi agent |
 | [python/otel_genai.py](python/otel_genai.py) | Runtime module; see language reference above: otel genai |
 | [python/pipelines.py](python/pipelines.py) | Runtime module; see language reference above: pipelines |
-| [python/project_knowledge.py](python/project_knowledge.py) | Runtime module; see language reference above: project knowledge |
+| [python/project_knowledge.py](python/project_knowledge.py) | Runtime module; worktree graph, external references and optional SuiteDB snapshots |
 | [python/profile_storage.py](python/profile_storage.py) | Portable Agent Profile worktree backend validation and host session-store selection |
 | [python/providers.py](python/providers.py) | Runtime module; see language reference above: providers |
 | [python/react.py](python/react.py) | Runtime module; see language reference above: react |
 | [python/runtime_tools.py](python/runtime_tools.py) | Runtime module; see language reference above: runtime tools |
 | [python/source_imports.py](python/source_imports.py) | Runtime module; see language reference above: source imports |
 | [python/sqlite_store.py](python/sqlite_store.py) | Runtime module; see language reference above: sqlite store |
+| [python/directory_store.py](python/directory_store.py) | Runtime module; shared private directory session store interoperable with JavaScript and Rust |
 | [python/state_machine.py](python/state_machine.py) | Runtime module; see language reference above: state machine |
 | [python/streaming.py](python/streaming.py) | Runtime module; see language reference above: streaming |
 | [python/tool_library.py](python/tool_library.py) | Runtime module; see language reference above: tool library |
 | [python/tree_search.py](python/tree_search.py) | Runtime module; see language reference above: tree search |
 | [python/workspace_lock.py](python/workspace_lock.py) | Runtime module; see language reference above: workspace lock |
 | [python/wisper.py](python/wisper.py) | Runtime module; Wisper v1/v2 validation, migration, transcript, branch and session projection |
+| [python/conversation_search.py](python/conversation_search.py) | Runtime module; BM25 search over session events, messages and compacted history |
 
 <a id="howto-rust-crate-native-worker-examples-and-tests"></a>
 
@@ -1706,21 +1992,29 @@ packaging support. No integration requires you to load this whole index.
 | [rust/examples/ui.html](rust/examples/ui.html) | Runnable integration example: ui |
 | [rust/examples/ui.rs](rust/examples/ui.rs) | Runnable integration example: ui |
 | [rust/src/a2a.rs](rust/src/a2a.rs) | Runtime module; A2A server, client, and AgentCard builder |
+| [rust/src/acceptance.rs](rust/src/acceptance.rs) | Runtime module; validated JSON-pointer postconditions over recorded tool results |
 | [rust/src/beyond_react.rs](rust/src/beyond_react.rs) | Runtime module; see language reference above: beyond react |
 | [rust/src/bin/codingagent-worker.rs](rust/src/bin/codingagent-worker.rs) | Runtime module; see language reference above: codingagent worker |
 | [rust/src/bin/rabbithole-tui.rs](rust/src/bin/rabbithole-tui.rs) | Optional Ratatui terminal workbench for RabbitHole CLI views |
 | [rust/src/contracts.rs](rust/src/contracts.rs) | Runtime module; see language reference above: contracts |
 | [rust/src/contracts_data.rs](rust/src/contracts_data.rs) | Protocol/contract data; generated copies must stay synchronized |
+| [rust/src/conversation_search.rs](rust/src/conversation_search.rs) | Runtime module; BM25 search over session events, messages and compacted history |
+| [rust/src/code_mode.rs](rust/src/code_mode.rs) | Runtime module; bounded model/executor loop with host-owned execution |
+| [rust/src/tool_discovery.rs](rust/src/tool_discovery.rs) | Runtime module; staged catalogue search plus native-worker progressive advertisement with pending-turn name checks |
+| [rust/src/tool_output_context.rs](rust/src/tool_output_context.rs) | Runtime module; bounded successful tool-result projection, optional spill references, and redacted Unicode-character paging for retained results |
+| [rust/src/workspace_backend.rs](rust/src/workspace_backend.rs) | Runtime module; host-owned workspace backend lifecycle and bounded command receipt validation |
+| [rust/src/stream_loop_guard.rs](rust/src/stream_loop_guard.rs) | Runtime module; bounded incremental repeated-token-cycle detection |
 | [rust/src/core.rs](rust/src/core.rs) | Runtime module; see language reference above: core |
 | [rust/src/edits.rs](rust/src/edits.rs) | Runtime module; see language reference above: edits |
 | [rust/src/embedded.rs](rust/src/embedded.rs) | Runtime module; see language reference above: embedded |
 | [rust/src/extensions.rs](rust/src/extensions.rs) | Runtime module; see language reference above: extensions |
 | [rust/src/graph_memory.rs](rust/src/graph_memory.rs) | Runtime module; see language reference above: graph memory |
-| [rust/src/guardrails.rs](rust/src/guardrails.rs) | Runtime module; guardrail callback contracts, secret redaction and destructive-command checks |
+| [rust/src/guardrails.rs](rust/src/guardrails.rs) | Runtime module; guardrail callback contracts, secret redaction, destructive-command checks, bounded untrusted-content triage and static artifact scanning |
+| [rust/src/history_context.rs](rust/src/history_context.rs) | Runtime module; opt-in bounded model-history projection with retained offsets and omitted ranges |
 | [rust/src/handoff.rs](rust/src/handoff.rs) | Runtime module; see language reference above: handoff |
 | [rust/src/instructions.rs](rust/src/instructions.rs) | Runtime module; see language reference above: instructions |
 | [rust/src/integration.rs](rust/src/integration.rs) | Runtime module; see language reference above: integration |
-| [rust/src/knowledge.rs](rust/src/knowledge.rs) | Runtime module; see language reference above: knowledge |
+| [rust/src/knowledge.rs](rust/src/knowledge.rs) | Runtime module; native worktree graph, external references, web provenance and optional SuiteDB snapshots |
 | [rust/src/lib.rs](rust/src/lib.rs) | Runtime module; see language reference above: lib |
 | [rust/src/mcp_stdio.rs](rust/src/mcp_stdio.rs) | Runtime module; see language reference above: mcp stdio |
 | [rust/src/mosaic.rs](rust/src/mosaic.rs) | Runtime module; see language reference above: mosaic |
@@ -1739,8 +2033,11 @@ packaging support. No integration requires you to load this whole index.
 | [rust/tests/command_resolution.rs](rust/tests/command_resolution.rs) | Test / fixture: command resolution |
 | [rust/tests/command_resolution_windows.rs](rust/tests/command_resolution_windows.rs) | Test / fixture: command resolution windows |
 | [rust/tests/core.rs](rust/tests/core.rs) | Test / fixture: portable core and tool-budget conformance |
+| [rust/tests/agent_fleet.rs](rust/tests/agent_fleet.rs) | Test / fixture: portable fleet definitions, callback binding and Agent Trail verification |
 | [rust/tests/embedded.rs](rust/tests/embedded.rs) | Test / fixture: embedded |
 | [rust/tests/fixtures/task-planning.json](rust/tests/fixtures/task-planning.json) | Test / fixture: task planning |
+| [testdata/agent-trail-v1.json](testdata/agent-trail-v1.json) | Test / fixture: cross-SDK canonical Agent Trail verification |
+| [testdata/agent-trail-session-export-v1.json](testdata/agent-trail-session-export-v1.json) | Test / fixture: VS Code native-session Agent Trail export verified by all SDKs |
 | [rust/tests/graph_query.rs](rust/tests/graph_query.rs) | Test / fixture: graph query |
 | [rust/tests/handoff.rs](rust/tests/handoff.rs) | Test / fixture: handoff |
 | [rust/tests/integration.rs](rust/tests/integration.rs) | Test / fixture: integration |
@@ -1803,7 +2100,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/media/rag.svg](vscode/media/rag.svg) | Extension Activity Bar icon: RAG integrations |
 | [vscode/media/workflow-designer.css](vscode/media/workflow-designer.css) | Theme-aware table/graph editor, dependency edges and step inspector for native Suite and n8n workflows |
 | [vscode/media/workflow-designer.js](vscode/media/workflow-designer.js) | Agent Resources table/graph editing, native Suite validation, n8n JSON import/export and explicit execution/publish actions |
-| [vscode/media/project-memory-ui.js](vscode/media/project-memory-ui.js) | Extension webview UI: project memory ui |
+| [vscode/media/project-memory-ui.js](vscode/media/project-memory-ui.js) | Extension webview UI: project notes, graph references, SuiteDB snapshot/restore |
 | [vscode/media/project-memory.css](vscode/media/project-memory.css) | Extension webview UI: project memory |
 | [vscode/media/specification-ui.js](vscode/media/specification-ui.js) | Extension webview UI: specification ui |
 | [vscode/media/specification.css](vscode/media/specification.css) | Extension webview UI: specification |
@@ -1821,7 +2118,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/scripts/check-binary.cjs](vscode/scripts/check-binary.cjs) | Extension build/check/benchmark utility |
 | [vscode/scripts/download-vscode-test.cjs](vscode/scripts/download-vscode-test.cjs) | Download stable VS Code into a temporary cache and export executable/CLI paths for installed-artifact checks |
 | [vscode/scripts/release-provenance.cjs](vscode/scripts/release-provenance.cjs) | Deterministic Git-visible identity for the VSIX source tree, canonical JavaScript helper inputs, Rust crate and exact artifact bytes |
-| [vscode/scripts/sync-codeix-default-skills.cjs](vscode/scripts/sync-codeix-default-skills.cjs) | Reproducibly sync or check the pinned-MIT codeiX offline skill snapshot from the server seed |
+| [vscode/scripts/sync-codeix-default-skills.cjs](vscode/scripts/sync-codeix-default-skills.cjs) | Reproducibly sync or check the pinned-MIT browser-agent offline skill snapshot from the server seed |
 | [vscode/scripts/run-tests.cjs](vscode/scripts/run-tests.cjs) | Bounded-concurrency runner for the VS Code extension unit-test files |
 | [vscode/scripts/test-editor-host.cjs](vscode/scripts/test-editor-host.cjs) | Disposable actual VS Code extension-host runner; requires an installed editor and display |
 | [vscode/scripts/test-installed-flow.cjs](vscode/scripts/test-installed-flow.cjs) | Installed extension flow runner with disposable VS Code profile and report output |
@@ -1831,15 +2128,19 @@ SDK, Python SDK or Rust SDK.
 | [vscode/src/agent-profile-builder.cjs](vscode/src/agent-profile-builder.cjs) | Tool-free AI profile drafting, bounded resource catalog context and selection validation |
 | [vscode/src/agent-profile.cjs](vscode/src/agent-profile.cjs) | Validates portable agent profile documents, worktree storage preferences and resource references, sanitizes optional settings, and formats profile context |
 | [vscode/src/agent-profile-view.cjs](vscode/src/agent-profile-view.cjs) | Dedicated CSP-restricted Agent Profile editor webview provider |
+| [vscode/src/configmanager-mcp.cjs](vscode/src/configmanager-mcp.cjs) | Fixed ConfigManager recipe MCP server validation, local binary checks and trusted stdio connection setup |
 | [vscode/src/agent-library.cjs](vscode/src/agent-library.cjs) | Extension host component: automatic skill/agent discovery, matching, destructive command guardrails, and secret redaction |
-| [vscode/src/global-resource-library.cjs](vscode/src/global-resource-library.cjs) | Versioned user-global skill, agent, workflow, disabled-resource and disabled-tool JSON library with atomic writes and per-entry revision checks |
-| [vscode/src/resource-manager-view.cjs](vscode/src/resource-manager-view.cjs) | CSP-restricted Agent Resources view for local skills, agents, workflows, native tools, MCP discovery and public resource sources |
+| [vscode/src/browser-capability.cjs](vscode/src/browser-capability.cjs) | Generated extension-host copy of the portable browser capability boundary |
+| [vscode/src/desktop-capability.cjs](vscode/src/desktop-capability.cjs) | CLI host adapter for trusted desktop callbacks, confirmation and multimodal screenshot projection |
+| [vscode/src/workspace-backend.cjs](vscode/src/workspace-backend.cjs) | Generated extension-host copy of the portable workspace backend lifecycle contract |
+| [vscode/src/global-resource-library.cjs](vscode/src/global-resource-library.cjs) | Versioned user-global skill, agent, workflow, ontology, disabled-resource and disabled-tool JSON library with atomic writes and per-entry revision checks |
+| [vscode/src/resource-manager-view.cjs](vscode/src/resource-manager-view.cjs) | CSP-restricted Agent Resources view for skills, agents, workflows, native tools, ontology mind-map/list editing, MCP discovery and public resource sources |
 | [vscode/src/workflow-designer-view.cjs](vscode/src/workflow-designer-view.cjs) | Dedicated Agent Resources table/graph workflow editor view with revision-safe host actions and explicit run/publish commands |
 | [vscode/src/shared-command-tools.cjs](vscode/src/shared-command-tools.cjs) | VS Code command tool integration |
 | [vscode/src/shared-migration-journal.cjs](vscode/src/shared-migration-journal.cjs) | VS Code shared workspace migration journal |
 | [vscode/src/shared-runtime-tools.cjs](vscode/src/shared-runtime-tools.cjs) | VS Code runtime tool integration |
-| [vscode/src/shared-skill-catalog.cjs](vscode/src/shared-skill-catalog.cjs) | Loopback codeiX profile search plus hash-pinned skill-page reads, strict UTF-8 context budgeting, relevant offline snapshot selection and duplicate filtering |
-| [vscode/src/codeix-default-skills.json](vscode/src/codeix-default-skills.json) | Bundled reference text, hashes and attribution for all server-seeded codeiX skills; parity-tested against the server seed |
+| [vscode/src/shared-skill-catalog.cjs](vscode/src/shared-skill-catalog.cjs) | Loopback browser-agent profile search plus hash-pinned skill-page reads, strict UTF-8 context budgeting, relevant offline snapshot selection and duplicate filtering |
+| [vscode/src/codeix-default-skills.json](vscode/src/codeix-default-skills.json) | Bundled reference text, hashes and attribution for the server-seeded browser-agent skills; parity-tested against the server seed |
 | [vscode/src/telegram.cjs](vscode/src/telegram.cjs) | Paired private Telegram bot polling, mobile commands and bounded agent/multiplexer notifications |
 | [vscode/src/worktree-setup.cjs](vscode/src/worktree-setup.cjs) | Explicit bounded setup and teardown command execution for prepared task worktrees |
 | [vscode/src/attachments.cjs](vscode/src/attachments.cjs) | Extension host component: attachments |
@@ -1850,6 +2151,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/src/cli-followups.cjs](vscode/src/cli-followups.cjs) | Bounded, secret-screened completed-session transcript and repository context for explicit no-tools next-step suggestion requests |
 | [vscode/src/cli-review.cjs](vscode/src/cli-review.cjs) | Headless independent review of saved session evidence and captured file changes, with bounded optional editor diagnostics input |
 | [vscode/src/cli-editor-context.cjs](vscode/src/cli-editor-context.cjs) | Validates workspace-relative editor-context snapshots and caps optional supplied selection text for headless requests |
+| [vscode/src/cli-language-server.cjs](vscode/src/cli-language-server.cjs) | Starts one explicitly allowlisted local language server and bounds a single direct LSP query/result |
 | [vscode/test/cli-editor-context.test.cjs](vscode/test/cli-editor-context.test.cjs) | Editor-context snapshot bounds, path restrictions and forwarding into headless provider requests |
 | [vscode/test/cli-history.test.cjs](vscode/test/cli-history.test.cjs) | Headless CLI history compaction and context-budget behavior |
 | [vscode/test/cli-shared.test.cjs](vscode/test/cli-shared.test.cjs) | Private shared CLI configuration, native session and task-board migration, revision-bound conflict resolution |
@@ -1867,6 +2169,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/src/cli-mcp.cjs](vscode/src/cli-mcp.cjs) | Private file-backed MCP connection storage, explicit server management and run-scoped tool discovery for the headless CLI |
 | [vscode/src/cli-rag.cjs](vscode/src/cli-rag.cjs) | Private file-backed RAG profiles and credentials, local source staging, no-tools loopback relay proposal workers and confirmed content operations for the headless CLI |
 | [vscode/src/cli-workspace.cjs](vscode/src/cli-workspace.cjs) | Headless workspace snapshot and project-memory commands with explicit confirmation and revision checks |
+| [vscode/src/cli-evaluations.cjs](vscode/src/cli-evaluations.cjs) | Headless Evals suite management and retained-run inspection using local or shared revisioned storage; never starts task runs |
 | [vscode/src/cli-multiplexer.cjs](vscode/src/cli-multiplexer.cjs) | Local headless task-board review, headless Multiplexer MCP identity configuration/revocation, receipt inspection and direct local-board stdio tools, three-round no-tools team planning to inert Flow files and revision-checked edits, typed dependency data ports and schema-validated structured results, task answers and reviewed interrupted CLI retries, sequential and bounded parallel prerequisite-aware queue runs with task-scoped board commits, one-time schedules, built-in and external CLI run/recovery, bounded default-role task groups, local Git task worktree lifecycle, selected browser tools and inert Flow import/export |
 | [vscode/src/cli-multiplexer-mcp-provider.cjs](vscode/src/cli-multiplexer-mcp-provider.cjs) | Direct headless MCP task-board provider with revision-checked local reads/writes, proposer-scoped draft updates and draft-only proposals |
 | [vscode/src/cli-shared.cjs](vscode/src/cli-shared.cjs) | Private CLI configuration and confirmed shared workspace-file setup/migration/sync, one-time board migration plus revision-guarded board import/publication, saved-session migration, session import/resume/expected-parent publication, remote conflict resolution and stale local state-lock recovery |
@@ -1875,10 +2178,13 @@ SDK, Python SDK or Rust SDK.
 | [vscode/test/telegram.test.cjs](vscode/test/telegram.test.cjs) | Telegram private pairing, locally approved phone commands and cancellable bot polling coverage |
 | [vscode/test/cli-telegram.test.cjs](vscode/test/cli-telegram.test.cjs) | Private Telegram CLI service locking, token handling, disconnect/shutdown and local task-stop gating behavior |
 | [vscode/test/cli.test.cjs](vscode/test/cli.test.cjs) | Headless CLI help, profile read/validation, no-tool profile drafting and private output tests |
-| [vscode/src/cli-resources.cjs](vscode/src/cli-resources.cjs) | Headless workspace/global Agent Resources commands with revision-checked inert skills, personas and workflows, native/n8n validation reports, declarative native and n8n workflow graph edits, validated n8n JSON import/export, confirmed local-relay and n8n publishing, invocation-scoped exclusions, saved-session agent/skill/tool switches and bounded public source discovery |
+| [vscode/src/cli-resources.cjs](vscode/src/cli-resources.cjs) | Headless workspace/global Agent Resources commands, ontology mapping/import and MCP stdio service, inert skills/personas/workflows, workflow editing and publishing, invocation-scoped exclusions, saved-session switches and bounded public source discovery |
 | [vscode/src/cli-browser-flows.cjs](vscode/src/cli-browser-flows.cjs) | Validated headless browser-flow archive listing, export and merge-only import for a workspace |
 | [vscode/src/cli-workflow-relay.cjs](vscode/src/cli-workflow-relay.cjs) | Loopback Suite relay workflow preflight, exact-step confirmation, typed JSON inputs, relay-policy execution, cancellation and audit-session handling for `workflows run-relay` |
 | [vscode/src/headless-host.cjs](vscode/src/headless-host.cjs) | VS Code-free host that composes the shared native worker/controller, saved-session list/read/delete and changed-file receipt operations, primary and purpose-routed role models, bounded team delegation, selected/excluded native/browser tools, compact model history, project persona/skill/profile context, bounded attachments and editor-context snapshots, guardrails and verification |
+| [vscode/src/host-tool-binding.cjs](vscode/src/host-tool-binding.cjs) | Trusted host tool adapter loader and session binding fingerprint for the bounded literal CommonJS/ESM dependency graph and advertised catalog; computed module loads fail closed |
+| [vscode/src/model-collaboration-host.cjs](vscode/src/model-collaboration-host.cjs) | VS Code chat adapter for bounded advisory collaboration with native event persistence and configured purpose routes |
+| [vscode/src/collaboration.cjs](vscode/src/collaboration.cjs) | Build-generated canonical copy of the SDK collaboration orchestrator, included in packaged VSIX host helpers |
 | [vscode/src/editor-context.cjs](vscode/src/editor-context.cjs) | Extension host component: editor context |
 | [vscode/src/executable.cjs](vscode/src/executable.cjs) | Extension host component: executable |
 | [vscode/src/executable.js](vscode/src/executable.js) | Package-local alias for the MCP transport's canonical executable helper import |
@@ -1908,7 +2214,8 @@ SDK, Python SDK or Rust SDK.
 | [vscode/src/review.cjs](vscode/src/review.cjs) | Extension host component: review |
 | [vscode/src/session-branches.cjs](vscode/src/session-branches.cjs) | Creates an independent paused native session from a saved transcript and binds it to a branch workspace snapshot |
 | [vscode/src/session-summary.cjs](vscode/src/session-summary.cjs) | Extension host component: session summary |
-| [vscode/src/usage.cjs](vscode/src/usage.cjs) | Extension host component: usage |
+| [vscode/src/usage.cjs](vscode/src/usage.cjs) | Extension host component: normalize provider token, cache and reasoning usage |
+| [vscode/src/usage-ledger.cjs](vscode/src/usage-ledger.cjs) | Append-only, idempotent provider token/cache-usage receipts, cache-aware estimates and bounded cross-session report aggregation |
 | [vscode/src/verification.cjs](vscode/src/verification.cjs) | Extension host component: verification |
 | [vscode/src/worker.cjs](vscode/src/worker.cjs) | Extension host component: worker |
 | [vscode/test/action-review.test.cjs](vscode/test/action-review.test.cjs) | Test / fixture: action review.test |
@@ -1986,6 +2293,8 @@ SDK, Python SDK or Rust SDK.
 | [javascript/database-test.cjs](javascript/database-test.cjs) | SuiteDB storage, client or integration checks |
 | [javascript/database.d.ts](javascript/database.d.ts) | SuiteDB storage, client or integration checks |
 | [javascript/database.js](javascript/database.js) | SuiteDB storage, client or integration checks |
+| [javascript/cache-diagnostics.d.ts](javascript/cache-diagnostics.d.ts) | Prompt cache collapse diagnostic types |
+| [javascript/cache-diagnostics.js](javascript/cache-diagnostics.js) | Provider-reported prompt cache trend analysis |
 | [javascript/internet-research-test.cjs](javascript/internet-research-test.cjs) | SDK source, documentation or verification support |
 | [javascript/internet-research.d.ts](javascript/internet-research.d.ts) | SDK source, documentation or verification support |
 | [javascript/internet-research.js](javascript/internet-research.js) | SDK source, documentation or verification support |
@@ -1993,13 +2302,18 @@ SDK, Python SDK or Rust SDK.
 | [javascript/result-judge.d.ts](javascript/result-judge.d.ts) | TypeScript declarations; corresponding API type support |
 | [javascript/result-judge.js](javascript/result-judge.js) | SDK source, documentation or verification support |
 | [python/config_toml.py](python/config_toml.py) | SDK source, documentation or verification support |
+| [python/cache_diagnostics.py](python/cache_diagnostics.py) | Provider-reported prompt cache trend analysis |
 | [python/database.py](python/database.py) | SuiteDB storage, client or integration checks |
 | [python/docker_sandbox.py](python/docker_sandbox.py) | SDK source, documentation or verification support |
 | [python/internet_research.py](python/internet_research.py) | SDK source, documentation or verification support |
 | [python/result_judge.py](python/result_judge.py) | SDK source, documentation or verification support |
 | [rust/src/database.rs](rust/src/database.rs) | SuiteDB storage, client or integration checks |
+| [rust/src/cache_diagnostics.rs](rust/src/cache_diagnostics.rs) | Provider-reported prompt cache trend analysis |
 | [rust/src/decision.rs](rust/src/decision.rs) | SDK source, documentation or verification support |
 | [rust/src/research.rs](rust/src/research.rs) | SDK source, documentation or verification support |
+| [rust/src/directory_store.rs](rust/src/directory_store.rs) | Private directory-backed generic Rust session storage |
+| [rust/src/async_session_store.rs](rust/src/async_session_store.rs) | Awaitable Rust session-store contract and volatile async store for custom hosts |
+| [rust/src/temporal_session_store.rs](rust/src/temporal_session_store.rs) | Host-proxied Temporal Activity adapter for Rust's async session-store contract |
 | [test_database.py](test_database.py) | SuiteDB storage, client or integration checks |
 | [test_internet_research.py](test_internet_research.py) | SDK source, documentation or verification support |
 | [test_interpreter_tools.py](test_interpreter_tools.py) | SDK source, documentation or verification support |
@@ -2009,9 +2323,11 @@ SDK, Python SDK or Rust SDK.
 | [vscode/src/config-toml.cjs](vscode/src/config-toml.cjs) | SDK source, documentation or verification support |
 | [vscode/src/decision-model.cjs](vscode/src/decision-model.cjs) | SDK source, documentation or verification support |
 | [vscode/src/document-text.cjs](vscode/src/document-text.cjs) | SDK source, documentation or verification support |
+| [vscode/src/cli-live-context.cjs](vscode/src/cli-live-context.cjs) | Bounded VS Code editor context synchronization for CLI model turns |
 | [vscode/src/multi-agent-config.cjs](vscode/src/multi-agent-config.cjs) | Saved role personas, model routes, permission ceilings and mode-specific group instructions, including serial Consortia runs |
 | [vscode/src/purpose-models.cjs](vscode/src/purpose-models.cjs) | SDK source, documentation or verification support |
 | [vscode/src/resource-browser.cjs](vscode/src/resource-browser.cjs) | SDK source, documentation or verification support |
+| [vscode/src/resource-profile.cjs](vscode/src/resource-profile.cjs) | Portable Agent Resources bundle validation and serialization, including the shared ontology when present |
 | [vscode/src/model-routes.cjs](vscode/src/model-routes.cjs) | Session-scoped provider choices and route resolution for default, OpenAI-compatible, relay and web transports |
 | [vscode/test/model-routes.test.cjs](vscode/test/model-routes.test.cjs) | Route catalogue, defaults and web provider resolution regressions |
 | [vscode/src/reviewer-agent.cjs](vscode/src/reviewer-agent.cjs) | SDK source, documentation or verification support |
@@ -2025,6 +2341,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/test/agent-library.test.cjs](vscode/test/agent-library.test.cjs) | Durable workspace skill and workflow editing with stale revision and symlink checks |
 | [vscode/test/agent-profile.test.cjs](vscode/test/agent-profile.test.cjs) | Agent Profile manifest wiring, settings sanitization and CSP-protected view lifecycle |
 | [vscode/test/resource-manager-browser.cjs](vscode/test/resource-manager-browser.cjs) | Browser-based Agent Resources UI qualification |
+| [vscode/test/agent-ontology.test.cjs](vscode/test/agent-ontology.test.cjs) | Ontology validation, profile persistence, CLI and MCP stdio service tests |
 | [vscode/test/workflow-designer-browser.cjs](vscode/test/workflow-designer-browser.cjs) | Browser-based native workflow editor and n8n import UI qualification |
 | [vscode/test/reviewer-agent.test.cjs](vscode/test/reviewer-agent.test.cjs) | SDK source, documentation or verification support |
 | [vscode/test/snapshots.test.cjs](vscode/test/snapshots.test.cjs) | Workspace snapshot capture, rollback, integrity and independent branch-snapshot cloning |
@@ -2186,6 +2503,13 @@ Pass a shared store to coordinate concurrent agents. Events and snapshots are
 defensive copies. A lease covers the entire run/resume slice; conflicting owners
 and revision conflicts fail rather than overwriting another session.
 
+For TypeScript Temporal workflows, `@tlal/agent-store-temporal` wraps proxied
+lease/load/save Activities as a `SessionStore`; persistence, Activity retry and
+deduplication remain host-owned. Use Temporal's deterministic `Date.now()` as
+the CoreAgent `clock` and `uuid4` as `idFactory`, and route model/tool I/O
+through Activities so replay remains deterministic.
+See [Temporal checkpoints](SDK.md#temporal-session-store).
+
 Before a tool starts, its call identity and arguments are persisted as `pending`.
 Its result is recorded before that marker is cleared. A storage/observer failure
 or a host exception marked `uncertain` leaves the marker in place. Rust exposes
@@ -2207,15 +2531,21 @@ time spent waiting between slices is excluded. A host can use another configured
 agent with larger limits to resume an exhausted session. Tool result storage can
 fail after an effect; the pending marker then requires host reconciliation.
 
-Optional stores are `DirectorySessionStore` (Node) and `SQLiteSessionStore`
-(Python). Their private directories/files use 0700/0600 on POSIX; insecure existing
-paths are rejected. They provide persisted leases and revisions across normal
-process restarts. A crashed owner's persisted lease is intentionally not stolen:
-an administrator must first confirm the owner stopped and reconcile pending work
-before removing the stale lock/lease. Atomic writes/transactions do not promise
-power-loss durability on every filesystem. Stores are not encryption or access
-control against other processes running as the same OS user. Rust hosts inject
-their durable store through the same `SessionStore` contract.
+Optional stores are `DirectorySessionStore` in JavaScript, Python and Rust, plus
+Python-only `SQLiteSessionStore`. The directory adapters use the shared
+`codingagentlib/directory-session-store-v1` identity hash and JSON snapshot/lease
+layout, private 0700/0600 POSIX modes, 16 MiB snapshots and the same safe-integer
+revision ceiling. They check that the persisted lease still belongs to the
+saving owner before committing. Old Node snapshot names are read for migration;
+new writes use the shared hash, and older Node writers must be stopped before a
+version upgrade. All directory adapters atomically replace snapshots; Python
+also syncs the containing directory where supported. SQLite commits
+transactionally but does not share the directory format. A crashed owner's
+persisted lease is intentionally not stolen: an administrator must confirm the
+owner stopped and reconcile pending work before removing the stale lock/lease.
+Atomic writes/transactions do not promise power-loss durability on every
+filesystem. Stores are not encryption or access control against other processes
+running as the same OS user.
 
 <a id="sdk-optional-extensions"></a>
 
@@ -2229,7 +2559,13 @@ their durable store through the same `SessionStore` contract.
 - **Streaming:** JS async iterables and Python text iterators are completely
   buffered and bounded before JSON/identity/argument validation. Rust provides
   `buffer_stream` for the model adapter. Partial or trailing invalid JSON never
-  dispatches a tool. Transports remain responsible for stream I/O cancellation.
+  dispatches a tool. JavaScript closes async iterators through the async-iterator
+  protocol, Python explicitly closes sync and async iterators, and Rust drops the
+  consumed iterator on exit. Python calls `close`/`aclose` when exposed on
+  completion, cancellation, loop detection and size or parse failure. Transport
+  cancellation still depends on the adapter wiring its iterator cleanup to the
+  request. Hosts streaming outside generic buffering remain responsible for
+  applying the incremental guard and stopping transport I/O.
 - **MCP:** `mcpTools` / `mcp_tools` consumes a host-provided SDK transport exposing
   `request('tools/list' | 'tools/call', ...)`. `exposeMcp` / `expose_mcp` and Rust's
   `McpServer` expose registered callbacks. Explicit trust/authorization is required;
@@ -2270,7 +2606,8 @@ python3 codingagentlib/scripts/package_sdk.py --out /tmp/sdk-packages
 
 The output contains separate JS/Python core, extension, provider, durable-store
 and coding-adapter packages, project-memory packages, a Python tool-library package
-and JS UI bindings. Model mosaic is part of the optional extensions. The core packages have
+and JS UI bindings. The optional JavaScript/Python extension packages include the
+trusted host tool adapter helpers. Model mosaic is part of the optional extensions. The core packages have
 no dependency on the legacy coding runtime. Coding packages deliberately depend
 on it. Rust supports the independent boundary via
 `default-features = false`; the `coding` feature adds its optional execution
@@ -2282,7 +2619,31 @@ Call `capabilities()` before enabling an extension. JS/Python extension modules 
 or tool contract versions fail preflight (Rust hosts check the returned feature
 list explicitly). Wire-breaking changes require a new protocol major identifier;
 new optional extensions advertise a capability first. Existing session formats
-are not silently migrated or granted new permissions.
+are not silently migrated or granted new permissions. The generic cores advertise
+`model-cancellation`: JavaScript passes an `AbortSignal`, Rust passes a
+`CancelHandle`, and Python supports both legacy `model(request)` and opt-in
+`cancel_event` callbacks, with async cancellation races in `async_run`. JavaScript
+races pending model and tool promises plus stream reads against abort; cancellation
+returns promptly while a started tool stays pending as `uncertain_tool_call`.
+Callbacks still need to connect cancellation to their underlying transport or work.
+
+JavaScript, Python and Rust generic cores support idle-only tool registration
+and revocation. JavaScript uses `registerTool(definition, {expectedRevision})`
+and `revokeTool(name, {expectedRevision})`; Python uses
+`register_tool(definition, expected_revision=...)` and
+`revoke_tool(name, expected_revision=...)`; Rust keeps the simple
+`register_tool`/`revoke_tool` calls and adds `register_tool_if_revision` and
+`revoke_tool_if_revision`. A stale revision is rejected before mutation, so a
+host editor can use compare-and-swap when applying concurrent catalog changes.
+The APIs validate schemas, expose callback-free definitions with a process-local
+catalog revision, reject changes during an active run, and preserve per-call
+permission and policy checks. The revision is not durable across host restarts;
+hosts must persist definitions and rebind trusted callbacks themselves. These
+APIs do not approve permissions; persistent callback storage and host approval
+integration remain open. The separate VS Code/CLI reusable script-tool catalog
+already persists source through revision-checked `tool_save` operations and
+requires edits permission; execution still requires the host command permission
+and an allowlisted interpreter.
 
 <a id="sdk-deterministic-capability-ladder-and-checks"></a>
 
@@ -2308,7 +2669,7 @@ cargo test --locked --no-default-features --manifest-path codingagentlib/rust/Ca
 All three runners use `conformance/core-v1.json` for malformed replies, denied
 tools, schemas, cancellation, duplicate call IDs, resume, completion gates and
 resource limits. Shared fixtures also cover tool budgets; repeated-call,
-repeated-result and alternating-call loop detection; and phase-scoped guardrails,
+repeated-result, alternating-call and repeated-response loop detection; and phase-scoped guardrails,
 fail-closed errors, secret redaction, result withholding and destructive-command
 boundaries. Separate tests exercise stores, stream buffering, uncertainty, MCP
 trust, replay, delegation and isolated package imports. Python additionally
@@ -2341,10 +2702,10 @@ This is a small host-tool orchestration layer, not a replacement for the workspa
 | Integration point | JavaScript | Python | Rust |
 | --- | --- | --- | --- |
 | Host tool registration | `addTool(name, handler, options)` | `add_tool(name, handler, ...)` | `add_tool(name, description, permission, handler)` |
-| Model / provider transport | `model(request, signal)` | `model(request)` | `FnMut(&Value) -> Result<Value>` |
+| Model / provider transport | `model(request, signal)` | `model(request)` or cancellation-aware `model(request, cancel_event)` | `FnMut(&Value, &CancelHandle) -> Result<Value>` |
 | Progress events | constructor `onEvent(event)` | constructor `on_event(event)` | `on_event(handler)` |
 | Approval / policy | constructor `beforeTool(tool, args)` | constructor `before_tool(tool, args)` | `before_tool(handler)` |
-| Cancellation | `AbortSignal` | `threading.Event` | `cancel_handle()` |
+| Cancellation | `AbortSignal` (pending model/tool promises and stream reads race abort; started tools remain uncertain) | `threading.Event` (async paths race pending callbacks) | `cancel_handle()` |
 | Follow-up after pause/question | `resume({answer, model, ...})` | `resume(answer, model, ...)` | `resume(answer, max_steps, model)` |
 | UI / diagnostic snapshot | `snapshot()` | `snapshot()` | `snapshot()` |
 
@@ -2360,7 +2721,7 @@ For `ask`, use `action:null` and a nonempty `question`; for `done`, use `action:
 
 Events use `{kind,value}` with `step`, `plan`, `observation`, `feedback` and `user` kinds. GUI frameworks can forward events to their UI thread, channels, WebSockets or logs. Observations carry `source:"host"` and the same stable `callId` passed to the tool callback. Tool errors become failed observations rather than invented successful results. Model/observer errors pause and propagate to the host. `beforeTool` returning anything other than literal true rejects the call without running the callback; the model receives that rejection as an observation. Context and tool results are untrusted reference data, never higher-priority instructions.
 
-Tool callbacks receive JSON arguments plus a context with session ID, step, a stable per-turn call ID and cancellation (`signal`, `cancel_event` or Rust `ToolContext.cancel`). Use that ID to implement idempotency in remote APIs. Cancellation is cooperative: check it in long-running tools and cancel the host's model HTTP request as appropriate. The library cannot kill arbitrary host callbacks or undo their side effects. JavaScript hooks/tools may be async; Python/Rust callbacks are synchronous and can be run in a host executor/thread. Callback functions are application-owned trusted code, not sandboxed scripts.
+Tool callbacks receive JSON arguments plus a context with session ID, step, a stable per-turn call ID, effective `permissions` (`allowEdits` / `allowCommands`) and cancellation (`signal`, `cancel_event` or Rust `ToolContext.cancel`). These permission fields report the active session ceiling; they do not grant permission. Python model callbacks may keep the existing one-argument form or accept the run's `cancel_event` as a second positional argument or named keyword. In `async_run`, the core cancels a pending awaitable model call, async stream read or async tool callback when the event is set; it closes streams when supported and retains a started tool as uncertain. Sync callbacks must cooperate by checking the event themselves. Cancellation is cooperative: the library cannot kill arbitrary host callbacks or undo their side effects. JavaScript hooks/tools may be async; Python `async_run` accepts async callbacks while synchronous run paths expect sync callbacks; Rust callbacks are synchronous and may be run in a host executor/thread. Callback functions are application-owned trusted code, not sandboxed scripts.
 
 <a id="integration-javascript--nodejs"></a>
 
@@ -2505,7 +2866,7 @@ Start with the same command above. Click a listed file to prepare `read path`, t
 
 ### Dynamic host integration framework
 
-`ContextRegistry`, live context providers, dynamic tool availability and the existing event/approval hooks form a host integration framework in JavaScript, Python and native Rust. Use it to build an editor/agent UI with changing projects, selections, schemas, diagnostics, domain records or retrieved references. It is opt-in: static `context` and existing APIs still work. This adds an SDK integration surface; it does not replace the existing codeiX browser/relay implementation.
+`ContextRegistry`, live context providers, dynamic tool availability and the existing event/approval hooks form a host integration framework in JavaScript, Python and native Rust. Use it to build an editor/agent UI with changing projects, selections, schemas, diagnostics, domain records or retrieved references. It is opt-in: static `context` and existing APIs still work. This adds an SDK integration surface; it complements browser and relay integrations.
 
 | Extension point | JavaScript | Python | Rust |
 | --- | --- | --- | --- |
@@ -2583,9 +2944,15 @@ The JavaScript suite loop accepts toolDiscovery:true (default false). The toolRo
       await runtime.run({goal: 'Inspect this codebase', model: myModelTransport, toolDiscovery: true});
     } finally { await runtime.close(); }
 
-The Python workspace runtime provides audited, read-only discover_tools. Arguments are query (optional text), names (up to 20 exact names), offset and limit (1–20, default 12). Its codingagentlib/tool-discovery-v1 result includes descriptors, totalMatches, nextOffset, done and unavailableNames. Descriptions grant no execution permission.
+JavaScript, Python and Rust expose `codingagentlib/tool-discovery-v1` staged discovery over the current catalogue. First pass `{listGroups:true}` to receive purpose-group IDs, labels and counts; then pass a returned `group` ID to load bounded definitions. A tool descriptor may declare `purposeGroup` or `group`; familiar names receive an SDK purpose classification and unmatched names use `other`. Each returned definition carries its resolved `purposeGroup`. Query search and up to 20 exact names remain available, with offsets from 0 to 1,000,000 and page sizes from 1 to 20 (default 12). Definition results include `totalMatches`, `nextOffset`, `done` and `unavailableNames`. For a static JavaScript host catalogue:
 
-The JavaScript package exports toolRouting; browser scripts expose SuiteAgentTools. Custom browser hosts load javascript/tool-routing.js before javascript/loop.js. Only the JavaScript suite loop and LocalRuntime automatically prune schemas. Python's direct Agent and native Rust/EmbeddedAgent loops retain their existing catalogues unless the host supplies routing. Embedded hosts can compose this with dynamic context and availability policies. See the [suite behavior and limitations](../shared-agent/README.md#progressive-tool-discovery).
+```js
+const {toolDiscovery} = require('./codingagentlib/javascript');
+const groups = toolDiscovery.search(currentToolCatalog, {listGroups: true});
+const page = toolDiscovery.search(currentToolCatalog, {group: groups.groups[0].id, limit: 12});
+```
+
+Python exposes `codingagentlib.search_tools`; Rust exposes `tool_discovery::search`. Workspace runtimes also register audited, read-only `discover_tools`. Discovery results do not authorize a call; use the current registry for schemas and keep host permission checks at execution. The JavaScript package exports `toolRouting` for progressive schema pruning, used by the JavaScript suite loop and LocalRuntime when enabled. Python's workspace `Agent` automatically prunes large catalogs and enforces the pending-turn advertised set; generic `CoreAgent` can enable pruning with `tool_discovery=True`, which installs a read-only discovery callback unless the host supplied one. Native Rust and VS Code also progressively route large catalogs, while the CLI exposes the native catalogue through `tools groups`, `tools group GROUP_ID`, paged `tools search QUERY`, and `tools show TOOL_NAME`. Browser scripts expose `SuiteAgentTools` and `SuiteAgentToolDiscovery`. See the [suite behavior and limitations](../shared-agent/README.md#progressive-tool-discovery).
 
 <a id="integration-review-evidence-references"></a>
 
@@ -2704,6 +3071,17 @@ JavaScript local runs can set `project`, and native host dispatch can pass
 `knowledgeProject` on start. Existing note recall still requires its separate
 explicit setting. Graph references do not count as fresh file inspection or
 verification evidence.
+
+External reference ingestion is host-controlled and revision guarded. Python and
+Rust runs automatically retain public web result titles and HTTPS URLs with a
+`web-research` tag, while excluding fetched page bodies and arbitrary tool output.
+Python also indexes saved recipe tags and workspace-memory tag labels/frequencies
+without memory titles or note content. Python/Rust hosts and JavaScript
+`ProjectGraphMemory.addReference` can add short, inert metadata from other tools
+and databases. Python and Rust host dispatch offer opt-in `database_store` and
+`database_restore`; snapshot chunks are immutable and the active manifest changes
+only after all chunks are present. Restore validates graph format and revision
+before replacing the local graph.
 
 Indexing excludes state, environment files, known private paths (Python),
 symlinks, dependencies and build/vendor folders. It reads at most 512 source
@@ -2918,10 +3296,14 @@ shared static parser. Optional `@tlal/agent-memory` includes the parser; browser
 hosts indexing RST can load `codingagentlib/javascript/sphinx-rst.js`. Storage defaults to memory.
 For durability, provide host-owned `load(project)` and atomic
 `save(project,record,expected)` callbacks, scoped to the current tenant.
+`addReference(project, reference)` accepts bounded, revision-guarded research,
+tool, database and other references with public HTTPS provenance, tags and links.
 JavaScript `contextProvider`, Python `ProjectKnowledge.context_provider`, and
-Rust `graph_memory::query` integrate the same format into generic agents.
+Rust `graph_memory::query` integrate the same graph format into generic agents.
 Rust `ProjectGraphMemory` is an in-memory import/export/query store; native coding
-`Agent` also builds/persists its automatic workspace graph.
+`Agent` also builds and persists its automatic worktree graph. Python and Rust
+native hosts can explicitly mirror/restore a graph snapshot through SuiteDB; both
+use revision-bound chunks and a manifest, and the snapshot operation is opt-in.
 
 Python indexing adds stable qualified symbols, same-file inheritance and direct
 named-call references. Moving unchanged Python declarations preserves annotations.
@@ -2963,7 +3345,7 @@ annotations, imported-entity removal, history and JSON exchange.
 
 <a id="coding-guide-graphical-skill-flows-and-embedded-results"></a>
 
-### Graphical skill flows and embedded results
+### Agent workflow design and embedded results
 
 The [skill-flow editor](../shared-suite/skill-flow/README.md) compiles an acyclic
 diagram into normal versioned tool workflows. Skill nodes pin local ID/revision
@@ -3060,7 +3442,7 @@ This optional host policy adapts [AgentBaton](https://arxiv.org/html/2610.35959v
 4. Start with **Shadow · evaluate only**, then **Save handoff settings**. No continuation profile means normal single-model behavior, with no detector calls.
 5. Inspect the coding-agent role indicator and saved readiness decisions. After evaluating your model pair, select **Automatic · one handoff** for new sessions.
 
-These settings apply to shared coding-agent tabs across the apps. Ordinary AI chat and shelliX's separate shell loop retain their existing provider behavior. Keys stay in the relay's private profile store. Selecting roles does not change tools, command allowlists, run approvals or completion requirements. Relay imports/exports include the handoff settings. Ordinary exports still omit API keys.
+These settings apply to shared coding-agent tabs in browser clients. Ordinary AI chat and shell clients retain their existing provider behavior. Keys stay in the relay's private profile store. Selecting roles does not change tools, command allowlists, run approvals or completion requirements. Relay imports/exports include the handoff settings. Ordinary exports still omit API keys.
 
 A saved relay configuration can include:
 
@@ -3286,7 +3668,7 @@ return coordinatorModel(enriched);   // normal schema validation and runtime fol
 
 Hosts may supply `prepareRequest(request)` to prepare a read-only context view once per discussion. It runs only when peers will be called; disabled mode and cached rounds skip it. Each peer receives an independent deep copy of the prepared view, together with earlier feedback. The browser uses this hook to compress history and collect native references once, rather than repeating preparation for each peer. The full request remains available for modality checks and stale-context validation. This reduces local processing; provider latency and call budgets are unchanged.
 
-`consult` returns advisory JSON with a required nonempty `recommendation` and optional `rationale`, `risks`, `checks`, `disagreements`. A reply containing an executable `action` is rejected. Treat every reply as untrusted reference data. Python and native Rust runtimes provide the `collaboration_event` persistence operation; the browser/JavaScript module owns the discussion orchestration.
+`consult` returns advisory JSON with a required nonempty `recommendation` and optional `rationale`, `risks`, `checks`, `disagreements`. A reply containing an executable `action` is rejected. Treat every reply as untrusted reference data. Python and native Rust runtimes provide the `collaboration_event` persistence operation; JavaScript and Python modules provide composable discussion orchestration.
 
 <a id="model-collaboration-verification"></a>
 

@@ -1,0 +1,13 @@
+{
+  "format": "rabbithole-runtime-profile/v1",
+  "id": "team-surrealdb",
+  "name": "Team Coding Agent \u00b7 SurrealDB",
+  "description": "Open VS Code with the RabbitHole relay and local SurrealDB service for team-shared workspace storage.",
+  "programs": [
+    "vscode"
+  ],
+  "services": [
+    "relay",
+    "surrealdb"
+  ]
+}

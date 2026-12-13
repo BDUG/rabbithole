@@ -1,0 +1,55 @@
+{
+  "format": "codingagentlib/tool-discovery-v1",
+  "tools": [
+    {
+      "name": "read_file",
+      "description": "Read workspace files",
+      "arguments": { "path": "relative file path" }
+    },
+    {
+      "name": "write_file",
+      "description": "Write workspace files",
+      "arguments": { "path": "relative file path", "content": "text" }
+    },
+    {
+      "name": "list_scripts",
+      "description": "List managed scripts"
+    },
+    {
+      "name": "web_search",
+      "description": "Search public web pages"
+    }
+  ],
+  "cases": [
+    {
+      "args": { "names": ["read_file", "not_real"], "limit": 1 },
+      "expected": {
+        "tools": ["read_file"],
+        "totalMatches": 1,
+        "nextOffset": 1,
+        "done": true,
+        "unavailableNames": ["not_real"]
+      }
+    },
+    {
+      "args": { "query": "workspace files", "limit": 1 },
+      "expected": {
+        "tools": ["read_file"],
+        "totalMatches": 2,
+        "nextOffset": 1,
+        "done": false,
+        "unavailableNames": []
+      }
+    },
+    {
+      "args": { "query": "workspace files", "limit": 1, "offset": 1 },
+      "expected": {
+        "tools": ["write_file"],
+        "totalMatches": 2,
+        "nextOffset": 2,
+        "done": true,
+        "unavailableNames": []
+      }
+    }
+  ]
+}

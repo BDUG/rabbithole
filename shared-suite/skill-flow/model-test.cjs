@@ -21,3 +21,15 @@ const badDefault=M.copy(initial);badDefault.inputs={path:{type:'string',default:
 const badCheck=M.copy(initial);badCheck.nodes[0].checks=[{path:'/hash',op:'execute',value:true}];assert.throws(()=>M.workflow(badCheck),/Check op/);
 const nonfinite=M.copy(initial);nonfinite.nodes[0].args={count:Infinity};assert.throws(()=>M.workflow(nonfinite),/finite JSON/);
 console.log('PASS shared JS/Python workflow conformance, input defaults, result checks and finite JSON guards.');
+
+const composed=M.copy(initial);composed.id='release-flow';composed.format='codingagentlib/skill-flow-v2';composed.version=2;composed.nodes.push(
+ {id:'plan',kind:'agent',label:'Plan release',agentId:'release-planner',args:{instruction:'Plan the release.'},position:{x:60,y:390}},
+ {id:'publish',kind:'mcp',label:'Create draft release',serverId:'release-server',toolName:'create_draft',args:{title:{$input:'release'}},position:{x:400,y:390}},
+ {id:'release_skill',kind:'skill',label:'Release checklist',skillId:'release-checklist',revision:3,scope:'step',position:{x:60,y:540}},
+);composed.inputs={release:{type:'string',required:true}};composed.edges.push({source:'read',target:'plan'},{source:'plan',target:'publish'},{source:'release_skill',target:'publish'});
+const designed=M.workflow(composed);assert.equal(designed.format,'rabbithole-agent-workflow/v1');assert.deepEqual(designed.steps.find(s=>s.id==='publish').dependsOn,['plan','release_skill']);assert.equal(designed.steps.find(s=>s.id==='publish').ref,'release-server/create_draft');assert.equal(designed.steps.find(s=>s.id==='release_skill').args.revision,3);assert.deepEqual(M.validateAgentWorkflow(designed),designed);
+const reopened=M.fromWorkflow(designed);assert.equal(reopened.nodes.find(n=>n.id==='publish').kind,'mcp');assert.deepEqual(M.workflow(reopened),designed);
+const resource=M.resourceProfile(composed);assert.equal(resource.format,'rabbithole-resource-profile/v1');assert.equal(resource.workflows[0].id,'release-flow');assert.equal(JSON.parse(resource.workflows[0].content).format,'rabbithole-agent-workflow/v1');assert.equal(JSON.stringify(resource).includes('credential'),false);
+assert.throws(()=>M.validateAgentWorkflow({...designed,steps:[...designed.steps,{id:'bad',kind:'mcp',ref:'arbitrary',args:{},dependsOn:[]}]}),/MCP step refs/);
+assert.throws(()=>M.assertCredentialFree({steps:[{args:{accessToken:'fixture-secret'}}]}),/credential-like fields/);
+console.log('PASS composed agent/skill/native/MCP workflow validation, import/export roundtrip and Configurator resource-profile packaging.');

@@ -1,6 +1,8 @@
 /* Shared navigation and inventory queries; never mutates an app document. */
 (function (root) {
   "use strict";
+  const searchText = (value) =>
+    String(value ?? "").normalize("NFKC").toLowerCase();
   function preferences(value = {}) {
     const ids = (v) =>
       Array.isArray(v)
@@ -22,18 +24,15 @@
     };
   }
   function appSearch(apps, query = "", prefs = {}) {
-    const terms = String(query)
+    const terms = searchText(query)
         .trim()
-        .toLocaleLowerCase()
         .split(/\s+/)
         .filter(Boolean),
       p = preferences(prefs);
     return apps
       .filter((app) => {
         if (!terms.length) return true;
-        const text = [app.name, app.category, app.description]
-          .join(" ")
-          .toLocaleLowerCase();
+        const text = searchText([app.name, app.category, app.description].join(" "));
         return terms.every((term) => text.includes(term));
       })
       .map((app) => ({
@@ -90,16 +89,22 @@
   }
   function actionSearch(availableIds, query = "") {
     const available = new Set(availableIds),
-      terms = String(query)
+      terms = searchText(query)
         .trim()
-        .toLocaleLowerCase()
         .split(/\s+/)
         .filter(Boolean);
     return quickActions
       .filter((action) => {
-        const text = [action.label, action.description, action.keywords]
-          .join(" ")
-          .toLocaleLowerCase();
+        const translate = root.TLALI18N?.t;
+        const text = searchText(
+          [
+            action.label,
+            action.description,
+            action.keywords,
+            typeof translate === "function" ? translate(action.label) : "",
+            typeof translate === "function" ? translate(action.description) : "",
+          ].join(" "),
+        );
         return (
           available.has(action.target) &&
           terms.every((term) => text.includes(term))
@@ -109,8 +114,17 @@
   }
   function inventory(
     rows,
-    { query = "", sort = "original", offset = 0, limit = 25,
-      field = "", operator = "contains", value = "", sortKey = "", direction = "asc" } = {},
+    {
+      query = "",
+      sort = "original",
+      offset = 0,
+      limit = 25,
+      field = "",
+      operator = "contains",
+      value = "",
+      sortKey = "",
+      direction = "asc",
+    } = {},
   ) {
     if (
       !Array.isArray(rows) ||
@@ -119,33 +133,57 @@
       !Number.isInteger(limit) ||
       limit < 1 ||
       limit > 1000
-    )
+    ) {
       throw Error("Use inventory rows and a valid page range.");
-    if (!["contains", "equals", "empty", "atLeast", "atMost"].includes(operator) ||
-        !["asc", "desc"].includes(direction) || typeof field !== "string" || typeof sortKey !== "string")
+    }
+    if (
+      !["contains", "equals", "empty", "atLeast", "atMost"].includes(
+        operator,
+      ) ||
+      !["asc", "desc"].includes(direction) ||
+      typeof field !== "string" ||
+      typeof sortKey !== "string"
+    ) {
       throw Error("Choose a valid inventory field filter and sort direction.");
+    }
     const numeric = value => {
-      if (typeof value !== "number" && typeof value !== "string" || String(value).trim() === "") return null;
+      if (
+        (typeof value !== "number" && typeof value !== "string") ||
+        String(value).trim() === ""
+      ) {
+        return null;
+      }
       const number = Number(value);
       return Number.isFinite(number) ? number : null;
     };
-    const bound = ["atLeast", "atMost"].includes(operator) && field ? numeric(value) : null;
-    if (field && ["atLeast", "atMost"].includes(operator) && bound === null)
+    const needsNumericBound =
+      field && ["atLeast", "atMost"].includes(operator);
+    const bound = needsNumericBound ? numeric(value) : null;
+    if (needsNumericBound && bound === null) {
       throw Error("Enter a finite number for the inventory filter.");
+    }
     const get = (row, key) => Object.hasOwn(row, key) ? row[key] : undefined;
-    const blank = value => value === undefined || value === null || String(value).trim() === "";
+    const blank = value =>
+      value === undefined || value === null || String(value).trim() === "";
     const fieldMatch = row => {
       if (!field) return true;
-      const cell = get(row, field), text = String(cell ?? "").toLocaleLowerCase();
-      if (operator === "empty") return blank(cell);
-      if (operator === "equals") return !blank(cell) && text === String(value).toLocaleLowerCase();
-      if (operator === "contains") return text.includes(String(value).toLocaleLowerCase());
+      const cell = get(row, field);
+      const text = searchText(cell);
+      if (operator === "empty") {
+        return blank(cell);
+      }
+      if (operator === "equals") {
+        return !blank(cell) && text === searchText(value);
+      }
+      if (operator === "contains") return text.includes(searchText(value));
       const number = numeric(cell);
-      return number !== null && (operator === "atLeast" ? number >= bound : number <= bound);
+      return (
+        number !== null &&
+        (operator === "atLeast" ? number >= bound : number <= bound)
+      );
     };
-    const terms = String(query)
+    const terms = searchText(query)
       .trim()
-      .toLocaleLowerCase()
       .split(/\s+/)
       .filter(Boolean);
     const label = (row) =>
@@ -164,34 +202,52 @@
       .filter(({ row }) => {
         if (!fieldMatch(row)) return false;
         if (!terms.length) return true;
-        const text = JSON.stringify(row).toLocaleLowerCase();
+        const text = searchText(JSON.stringify(row));
         return terms.every((term) => text.includes(term));
       });
     if (sortKey) {
-      const compare = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"}).compare;
+      const compare = new Intl.Collator(undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }).compare;
       entries.sort((a, b) => {
-        const left = get(a.row, sortKey), right = get(b.row, sortKey);
+        const left = get(a.row, sortKey);
+        const right = get(b.row, sortKey);
         // Missing values stay last in both directions; original identities remain stable.
-        if (blank(left) || blank(right)) return Number(blank(left)) - Number(blank(right)) || a.index - b.index;
-        const ln = numeric(left), rn = numeric(right);
-        const order = ln !== null && rn !== null ? ln - rn :
-          ln !== null ? -1 : rn !== null ? 1 : compare(String(left), String(right));
-        return order * (direction === "desc" ? -1 : 1) || a.index - b.index;
+        if (blank(left) || blank(right)) {
+          return (
+            Number(blank(left)) - Number(blank(right)) || a.index - b.index
+          );
+        }
+        const leftNumber = numeric(left);
+        const rightNumber = numeric(right);
+        const order =
+          leftNumber !== null && rightNumber !== null
+            ? leftNumber - rightNumber
+            : leftNumber !== null
+              ? -1
+              : rightNumber !== null
+                ? 1
+                : compare(String(left), String(right));
+        return (
+          order * (direction === "desc" ? -1 : 1) || a.index - b.index
+        );
       });
     } else if (sort === "label") {
       const compare = new Intl.Collator(undefined, { numeric: true }).compare;
       entries.sort(
         (a, b) => compare(label(a.row), label(b.row)) || a.index - b.index,
       );
-    } else if (sort === "type")
+    } else if (sort === "type") {
       entries.sort(
         (a, b) =>
           String(a.row.kind ?? a.row.type ?? "").localeCompare(
             String(b.row.kind ?? b.row.type ?? ""),
           ) || a.index - b.index,
       );
-    else if (sort !== "original")
+    } else if (sort !== "original") {
       throw Error("Choose original, label or type ordering.");
+    }
     const start = Math.min(
         offset,
         Math.max(0, Math.ceil(entries.length / limit) - 1) * limit,

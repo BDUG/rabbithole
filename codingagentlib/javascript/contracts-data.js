@@ -40,6 +40,12 @@ module.exports = {
         "description": {
           "type": "string"
         },
+        "purposeGroup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Stable purpose-group ID used during staged tool discovery."
+        },
         "parameters": {
           "type": "object"
         },
@@ -178,6 +184,60 @@ module.exports = {
         "ok": {
           "type": "boolean"
         },
+        "untrustedContentScan": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "const": "codingagentlib/untrusted-content-scan-v1"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "scannedBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "disposition": {
+              "enum": [
+                "review",
+                "no_match"
+              ]
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "category": {
+                    "const": "instruction_injection"
+                  }
+                },
+                "required": [
+                  "id",
+                  "category"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "format",
+            "bytes",
+            "scannedBytes",
+            "truncated",
+            "disposition",
+            "findings"
+          ],
+          "additionalProperties": false
+        },
         "result": {},
         "error": {
           "type": "object",
@@ -229,6 +289,14 @@ module.exports = {
           "minLength": 1
         },
         "context": {},
+        "acceptance": {
+          "type": "object",
+          "description": "Optional evidence-based run acceptance rules and the report computed from recorded tool results."
+        },
+        "historyView": {
+          "type": "object",
+          "description": "Optional bounded model-facing history projection metadata; original session events remain authoritative."
+        },
         "permissions": {
           "type": "object"
         },
@@ -282,6 +350,12 @@ module.exports = {
               "description": {
                 "type": "string"
               },
+              "purposeGroup": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Stable purpose-group ID used during staged tool discovery."
+              },
               "parameters": {
                 "type": "object"
               },
@@ -304,6 +378,65 @@ module.exports = {
             ],
             "additionalProperties": false
           }
+        },
+        "toolDiscovery": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "const": "codingagentlib/tool-discovery-v1"
+            },
+            "mode": {
+              "enum": [
+                "full",
+                "progressive",
+                "runtime-unavailable",
+                "off"
+              ]
+            },
+            "totalTools": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "advertisedTools": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "target": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "overTarget": {
+              "type": "boolean"
+            },
+            "fullSchemaCharacters": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "advertisedSchemaCharacters": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "directory": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "format",
+            "mode",
+            "totalTools",
+            "advertisedTools",
+            "target",
+            "directory"
+          ],
+          "additionalProperties": false,
+          "description": "Advisory bounded catalog routing metadata; it never grants permissions."
         },
         "instructions": {
           "type": "array",

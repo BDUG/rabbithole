@@ -1,0 +1,15 @@
+{
+  "format": "rabbithole-profile-recipe/v1",
+  "id": "docs-maintenance",
+  "name": "Documentation Maintenance",
+  "description": "Update documentation from current implementation and verify examples and references.",
+  "profiles": {
+    "resource": "docs-maintenance",
+    "workflow": "docs-maintenance",
+    "agentConfiguration": "docs-maintenance",
+    "runtime": "standard-local"
+  },
+  "mcpServers": [
+    "suite-code-hosting"
+  ]
+}

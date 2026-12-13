@@ -11,6 +11,7 @@
   <title>Remote Agents</title>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to task control</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Remote Agents home">
       <img src="/icon.svg" alt="" width="34" height="34">
@@ -22,7 +23,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section id="login-view" class="panel login-panel hidden" aria-labelledby="login-title">
       <p class="eyebrow">Private control plane</p>
       <h1 id="login-title">Pair this device</h1>
@@ -46,15 +47,25 @@
           <button id="new-task" class="primary compact" type="button">New task</button>
         </div>
         <div class="filter-row" role="group" aria-label="Task filter">
-          <button class="filter active" type="button" data-filter="all">All</button>
-          <button class="filter" type="button" data-filter="attention">Needs you</button>
+          <button id="filter-all" class="filter active" type="button" data-filter="all" aria-pressed="true">All</button>
+          <button class="filter" type="button" data-filter="attention" aria-pressed="false">Needs you</button>
         </div>
-        <p id="task-count" class="muted count-label"></p>
-        <div id="task-list" class="task-list" aria-label="Remote tasks"></div>
+        <p id="task-count" class="muted count-label" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p id="task-list-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p
+          id="task-filter-note"
+          class="small-note filter-note"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          hidden
+        ></p>
+        <p id="task-list-help" class="small-note">Use the arrow keys to move between tasks, Home/End to jump, and Enter or Space to open.</p>
+        <div id="task-list" class="task-list" role="group" aria-label="Remote tasks" aria-describedby="task-list-help"></div>
         <p id="empty-tasks" class="empty-state">No tasks yet. Create a draft to get started.</p>
       </aside>
 
-      <section id="detail-panel" class="detail-panel" aria-live="polite">
+      <section id="detail-panel" class="detail-panel">
         <div class="welcome panel">
           <p class="eyebrow">Always-on task queue</p>
           <h2>Work keeps running while you’re away.</h2>
@@ -65,18 +76,34 @@
     </section>
   </main>
 
-  <dialog id="task-dialog" class="task-dialog">
+  <dialog
+    id="task-dialog"
+    class="task-dialog"
+    aria-labelledby="task-dialog-title"
+    aria-describedby="task-dialog-help"
+  >
     <form id="task-form" method="dialog">
       <div class="dialog-header">
-        <div><p class="eyebrow">New remote task</p><h2>Create a draft</h2></div>
-        <button id="close-dialog" class="icon-button" type="button" aria-label="Close">×</button>
+        <div>
+          <p class="eyebrow">New remote task</p>
+          <h2 id="task-dialog-title">Create a draft</h2>
+          <p id="task-dialog-help" class="small-note">
+            Saving creates a draft. The agent starts only after you approve a run.
+          </p>
+        </div>
+        <button id="close-dialog" class="icon-button" type="button" aria-label="Close create task dialog">×</button>
       </div>
+      <p id="task-recovery" class="small-note" role="status" aria-live="polite" hidden></p>
       <label for="workspace">Workspace</label>
-      <select id="workspace" name="workspaceId" required></select>
+      <select id="workspace" name="workspaceId" required aria-describedby="workspace-help"></select>
+      <p id="workspace-help" class="small-note" role="status" aria-live="polite" tabindex="-1"></p>
+      <button id="workspace-retry" class="secondary" type="button" hidden>Check again</button>
       <label for="title">Title</label>
-      <input id="title" name="title" maxlength="160" required placeholder="Fix the build warning">
+      <input id="title" name="title" required aria-describedby="title-count" placeholder="Fix the build warning">
+      <p id="title-count" class="small-note field-count">0 / 160 characters</p>
       <label for="goal">Task instructions</label>
-      <textarea id="goal" name="goal" rows="6" maxlength="12000" required placeholder="Describe the change and how to verify it."></textarea>
+      <textarea id="goal" name="goal" rows="6" required aria-describedby="goal-count" placeholder="Describe the change and how to verify it."></textarea>
+      <p id="goal-count" class="small-note field-count">0 / 12,000 characters</p>
       <fieldset>
         <legend>Run permissions</legend>
         <label class="check-row"><input id="allow-edits" type="checkbox"> Allow workspace edits</label>
@@ -84,15 +111,39 @@
         <p class="small-note">Commands run in the task’s network-disabled sandbox. Each run still needs explicit approval.</p>
       </fieldset>
       <div class="two-column">
-        <div><label for="max-steps">Step budget</label><input id="max-steps" type="number" min="1" max="500" value="120"></div>
-        <div><label for="timeout">Time limit (seconds)</label><input id="timeout" type="number" min="60" max="86400" value="3600"></div>
+        <div>
+          <label for="max-steps">Step budget</label>
+          <input id="max-steps" type="number" min="1" max="500" value="120" required aria-describedby="steps-help">
+          <p id="steps-help" class="small-note">Choose 1–500 steps.</p>
+        </div>
+        <div>
+          <label for="timeout">Time limit (seconds)</label>
+          <input id="timeout" type="number" min="60" max="86400" value="3600" required aria-describedby="timeout-help">
+          <p id="timeout-help" class="small-note">Choose 60–86,400 seconds (1 minute–24 hours).</p>
+        </div>
       </div>
       <p id="task-error" class="error" role="alert"></p>
       <div class="dialog-actions">
         <button id="cancel-task" class="secondary" type="button">Cancel</button>
-        <button class="primary" type="submit">Save draft</button>
+        <button id="save-task" class="primary" type="submit">Save draft</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog
+    id="action-confirm"
+    class="task-dialog action-confirm"
+    aria-labelledby="action-confirm-title"
+    aria-describedby="action-confirm-message"
+  >
+    <div class="action-confirm-content">
+      <h2 id="action-confirm-title"></h2>
+      <p id="action-confirm-message"></p>
+      <div class="dialog-actions">
+        <button id="action-confirm-cancel" class="secondary" type="button">Cancel</button>
+        <button id="action-confirm-accept" class="primary" type="button">Continue</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -21,7 +21,14 @@ const SLASH_COMMANDS = [
 
 const BUILTIN_MENTIONS = [
   { token: '@selection', description: 'Attach current editor selection' },
+  { token: '@buffer', description: 'Attach the active editor buffer, including unsaved edits' },
+  { token: '@buffers', description: 'Select up to four open dirty buffers to attach as untrusted context' },
   { token: '@problems', description: 'Attach current editor diagnostics summary' },
+  { token: '@symbols', description: 'Attach the active document symbol outline from the language server' },
+  { token: '@references', description: 'Attach references at the active editor cursor from the language server' },
+  { token: '@definition', description: 'Attach declaration locations for the active editor cursor from the language server' },
+  { token: '@typeDefinition', description: 'Attach type declaration locations for the active editor cursor from the language server' },
+  { token: '@implementation', description: 'Attach implementation locations for the active editor cursor from the language server' },
   { token: '@changes', description: 'Attach current workspace changed files summary' },
   { token: '@workspace', description: 'Include workspace overview context' },
   { token: '@file:', description: 'Attach a workspace file or text page (e.g. @file:src/app.js#page=2)' },
@@ -50,8 +57,22 @@ function parseChatInput(rawText) {
     const lower = token.toLowerCase();
     if (lower === 'selection') {
       mentions.push({ kind: 'selection', raw: '@' + token });
+    } else if (lower === 'buffer') {
+      mentions.push({ kind: 'buffer', raw: '@' + token });
+    } else if (lower === 'buffers') {
+      mentions.push({ kind: 'buffers', raw: '@' + token });
     } else if (lower === 'problems' || lower === 'diagnostics') {
       mentions.push({ kind: 'problems', raw: '@' + token });
+    } else if (lower === 'symbols' || lower === 'outline') {
+      mentions.push({ kind: 'symbols', raw: '@' + token });
+    } else if (lower === 'references' || lower === 'refs') {
+      mentions.push({ kind: 'references', raw: '@' + token });
+    } else if (lower === 'definition' || lower === 'definitions' || lower === 'def') {
+      mentions.push({ kind: 'definitions', raw: '@' + token });
+    } else if (lower === 'typedefinition' || lower === 'typedefinitions') {
+      mentions.push({ kind: 'typeDefinition', raw: '@' + token });
+    } else if (lower === 'implementation' || lower === 'implementations') {
+      mentions.push({ kind: 'implementation', raw: '@' + token });
     } else if (lower === 'changes') {
       mentions.push({ kind: 'changes', raw: '@' + token });
     } else if (lower === 'workspace') {

@@ -1,0 +1,39 @@
+{
+  "format": "codingagentlib/directory-session-store-v1",
+  "identityHash": {
+    "algorithm": "SHA-256",
+    "input": "For tenant then session ID, append each UTF-8 byte length as an unsigned 64-bit big-endian integer followed by the UTF-8 bytes.",
+    "filename": "lowercase hexadecimal digest"
+  },
+  "files": {
+    "snapshot": "<identityHash>.json",
+    "lease": "<identityHash>.lock",
+    "snapshotEncoding": "UTF-8 JSON object",
+    "snapshotMaximumBytes": 16777216,
+    "snapshotRevisionMaximum": 9007199254740991,
+    "posixDirectoryMode": "0700",
+    "posixFileMode": "0600"
+  },
+  "lease": {
+    "creation": "exclusive-create",
+    "contents": "UTF-8 owner identifier",
+    "staleRecovery": "Never automatic"
+  },
+  "snapshot": {
+    "requiredField": "revision",
+    "revisionSemantics": "Store increments revision only when the caller's expected revision matches the saved snapshot. First save expects revision zero.",
+    "writeSemantics": "Write and sync a private temporary file, atomically replace the snapshot, then sync the containing directory where supported."
+  },
+  "legacyNodeKey": {
+    "readFallback": true,
+    "algorithm": "SHA-256 of UTF-8 JSON.stringify([tenant, sessionId]) bytes",
+    "writes": "New saves use identityHash filenames; old snapshots are retained for rollback compatibility."
+  },
+  "vectors": [
+    {
+      "tenant": "team-α",
+      "sessionId": "session-1",
+      "identityHash": "f88a5432a1f3237a75afe126dba3af8434b903336a86b60eb01c57e11f5ab13c"
+    }
+  ]
+}

@@ -5,17 +5,25 @@
     S = window.SuiteWorkspaceStore,
     W = window.SuiteWorkspace;
   if (!A || !S || !W) return;
+  const errorMessage = (error) => error?.message || String(error);
   const section = document.querySelector("#sw-history"),
     row = document.createElement("div");
   row.className = "sw-row";
-  row.innerHTML =
-    '<label><input id="sw-auto-enabled" type="checkbox">Automatic recovery checkpoints</label><button id="sw-auto-now" type="button">Checkpoint now</button><span id="sw-auto-status" role="status" aria-live="polite"></span>';
+  row.innerHTML = `
+    <label>
+      <input id="sw-auto-enabled" type="checkbox">
+      Automatic recovery checkpoints
+    </label>
+    <button id="sw-auto-now" type="button">Checkpoint now</button>
+    <span id="sw-auto-status" role="status" aria-live="polite"></span>
+  `;
   section.prepend(row);
   const input = row.querySelector("input"),
     status = row.querySelector("span"),
     button = row.querySelector("button"),
     key = "suite-auto-recovery:" + A.name;
   let enabled = true,
+    preferenceAvailable = true,
     dirty = true,
     timer,
     last = "",
@@ -24,7 +32,9 @@
     disposed = false;
   try {
     enabled = localStorage.getItem(key) !== "off";
-  } catch {}
+  } catch {
+    preferenceAvailable = false;
+  }
   input.checked = enabled;
   function message(text, error = false) {
     status.textContent = text;
@@ -42,6 +52,7 @@
       return null;
     }
     inflight = true;
+    const checkpointHadFocus = document.activeElement === button;
     button.disabled = true;
     button.textContent = "Saving checkpoint…";
     try {
@@ -67,12 +78,21 @@
       );
       return saved;
     } catch (error) {
-      message("Recovery failed: " + error.message, true);
+      message("Recovery failed: " + errorMessage(error), true);
       return null;
     } finally {
       inflight = false;
       button.disabled = false;
       button.textContent = "Checkpoint now";
+      if (
+        !force &&
+        checkpointHadFocus &&
+        document.activeElement === document.body &&
+        button.isConnected &&
+        button.closest("dialog")?.open
+      ) {
+        button.focus({ preventScroll: true });
+      }
       if (dirty && enabled) schedule(30000);
     }
   }
@@ -100,25 +120,58 @@
   }
   input.onchange = () => {
     enabled = input.checked;
+    let preferenceSaved = true;
     try {
       localStorage.setItem(key, enabled ? "on" : "off");
-    } catch {}
+    } catch {
+      preferenceSaved = false;
+    }
+    const preferenceNotice = preferenceSaved
+      ? ""
+      : " This preference could not be saved and may reset after reload.";
     if (enabled) {
       dirty = true;
       schedule(1000);
-      message("Automatic recovery enabled.");
+      message(
+        "Automatic recovery enabled." + preferenceNotice,
+        !preferenceSaved,
+      );
     } else {
       clearTimeout(timer);
-      message("Automatic recovery paused. Existing checkpoints are retained.");
+      message(
+        "Automatic recovery paused. Existing checkpoints are retained." +
+          preferenceNotice,
+        !preferenceSaved,
+      );
     }
   };
   button.onclick = async () => {
+    const restoreFocus = document.activeElement === button;
     button.disabled = true;
     try {
       const saved = await capture(true);
-      if (saved) await W.open("history");
+      if (saved) {
+        try {
+          await W.open("history");
+        } catch (error) {
+          message(
+            "Checkpoint saved, but Recovery could not open: " +
+              (error?.message || String(error)),
+            true,
+          );
+        }
+      }
     } finally {
       button.disabled = inflight;
+      if (
+        restoreFocus &&
+        !button.disabled &&
+        button.isConnected &&
+        button.closest("dialog")?.open &&
+        document.activeElement === document.body
+      ) {
+        button.focus({ preventScroll: true });
+      }
     }
   };
   for (const name of ["input", "change", "pointerup", "suite-document-changed"])
@@ -138,9 +191,13 @@
   }, 30000);
   schedule(1500);
   message(
-    enabled
+    (enabled
       ? "Automatic recovery enabled; up to 10 rolling checkpoints."
-      : "Automatic recovery paused.",
+      : "Automatic recovery paused.") +
+      (preferenceAvailable
+        ? ""
+        : " Browser storage could not read this preference, so it may reset after reload."),
+    !preferenceAvailable,
   );
   window.SuiteAutoRecovery = {
     capture: () => capture(true),

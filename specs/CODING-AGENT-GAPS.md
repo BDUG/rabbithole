@@ -43,6 +43,8 @@ This is a source-backed functional assessment, separate from release qualificati
 
 | CG-13 | Native SuiteDB HTTP response cap rejects a valid 100-hit maximum-size vector search | Accept documented maximum results under a bounded response cap; reproduce through actual service/worker and reject oversized peer responses | Verified by real-worker and Rust boundary checks |
 
+| CG-14 | A2A v1 task listing was exposed only by Python despite JavaScript and Rust A2A clients | Add bounded A2A v1 `ListTasks` to both clients with protocol-version selection, typed options and request-contract regression coverage | JavaScript and Rust clients support v1 `ListTasks`; Rust exposes fluent `A2AListTasksOptions` while retaining the positional API. JS `A2AServer.handleV1` and Rust `A2AServer::handle_v1` now implement synchronous in-process v1 task methods. Live HTTP interoperability remains open |
+
 ## Pydantic AI Harness parity review
 
 Assessment date: 2026-12-09. Reference: [Pydantic AI Harness capabilities](https://pydantic.dev/docs/ai/harness/) and its [integrations catalog](https://pydantic.dev/docs/ai/harness/integrations/). This is a package-level comparison: several functions exist in the Suite or VS Code host but are not portable, composable capabilities in CodingAgentLib. It does not claim that every Pydantic implementation detail is a unique user-facing feature.
@@ -62,17 +64,78 @@ ledger and release qualification spec.
 
 | Area | Current repository coverage | Remaining gap to close | Status |
 | --- | --- | --- | --- |
-| Service integrations | Local tracker MCP supports Linear; provider MCPs are cataloged in the integration guide, and SDK transports import, namespace and boundedly paginate tool catalogs. | Add a first-party VS Code connection/authentication flow if these should be managed inside RabbitHole; retain host-provided OAuth, permissions and token refresh. LocalStack has an official stdio MCP. Macroscope is a local CLI integration in Harness, not a hosted MCP. | Catalog and transport adapters updated; providers not live-qualified; in-app connection flow open. |
-| Reasoning and orchestration | Model-driven planning, workflows, delegation, model mosaics, collaboration and scheduled editor tasks exist in different host modules. | Add composable SDK support for Plan Mode approval state, cross-session peer messaging, model Advisor calls, concurrent background tools and timer-triggered wakeups. Preserve explicit host ownership, cancellation and permission ceilings. | Host features overlap; portable SDK parity open |
-| Workspace backends | Local workspace, Docker sandbox, isolated Python environments, and host command wrappers exist. | No first-party adapters for Smol, BoxLite, OpenSandbox, Kubernetes, Modal, E2B, Daytona, Render, Sprites, boxd, or SSH workspaces. Define lifecycle, persistence, cancellation, mounts, network and isolation contracts before selecting providers. | Open |
-| Browser and desktop | Browser and Playwright tools exist in suite/editor hosts. | No portable SDK capability adapters matching Browser Use, CDP Browser, Playwright Browser, or Computer Use. Desktop screenshots/input and browser session ownership need explicit host interfaces. | Open |
-| Search and large tool catalogs | Host web research, code search, dynamic tool discovery, retrieval and local embedding options exist. The catalog documents Exa Search/Agent, Keenable Search, and You.com Search/Research/Finance MCP endpoints; You.com research tools are opt-in. | Live-qualify the search servers; add a portable Tool Bridge / on-demand tool-search contract and usage guidance where the host cannot use its current dynamic registry. | Endpoint catalog updated; providers not live-qualified; tool bridge open |
-| Context and diagnostics | Session history, compaction, project memory, skills, structured context and OTel traces exist. | Add searchable full tool work logs, BM25 conversation search across compacted history, stale-file notifications for previously read files, provider documentation lookup, cache-safe cross-model history labels, tool-output truncation/spill controls and prompt-cache-collapse reporting as composable SDK extensions. Add a Code Mode contract that keeps intermediate tool results out of model context; current script runners are host execution tools, not that loop abstraction. | Open |
-| Controls and budgets | Permissions, action/decision gates, output judging, acceptance checks, run budgets and verification controls exist. The Python ReAct host has action-cycle `loopWarning`; portable Python/JavaScript/Rust core accepts soft per-tool/total call limits and opt-in exact-repeat refusal, returning a refusal receipt while continuing the run. The portable core also detects repeated calls, repeated results and alternating tool-call cycles, with error or nudge behavior. Host-defined guardrails support input, model-output, tool-call, tool-result and completion phases; all phases fail closed. Built-in secret redaction and bounded destructive-command checks also exist. | Add first-party prompt-injection classification and artifact scanning; add repeated-response and streamed-content loop detection; add per-tenant cross-window spend reporting. Preserve current fail-closed gates. | Shared Python/JavaScript/Rust tests cover per-tool and total limits, exact-repeat refusal, retry after tool failure, repeat history after resume, loop patterns, all guardrail phases, secret redaction, result withholding, destructive-action blocks and invalid preflight. Python async-run cases verify budget and loop behavior plus lease cleanup. First-party injection/artifact checks, repeated-response/stream-content detection and spend remain open |
-| Runtime and extension APIs | Durable session snapshots, resumable runs, model mosaic, delegation, workflows, MCP/A2A/ACP/AG-UI and tracing exist. | Add engine-specific checkpoint adapters (Temporal/DBOS/Prefect/Restate/Airflow/Hatchet/Lambda/Absurd/pgtask/Azure Durable Task/Render), managed-prompt adapters, dynamic structured output and a validated capability creation lifecycle. Keep persistence and retry semantics host-owned. | Open |
+| Service integrations | Local tracker MCP supports Linear; the Agent Resources MCP manager connects hosted Streamable HTTP and local stdio servers, stores configuration in SecretStorage, and reviews every tool call. VS Code auth-provider sessions are supported for HTTP connections. | Live-qualify cataloged providers and their auth-provider/scope combinations; retain provider-owned OAuth, permissions and token refresh. Macroscope is a local CLI integration in Harness, not a hosted MCP. | The first-party connection UI supports fixed provider headers and VS Code authentication providers, including explicit destination/scope consent and per-exchange token lookup. The curated catalog includes the official LocalStack stdio server; CLI lists presets and provides a confirmation-gated `mcp connect-preset` path that reads required credentials from the environment and stores them in private MCP storage. Provider interoperability and auth-provider combinations remain unqualified. |
+| Reasoning and orchestration | Model-driven planning, workflows, delegation, model mosaics, collaboration and scheduled editor tasks exist in different host modules. | Add composable SDK support for Plan Mode approval state, cross-session peer messaging, concurrent background tools and timer-triggered wakeups. Preserve explicit host ownership, cancellation and permission ceilings. | JavaScript, Python and Rust expose advisory discussion, bounded peer-mailbox callbacks, plan-content-bound approval records, background-task lifecycle callbacks, and one-shot session wakeup schedule/claim/cancel callbacks with idempotency and separate due-event claims. VS Code and CLI persist wakeup schedules and claims in native session events, require confirmation to schedule, notify when due, and never auto-resume or widen permissions. VS Code restores timers on workspace open; CLI offers `sessions wakeups` and foreground `sessions watch`. JavaScript, Python and Rust now provide session-store-backed mailbox adapters that append messages/acknowledgments under the recipient session lease and revision, with a required per-operation host authorization callback and a 256-message per-session cap. VS Code now permits machine-allowlisted shared workspace partitions; CLI accepts repeatable `--peer-workspace-id` values when shared database configuration is available. Cross-workspace discovery reads bounded summaries only; delivery requires confirmation and appends a validated event page plus child manifest, retaining concurrent branches; VS Code reload and CLI resume with a peer-workspace allowlist merge only peer-event suffixes into paused local sessions. Peer delivery and wakeup host behavior remain behaviorally unqualified; shared-storage runtime qualification remains open. The three directory stores share format v1 while SQLite remains Python-only. VS Code/CLI background commands use detached persistent supervisors and bounded redacted job receipts across normal host restarts; crash/interruption recovery and cross-process concurrency remain to be qualified |
+| Workspace backends | Local workspace, Docker sandbox, isolated Python environments, and host command wrappers exist. | No first-party adapters for Smol, BoxLite, OpenSandbox, Kubernetes, Modal, E2B, Daytona, Render, Sprites, boxd, or SSH workspaces. Define lifecycle, persistence, cancellation, mounts, network and isolation contracts before selecting providers. | JavaScript, Python and Rust now expose `codingagentlib/workspace-backend-v1` with prepare/execute/cancel/dispose callbacks, bounded argv requests and validated receipts. VS Code and CLI Code Mode route each opt-in, allowlisted Node.js step through a separately approved Linux Bubblewrap boundary with no network and the workspace as the only writable host mount; the native session retains bounded audit receipts and command-sandbox runs remain denied. The adapter rejects stdin and environment overrides. VS Code and CLI Code Mode also accept explicitly trusted `workspace-backend-v1` modules through a machine-scoped setting or `--workspace-backend-adapter`; each generated step requires separate approval, and these adapters are unavailable in Plan, command-sandbox and multi-agent runs. JavaScript/VS Code race execution against timeout/abort and bound cancellation cleanup; Python races async execution against timeout/cancellation and bounds cleanup to five seconds; Rust runs execute callbacks off-thread, enforces deadlines, and wakes waiting calls through active-run cancellation. Cancellation receipts do not prove remote process termination unless the backend confirms it; blocking synchronous callbacks can still occupy their host thread. Provider-specific adapters, workspace persistence/mount/network policy and remote isolation qualification remain open. |
+| Browser and desktop | Browser and Playwright tools exist in suite/editor hosts. | Bind host browser engines and desktop screenshot/input tools to a portable adapter; keep profiles, cookies, downloads, session isolation and per-action approval host-owned. Provider-specific Browser Use/CDP/Playwright integrations still need qualification. | JavaScript, Python and Rust expose a browser capability callback boundary with bounded actions/observations, cancellation, untrusted-result marking and mandatory per-action host approval; VS Code and CLI route snapshot/navigation/click/type/key/history/screenshot actions through it while retaining host-owned Playwright sessions, artifacts and approval UI. JavaScript, Python and Rust now expose a separate desktop screenshot/input callback boundary with screen-revision-bound actions, bounded frame data, mandatory per-action approval, single-input frame consumption and untrusted results. CLI `--desktop-adapter` and VS Code `codingagent.desktopAdapterPath` load explicitly trusted modules for single-agent Build runs, prompt for every screenshot/input and send retained pixels only to routes declared image-capable; simulated driver is documented. Actual OS adapter qualification and provider qualification remain open |
+| Search and large tool catalogs | Host web research, code search, dynamic tool discovery, retrieval and local embedding options exist. JavaScript, Python and Rust now expose versioned bounded search over the current tool catalogue; results grant no execution authority. The catalog documents Exa Search/Agent, Keenable Search, and You.com Search/Research/Finance MCP endpoints; You.com research tools are opt-in. | Live-qualify the search servers; integrate discovery results into host registries where definitions are not currently discoverable, while revalidating against current schemas and permissions. | Shared Python/JavaScript/Rust lookup shape implemented. Native Rust progressively advertises up to 32 native definitions and validates native submissions against the pending-turn advertised set. The shared VS Code/CLI controller prunes combined native and dynamic host catalogs to 32 definitions, and `discover_host_tools` now exposes purpose groups, focused queries, exact names and paged definitions under a 16,000-byte response cap; successful definitions receive next-turn priority. Python's workspace `Agent` does bounded progressive advertisement with pending-turn validation; generic Python `CoreAgent(tool_discovery=True)`, JavaScript `CoreAgent({toolDiscovery:true})` and Rust `CoreOptions.tool_discovery = true` supply read-only discovery callbacks over currently available definitions and restrict actions to the advertised set. Current-turn authorization remains authoritative. Provider live qualification remains open |
+| Context and diagnostics | Session history, compaction, project memory, skills, structured context, OTel traces, BM25 conversation search, and bounded stale-read notices for prior workspace/script reads exist. Search and freshness notices return source/index or hash references with redacted previews where applicable. CLI and VS Code session management expose saved-conversation search. |  Tool-output truncation and spill controls are implemented. Add host Code Mode integrations that bind the portable executor contract to permission-checked, isolated execution. | Python stale-read tests pass; Rust native tests pass. Python/JavaScript/Rust shared search conformance passes. CLI search integration passes; VS Code search UI remains syntax-validated but not extension-host-tested. VS Code stale-read host notification passes with a freshly rebuilt native worker. Portable JavaScript/Python/Rust documentation lookup now composes host-owned search, public HTTPS fetch, result selection and explicit approvals; VS Code and CLI expose reviewed lookup flows. Optional bounded model attribution is attached to generic SDK response events and preserved in later requests; JS/Python/Rust mosaics expose selected model identity. A portable diagnostic compares provider-reported cache hit rates across two configurable windows, and VS Code/CLI usage reports include the default seven-day comparison; missing counts remain unknown and only possible collapses are flagged. The separate streamed-response cycle guard is implemented across generic Python/JavaScript/Rust cores. Generic SDKs and the native VS Code/CLI history view now project bounded redacted tool outputs while preserving full audit events; host spill callbacks and the session-scoped paged `read_tool_output` tool are available. The portable Code Mode loop is implemented in JavaScript, Python and Rust; VS Code and built-in CLI expose opt-in, per-step-confirmed allowlisted Node.js executors with native audit events; cross-language conformance and host runtime qualification remain open. Other listed diagnostics remain open |
+| Controls and budgets | Permissions, action/decision gates, output judging, acceptance checks, run budgets and verification controls exist. Native Rust workspace runs now persist declarative acceptance rules and gate completion on recorded tool-result evidence; VS Code and CLI expose the same rules through machine settings and `--acceptance-rules-file`. The Python ReAct host has action-cycle `loopWarning`; portable Python/JavaScript/Rust core accepts soft per-tool/total call limits and opt-in exact-repeat refusal, returning a refusal receipt while continuing the run. The portable core detects repeated calls, repeated results, alternating tool-call cycles and repeated semantic model responses, with error or nudge behavior. Generic streamed structured responses now receive bounded repeated-token-cycle checks before parsing or action dispatch. Host-defined guardrails support input, model-output, tool-call, tool-result and completion phases; all phases fail closed. Built-in secret redaction and bounded destructive-command checks also exist. | Additional document encodings/format parsers and provider-specific billing details remain open. The scanners now also flag selected CSV/TSV spreadsheet formula payloads, YAML object-construction tags, XML external-entity declarations, external doctypes and includes, and ODF archive central-directory entries under Basic/Scripts paths; these are bounded marker checks, not format parsers. Preserve false-positive-safe review behavior and current fail-closed gates. | JavaScript, Python and Rust expose bounded, versioned heuristic injection-marker classification and static artifact checks for executable headers, shortcuts, VBA markers, RTF embedded objects/DDE fields, selected SVG/HTML active content, legacy active CSS constructs (after one bounded CSS escape decode) and PDF actions. UTF-16/UTF-32 BOMs and signature-marked UTF-7 are decoded, and BOM-less invalid UTF-8 falls back to Windows-1252; ZIP-based artifacts receive a bounded central-directory scan for unsafe paths, symlinks, executable/macro/nested-container entries and declared expansion size, without decompression or extraction; unsupported/oversized manifests are explicitly marked unavailable. VS Code and CLI expose local scans; native extension/CLI tool observations and generic SDK cores annotate common textual tool outputs with advisory injection metadata. Native scans inspect a redacted 12 KiB history prefix; generic scans bound selected text fields to 256 KiB. Context-provider values are now scanned before inference with a 16 KiB/128-node bound and an advisory instruction when marker heuristics match; values and permissions are unchanged. CSV/TSV, YAML, XML and ODF checks are bounded marker heuristics rather than full parsers. XML scanning first skips comments, CDATA sections and processing instructions to avoid matching inert markup. Archives are not extracted and no-match is not a safety guarantee. A per-global-storage append-only usage ledger now records deduplicated provider-reported token receipts across sessions/windows; VS Code provides a 30-day report, and CLI can append/report when pointed at the same storage root. Caller-supplied per-model base and optional cache read/write rates produce currency-separated estimates; supported cache token counts and cache hit ratios are reported only when supplied by providers. Provider billing details beyond token rates remain unavailable. Existing shared checks cover limits, retries, loops, guardrails, redaction and destructive-action blocks. Provider-specific streams outside the generic core still require their host to use the incremental guard and cancel its transport on a match |
+| Runtime and extension APIs | Durable session snapshots, resumable runs, model mosaic, delegation, workflows, MCP/A2A/ACP/AG-UI and tracing exist. | Add remaining engine-specific checkpoint adapters (Airflow/Hatchet/Lambda/Absurd/pgtask/Azure Durable Task/Render and Rust Temporal CoreAgent execution), further provider-specific managed-prompt adapters, and live qualification. Keep persistence and retry semantics host-owned. | JavaScript, Python and Rust expose bounded tool-free dynamic structured output against the shared schema subset with cancellation and validation retries; VS Code and CLI expose an opt-in read-only adapter with a 20-call run cap. JavaScript, Python and Rust now expose a bounded normalized managed-prompt resolver boundary with exact provider/prompt/version identity checks; VS Code and CLI now use the resolver for source-controlled local prompt workflows with content-hash revisions; all three SDKs plus VS Code and CLI now provide Langfuse adapters; JS/Python/Rust also provide PromptLayer adapters and LangSmith adapters; provider live qualification remains open. Generic JavaScript, Python and Rust cores now support schema-validated idle-only tool registration/revocation with optimistic expected-revision checks and revisioned callback-free catalogs. JavaScript `coreTools()`, Python `async_core_tools()` and Rust `into_core_tools()` now convert the validated host callback adapter catalog into generic CoreAgent registrations; callback contexts carry the current permission ceiling. VS Code and CLI load explicitly trusted JavaScript adapter modules for single-agent Build runs; each call requires fresh local approval and callbacks remain transient. JavaScript and Python adapters now support idempotent close with optional disposers; Rust supports explicit close and drop cleanup. VS Code and CLI invoke JavaScript adapter cleanup at teardown while preserving worker cleanup on errors. Generic JS/Python/Rust runs and native Rust worker launches now accept validated stable caller-selected session IDs for host workflow binding; this does not add engine replay/retry behavior. VS Code and CLI persist a nonsecret adapter ID, bounded catalog hash and dependency-graph fingerprint in the native session; the fingerprint traverses literal CommonJS/ESM dependencies, including lazy literal loads, and rejects computed module loads. Resume requires the matching adapter before model work and reloads callbacks from trusted host code. Callback bodies and module paths are not persisted. JavaScript now supports Temporal, Prefect, DBOS and Restate session-store adapters; Python supports the same adapters through async session-store APIs. Rust now adapts Temporal Activities to `AsyncSessionStore`, but lacks an async CoreAgent/session execution contract. Workflow persistence and retry interoperability are host-owned and not runtime-qualified. Other engine bindings remain open |
 | Adjacent Pydantic packages | Test suites and result judges exist; image/media routes and realtime-related app paths are separate host features. | Pydantic Evals, Realtime voice and image/file understanding are separate Pydantic AI packages or core APIs, not ordinary Harness integrations. Compare them separately before claiming parity or adding them to the SDK scope. | Needs separate design |
 
 ### Integration implementation contract
+
+LangSmith prompt retrieval is available in the JavaScript, Python and Rust
+SDKs, VS Code and CLI through bounded inert-manifest adapters. Provider
+interoperability remains unqualified; adapters must avoid deserializing
+LangChain constructor manifests.
+
+The Temporal TypeScript `SessionStore` adapter is implemented in the JavaScript
+SDK. It bridges `proxyActivities` for session lease/load/save operations,
+requires host-owned idempotent persistence Activities, and supports injected
+deterministic CoreAgent clock and ID generation. Python now provides an async
+Activity adapter and async-store-aware `CoreAgent` run/resume/pending-result
+paths, with injectable deterministic clock and ID factory. Host Activity
+definitions and replay qualification remain open. Python also provides a
+Prefect task adapter over the same async store contract, with stable operation
+IDs and bounded JSON snapshots; host task persistence, retries, idempotency,
+and cancellation are not supplied or qualified by the adapter. Rust Temporal
+binding and other listed workflow engines remain open.
+
+The DBOS TypeScript `SessionStore` adapter is also implemented in the JavaScript
+SDK. It checkpoints session-store operations through ordered `DBOS.runStep`
+calls and leaves storage callbacks, external-effect idempotency, recovery,
+storage schema and retry policy to the host. Model and tool callbacks must also
+use DBOS steps; DBOS does not provide Temporal-style deterministic time or UUID
+helpers through this adapter. Remaining engines and cross-language adapters
+remain open.
+
+Rust Temporal CoreAgent support requires an async session execution contract,
+not a blocking wrapper around the current synchronous `SessionStore`. The new
+`TemporalSessionStore` covers the async persistence adapter only. Temporal's
+Rust Workflows and Activities are async, and Workflow code must issue deterministic
+commands without direct I/O or external wake sources. The Rust SDK must route
+model, tool and persistence effects through awaited Activities while keeping
+workflow decisions deterministic. See Temporal's [Rust SDK determinism and
+activity guidance](https://temporal.io/blog/build-durable-applications-rust-temporal-rust-sdk-now-generally-available#activity-io-and-workflow-determinism).
+
+Provider-specific managed-prompt adapters must target currently supported
+provider APIs. OpenAI's official migration guide states that its reusable
+`/v1/prompts` endpoint shut down on 2026-11-30; do not implement a new adapter
+against that retired endpoint. Source-controlled prompt workflows remain the
+supported OpenAI-compatible path unless a provider exposes a live retrieval
+API that returns pinned prompt content.
+
+The JavaScript, Python and Rust SDKs now include Langfuse v2 prompt retrieval
+adapters, and the CLI and VS Code extension expose reviewed resolution using
+environment-held credentials. This closes the first-party managed-prompt
+adapter gap for that provider only; other provider adapters and live Langfuse
+interoperability qualification remain open.
+
+PromptLayer prompt retrieval is now available in the JavaScript and Python
+SDKs, VS Code and CLI. It resolves a concrete returned version through the
+provider's read endpoint and exposes only provider-rendered prompt kwargs for
+review; it does not invoke models or write prompt versions. Rust exposes the
+same adapter through a bounded host HTTP callback. Additional managed-prompt
+providers and live interoperability qualification remain open.
+
+The VS Code extension and headless CLI now preserve bounded inline generated
+PNG/JPEG/WebP image blocks returned alongside structured text. VS Code uses a
+save dialog with overwrite confirmation; CLI requires `--media-output` naming
+an existing directory inside the workspace and creates digest-named files
+exclusively. Remote image URLs are not fetched, media-only replies remain
+non-actionable, and provider-specific output interoperability is unqualified.
 
 1. Prefer provider-owned hosted MCP servers and local official MCP servers; do not
    proxy provider APIs or store their credentials in shared configuration.
@@ -208,3 +271,82 @@ rejects oversized HTTP responses before parsing. The boundary fixture's initial
 server closed with an unread request, causing a TCP reset; it now drains the
 request before streaming its deliberately oversized response. No storage limits,
 request limits or model-context budgets were increased.
+
+## Rust generic durable session store
+
+The JavaScript, Python and Rust directory-backed generic `SessionStore`
+adapters now share `codingagentlib/directory-session-store-v1`: UTF-8
+length-prefixed tenant/session identity hashing, bounded JSON snapshots, private
+POSIX modes, create-only cross-process leases, persisted-owner checks, revision
+limits and atomic replacement. Directory saves can move between all three
+SDKs; Python SQLite remains Python-only. Node's prior JSON-serialized filename
+hash remains a read fallback, with legacy-lock exclusion during migration.
+Stale lease administration, end-to-end cross-runtime resume qualification and
+power-loss guarantees remain open.
+
+## Persistent command recovery hardening
+
+VS Code and CLI uncertain background-command receipts continue to consume
+active-job capacity and prevent retries until an explicit
+`reconcile_background_command` call. Both hosts require fresh user confirmation
+for reconciliation, including when CLI `--yes` is set. Reconciliation records
+that the user reviewed possible side effects; it does not assert success or undo
+effects. Reconciliation now fails closed if the child is still alive or its process
+identity cannot be verified; the user must cancel a surviving child first. Host
+instructions and the extension guide state these semantics.
+Earlier syntax, inventory JSON, SDK documentation-index and whitespace checks
+for the persistent supervisor are recorded above. The added child-process guard
+passed `node --check` and `git diff --check`; behavioral tests were not run. Starting
+a job refreshes restored receipts first, so terminal jobs are removed from active
+capacity without requiring a separate inspection call. Runtime crash/recovery
+and cross-process concurrency qualification remain open.
+
+## Peer-mailbox inbox contract alignment
+
+The native worker previously appended a `trust` property to stored inbox message
+objects, while the portable JS, Python and Rust validators reject unknown
+message fields and add their own `untrusted` marker after validation. The worker
+now returns only the versioned message fields, allowing all three SDK contracts
+to validate and label messages consistently. Portable SDK compilation and the
+`codingagent-worker` target (`cargo check --locked --features coding --bin
+codingagent-worker`) passed using the installed stable toolchain directly; the
+configured snap launcher itself is unavailable in this environment. Runtime
+inbox delivery still needs behavioral verification.
+
+## Peer-message retry idempotency
+
+The portable JS/Python/Rust peer-message request now accepts an optional stable
+idempotency key. VS Code/CLI derive a default key from the stable native tool
+call ID; caller-supplied keys can be reused after an uncertain receipt. Native
+message IDs are deterministic hashes scoped to sender, recipient and key. The
+worker returns the prior receipt for identical content regardless of the
+recipient's later status, and rejects key reuse with changed content. SDK, host,
+and native worker compile/syntax checks passed. Send receipts return the effective
+key (including the host-derived default) so callers can reuse it after an
+uncertain result. VS Code/CLI now apply that default only when the key is
+absent, and validate the message before prompting. Uncertain-send runtime
+behavior remains unqualified.
+
+Paused-session target listing now uses sorted session-ID keyset pagination with
+a bounded 1..50 page size and explicit `nextCursor`/`done` fields. The VS Code
+and CLI tool schema exposes the cursor and limit; the extension guide documents
+the page bounds. JavaScript and Python expose optional `listTargets`/
+`list_targets` callbacks; Rust exposes `with_targets`. All three SDKs validate
+the target page, require sorted strictly advancing IDs and a matching next
+cursor, and mark summaries untrusted. VS Code/CLI now use the same
+portable validation API. Native worker and portable Rust compilation, JS/Python
+syntax, docs-index and whitespace checks passed. Behavioral inbox and target
+pagination remain unqualified.
+
+## Encoded HTML/SVG artifact markers
+
+The JS, Python and Rust artifact scanners now map fullwidth ASCII, remove a
+small set of invisible separators, then decode one bounded pass of ASCII
+percent escapes followed by common named and bounded numeric HTML character
+references (including numeric references without a trailing semicolon), URL
+separators and attribute punctuation, before applying existing
+HTML/SVG active-content checks. This detects encoded
+markup and scheme separators without extracting or executing files. Generated
+VS Code helper, JS/Python syntax, portable Rust and native worker compilation,
+docs-index and whitespace checks passed. Behavioral scanner coverage and other
+document encodings remain open.

@@ -1,10 +1,34 @@
-# Graphical skill flows
+# Agent workflow designer in the Client
 
-Open [the editor](index.html) directly, choose **Graphical skill flow** in the
-shared skill catalog, or open it from the coding agent header. It uses the suite
-theme and a sketch-style dependency canvas. Drag cards, edit tool arguments and
-result checks, add pinned local skills, connect prerequisites, and use Undo/Redo.
-The canvas supports keyboard card selection with Enter or Space.
+Open [the editor](index.html) directly, choose **Agent workflow designer** in the
+shared skill catalog, or open it from the coding agent header. The canvas lets
+you compose Agent roles, revision-pinned Skills, native Tools and MCP server/tool
+references, connect prerequisites, and edit arguments. Drag cards, use Undo/Redo,
+and select cards with Enter or Space. **Ask Coding Agent to refine this workflow**
+places a design request in the chat draft; review and send it yourself. The agent
+is asked to return JSON and not run steps or make workspace changes.
+
+`rabbithole-agent-workflow/v1` stores ordered steps with IDs, kinds, resource
+references, arguments and dependencies. MCP references use `server-id/tool-name`;
+connection details and credentials are never included. Agent and Skill steps
+remain references to separately managed resources. Definitions are inert while
+editing, saving, importing or exporting. This composition format is not accepted
+by the Client's executable tool runner.
+
+**Export for Configurator recipes** creates a portable
+`rabbithole-resource-profile/v1` bundle containing the selected workflow. Put the
+bundle under the repository's `profiles/resources/` directory, refresh the
+Configurator profile library, and select the workflow ID in a recipe. The
+Configurator validates the workflow reference and keeps the bundle as inert data.
+VS Code can load the same resource profile and open the workflow in its native
+designer. Imported agent and skill references still need their own resources in
+the destination library. The export refuses credential-like fields and workflow
+content over 64 KiB.
+
+The legacy `suite-tool-workflow/v1` and `/v2` formats still round-trip through the
+Client's permission-checked sequential tool runner. Their existing revision
+library remains limited to executable tool workflows; compositions with Agent or
+MCP steps stay as local drafts or portable resource-profile exports.
 
 Native `codingagentlib/skill-flow-v1` JSON preserves layout and the original
 downstream skill scope. `codingagentlib/skill-flow-v2` also represents skills
@@ -52,7 +76,8 @@ fields stay in the draft and cannot be exported or saved as a runnable workflow.
 The standalone page keeps a local draft and exports JSON. Its agent-library
 controls are disabled outside an agent-owned iframe. No keys or model settings
 are included in exported flows. Bounds: 64 nodes, 256 explicit links, 500 KB of
-JSON. The runner processes at most 16 steps per batch and may pause between them.
+JSON. The legacy runner processes at most 16 steps per batch and may pause
+between them.
 
 **Download embeddable result** creates a static HTML/SVG illustration without
 scripts, storage, model calls or agent access. Serve the exported file and embed
@@ -60,7 +85,7 @@ it with `<iframe sandbox src="procedure.flow.html" title="Skill flow"></iframe>`
 Keep the native JSON alongside it when further editing is needed.
 
 **SVG result** exports an ordinary image asset that can be imported by other
-suite apps accepting SVG images. Keep source JSON for editable interchange.
+browser clients accepting SVG images. Keep source JSON for editable interchange.
 
 ## Applied values and editor drafts
 
@@ -71,6 +96,8 @@ applied atomically. Invalid JSON or dependencies preserve all field drafts and
 the last applied diagram. Switching cards and moving the canvas keep drafts.
 Saving/exporting, replacing the flow, and Undo/Redo ask you to apply or discard
 pending fields first; they never silently export old values.
+Discarding pending fields or a recovered draft asks for confirmation before the
+local recovery copy is removed.
 
 Unapplied fields are kept locally and restored after reload. Agent-hosted drafts
 are scoped to the active session, separately from standalone drafts. Closing the

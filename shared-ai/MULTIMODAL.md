@@ -21,7 +21,7 @@ Each chat mode has a **Response** selector:
 - **Text + images** requests `text,image` output from supporting OpenAI-compatible gateways/models, or `TEXT,IMAGE` from Gemini.
 - **Audio + text** requests OpenAI-compatible audio output with the `alloy` voice and WAV encoding. Gemini requests native `AUDIO` output, which can return audio without text.
 
-Model support varies; many chat models accept images but cannot generate them. A gateway may support only some of these part types or output settings. The selector requests a capability; it does not install a model or route through the separate photiX image-provider configuration. A media-generation model can generate media at every planning step when that output mode is selected; use Text for ordinary coding. Select a provider/model whose native chat endpoint supports the chosen modality.
+Model support varies; many chat models accept images but cannot generate them. A gateway may support only some of these part types or output settings. The selector requests a capability; it does not install a model or alter provider routing. A media-generation model can generate media at every planning step when that output mode is selected; use Text for ordinary coding. Select a provider/model whose native chat endpoint supports the chosen modality.
 
 ## Use returned media
 
@@ -36,7 +36,7 @@ Media cards offer:
 
 Remote HTTPS media is shown as an explicit **Open provider media** link. It is not fetched by the relay, loaded automatically into a preview, or given provider credentials. Download it through the provider/browser if you want a local copy; its URL may expire. Unsafe schemes and URLs containing credentials are rejected.
 
-App document/file changes still require the normal structured proposal identifiers, validation, review and stale-content checks. Media accompanying a textual answer does not bypass those checks. A media-only regular-chat reply can be displayed without inventing a document proposal. Conversation JSON exports retain returned media; imported media remains reference material and can be explicitly reused through Use as reference.
+Client document/file changes still require the normal structured proposal identifiers, validation, review and stale-content checks. Media accompanying a textual answer does not bypass those checks. A media-only regular-chat reply can be displayed without inventing a document proposal. Conversation JSON exports retain returned media; imported media remains reference material and can be explicitly reused through Use as reference.
 
 ## Coding-agent behavior
 
@@ -66,7 +66,7 @@ node shared-ai/multimodal-test.cjs
 node shared-ai/multimodal-browser-test.cjs
 ```
 
-These checks cover native part adapters, binary preservation, invalid/unsafe input, mixed/media-only replies, direct transport despite paging settings, previews/downloads, virtual-disk saves, codeiX chat, persisted coding references/media, reload/resume and absence of media-triggered tool execution. Browser/provider responses are mocked; no paid provider call or live model capability certification is included.
+These checks cover native part adapters, binary preservation, invalid/unsafe input, mixed/media-only replies, direct transport despite paging settings, previews/downloads, virtual-disk saves, browser chat, persisted coding references/media, reload/resume and absence of media-triggered tool execution. Browser/provider responses are mocked; no paid provider call or live model capability certification is included.
 
 ### Attachment continuity
 
@@ -76,7 +76,7 @@ Each coding-agent model step now has an explicit `attachments` collection recons
 
 Paging repeats complete small text references in `attachmentContext` on every provider call; larger ones remain available as named, lossless resources. Regression checks: `node shared-ai/attachment-continuity-test.cjs` and `node shared-ai/multimodal-browser-test.cjs`.
 
-codeiX exposes the coding-agent interface only. Its standalone AI chat has been removed; attach references and select response modes in the coding-agent panel. Other apps retain their Chat and Coding agent tabs.
+The browser coding-agent client exposes its own chat and reference controls. Other browser clients can combine the shared chat and coding-agent panels as needed.
 
 ## Standalone VS Code extension
 

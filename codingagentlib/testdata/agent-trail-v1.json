@@ -1,0 +1,14 @@
+{
+  "format": "codingagentlib/agent-trail-v1",
+  "id": "cross-sdk-trail",
+  "events": [
+    {
+      "sequence": 0,
+      "timestamp": "2026-01-02T03:04:05.006Z",
+      "type": "agent.started",
+      "data": { "agentId": "worker-1" },
+      "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "de1158b38e8cc063bff0876e9ae87b7c8a72187f84d692fc230499fbfcb4fe10"
+    }
+  ]
+}

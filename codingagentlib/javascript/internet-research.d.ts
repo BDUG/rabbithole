@@ -57,6 +57,10 @@ export interface ResearchBrief {
   citations: string[];
 }
 
+export interface DocumentationLookupRequest { query: string; targetStack?: string; maxResults?: number; maxChars?: number }
+export interface DocumentationSource { id: string; title: string; url: string; snippet: string; text?: string; truncated?: boolean; totalCharacters?: number; untrusted: true; error?: 'fetch_failed' }
+export interface DocumentationLookupResult { format: 'codingagentlib/docs-lookup-v1'; status: 'denied' | 'cancelled' | 'no_results' | 'complete' | 'partial' | 'no_pages_fetched'; query: string; targetStack: string | null; sources: DocumentationSource[]; note?: string }
+
 export class ResearchError extends Error {
   code: string;
   status: number | null;
@@ -76,6 +80,7 @@ export function wrapUntrusted(url: string, content: string): string;
 export function wrapUntrustedRag(provider: string, source: string, content: string): string;
 export function webSearch(query: string, options?: { targetStack?: string | null; maxResults?: number; fetcher?: (url: string) => Promise<{ text: string; contentType?: string }> }): Promise<Record<string, unknown>>;
 export function webFetch(url: string, options?: { focusQuery?: string | null; format?: 'markdown' | 'code_only' | 'text'; maxChars?: number; fetcher?: (url: string) => Promise<{ text: string; contentType?: string }>; allowHttp?: boolean }): Promise<Record<string, unknown>>;
+export function lookupDocumentation(request: DocumentationLookupRequest, options: { searchFn?: typeof webSearch; fetchFn?: typeof webFetch; selectFn?: (sources: DocumentationSource[], request: { query: string; targetStack: string | null }) => DocumentationSource[] | Promise<DocumentationSource[]>; approve: (review: Record<string, unknown>) => boolean | Promise<boolean> }): Promise<DocumentationLookupResult>;
 export function ragSearch(query: string, options?: { config?: ResearchConfig | RagConfig | null; provider?: RagProvider | null; endpoint?: string | null; collection?: string | null; namespace?: string | null; apiKey?: string | null; topK?: number | null; minScore?: number | null; searchMode?: RagSearchMode | null; vector?: number[] | null; filter?: Record<string, unknown> | null; targetStack?: string | null; maxChars?: number | null; ragFn?: (query: string, opts: Record<string, unknown>) => Promise<Record<string, unknown>>; fetcher?: (url: string, payload: Record<string, unknown>, headers: Record<string, string>) => Promise<Record<string, unknown>> }): Promise<Record<string, unknown>>;
 export function summarizeResearch(sources: Array<Record<string, unknown>>, options?: { objective?: string; targetStack?: string | null; budgetExhausted?: boolean }): ResearchBrief;
 export function runResearch(request: ResearchRequest, options?: { searchFn?: typeof webSearch; fetchFn?: typeof webFetch; ragFn?: (query: string, opts: Record<string, unknown>) => Promise<Record<string, unknown>>; researchConfig?: ResearchConfig | null }): Promise<ResearchBrief>;

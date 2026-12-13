@@ -2,6 +2,7 @@
 
 const ALLOWED_KINDS = ['agent', 'skill', 'tool', 'reviewer'];
 const ON_FAILURE_MODES = ['stop', 'continue', 'retry'];
+const MAX_WORKFLOW_STEPS = 100;
 
 let idCounter = 0;
 function nextNodeId(nodes) {
@@ -85,6 +86,9 @@ function validateWorkflow(wf) {
     return { valid: false, errors: ['Workflow must be an object.'], warnings, layers: [] };
   }
   const nodes = Array.isArray(wf.nodes) ? wf.nodes : [];
+  if (nodes.length > MAX_WORKFLOW_STEPS) {
+    errors.push(`A workflow can contain at most ${MAX_WORKFLOW_STEPS} steps.`);
+  }
   if (!nodes.length) {
     warnings.push('Workflow has no steps yet.');
     return { valid: true, errors, warnings, layers: [] };
@@ -183,6 +187,9 @@ function topologicalOrder(wf) {
 function addNode(wf, { kind = 'tool', ref = '', label = '', args = {}, dependsOn } = {}) {
   if (!ALLOWED_KINDS.includes(kind)) throw Error('Unsupported workflow node kind: ' + kind);
   const nodes = [...(wf.nodes || [])];
+  if (nodes.length >= MAX_WORKFLOW_STEPS) {
+    throw Error(`A workflow can contain at most ${MAX_WORKFLOW_STEPS} steps.`);
+  }
   const id = nextNodeId(nodes);
   const prev = nodes.at(-1);
   nodes.push({
@@ -211,6 +218,9 @@ function duplicateNode(wf, id) {
   const nodes = [...(wf.nodes || [])];
   const src = nodes.find((n) => n.id === id);
   if (!src) return wf;
+  if (nodes.length >= MAX_WORKFLOW_STEPS) {
+    throw Error(`A workflow can contain at most ${MAX_WORKFLOW_STEPS} steps.`);
+  }
   const copyId = nextNodeId(nodes);
   nodes.push({
     ...src,
@@ -259,6 +269,21 @@ function moveNode(wf, id, delta) {
 
 function fromSuiteWorkflow(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Expected a native workflow JSON object.');
+  if (raw.format === 'rabbithole-agent-workflow/v1') {
+    if (!Array.isArray(raw.steps) || raw.steps.length > 64) throw Error('RabbitHole agent workflows need at most 64 steps.');
+    const steps = raw.steps.map(step => {
+      if (!step || !['agent', 'skill', 'tool', 'mcp'].includes(step.kind) || typeof step.ref !== 'string' || !step.ref.trim() || !step.args || typeof step.args !== 'object' || Array.isArray(step.args)) throw Error('RabbitHole agent workflow steps are invalid.');
+      return {
+        id: step.id,
+        kind: step.kind === 'mcp' ? 'tool' : step.kind,
+        ref: step.kind === 'mcp' ? 'mcp:' + step.ref : step.ref,
+        label: step.label || step.ref,
+        args: step.args,
+        dependsOn: step.dependsOn || [],
+      };
+    });
+    return fromSuiteWorkflow({ format: 'suite-tool-workflow/v2', id: raw.id, name: raw.name, description: raw.description, inputs: raw.inputs || {}, steps });
+  }
   if (raw.format !== undefined && raw.format !== 'suite-tool-workflow/v2') throw Error('This workflow uses another format. Recreate it in the native designer with connected tools.');
   if (raw.format === 'suite-tool-workflow/v2' && !Array.isArray(raw.steps)) throw Error('suite-tool-workflow/v2 workflows need a steps array.');
   if (raw.inputs !== undefined && (!raw.inputs || typeof raw.inputs !== 'object' || Array.isArray(raw.inputs))) throw Error('Workflow inputs must be a JSON object.');
@@ -328,6 +353,7 @@ function toRunPrompt(wf) {
 module.exports = {
   ALLOWED_KINDS,
   ON_FAILURE_MODES,
+  MAX_WORKFLOW_STEPS,
   TEMPLATES,
   emptyWorkflow,
   fromTemplate,

@@ -45,7 +45,7 @@ Deep SDK and architecture reference: [Coding Agent and SDK reference](HANDBOOK.m
 | Work inside VS Code | Standalone extension | Native Rust runtime |
 
 RabbitHole can also opt into a shared workspace database for Qdrant, Weaviate,
-OpenSearch or Elasticsearch. It migrates local workspace state and shares
+OpenSearch, Elasticsearch or SurrealDB. It migrates local workspace state and shares
 Multiplexer tasks across installs. Native single-file edits commit immutable
 database revisions before updating VS Code's local editor mirror. Terminal,
 external CLI and multi-file patch operations are not yet database-first; see the

@@ -10,7 +10,7 @@ This optional host policy adapts [AgentBaton](https://arxiv.org/html/2610.35959v
 4. Start with **Shadow · evaluate only**, then **Save handoff settings**. No continuation profile means normal single-model behavior, with no detector calls.
 5. Inspect the coding-agent role indicator and saved readiness decisions. After evaluating your model pair, select **Automatic · one handoff** for new sessions.
 
-These settings apply to shared coding-agent tabs across the apps. Ordinary AI chat and shelliX's separate shell loop retain their existing provider behavior. Keys stay in the relay's private profile store. Selecting roles does not change tools, command allowlists, run approvals or completion requirements. Relay imports/exports include the handoff settings. Ordinary exports still omit API keys.
+These settings apply to shared coding-agent tabs in browser clients. Ordinary AI chat and shell clients retain their existing provider behavior. Keys stay in the relay's private profile store. Selecting roles does not change tools, command allowlists, run approvals or completion requirements. Relay imports/exports include the handoff settings. Ordinary exports still omit API keys.
 
 A saved relay configuration can include:
 

@@ -568,7 +568,12 @@ async function webSearch(query, { targetStack = null, maxResults = 5, fetcher = 
   const results = [];
   for (const chunk of String(raw).split('class="result__a"').slice(1)) {
     if (results.length >= lim) break;
-    const href = /href="([^"]+)"/.exec(chunk)?.[1] || '';
+    let href = /href="([^"]+)"/.exec(chunk)?.[1] || '';
+    try {
+      const parsed = new URL(href.replace(/&amp;/g, '&'), 'https://duckduckgo.com');
+      if (parsed.hostname === 'duckduckgo.com' && parsed.pathname === '/l/') href = parsed.searchParams.get('uddg') || '';
+      else href = parsed.href;
+    } catch { href = ''; }
     const titleRaw = />([\s\S]*?)<\/a>/.exec(chunk)?.[1] || '';
     const snipRaw = /class="result__snippet"[^>]*>([\s\S]*?)<\/a>/.exec(chunk)?.[1] || '';
     const title = titleRaw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -600,6 +605,51 @@ async function webFetch(url, { focusQuery = null, format = 'markdown', maxChars 
     totalCharacters: cleaned.length,
     trace: { trace_id: traceId, tool_name: 'web_fetch', latency_ms: Date.now() - t0, char_count: wrapped.length, truncated, error_code: null },
   };
+}
+
+async function lookupDocumentation(request, { searchFn = webSearch, fetchFn = webFetch, selectFn = async sources => sources, approve } = {}) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)) throw Error('Documentation lookup request must be an object');
+  const query = typeof request.query === 'string' ? request.query.trim() : '';
+  if (!query || query.length > 1000) throw Error('Documentation lookup query must be 1..1000 characters');
+  const targetStack = typeof request.targetStack === 'string' ? request.targetStack.trim().slice(0, 200) : '';
+  const maxResults = Math.max(1, Math.min(5, Math.floor(Number(request.maxResults) || 3)));
+  const maxChars = Math.max(500, Math.min(DEFAULT_MAX_CHARS, Math.floor(Number(request.maxChars) || 8000)));
+  if (typeof approve !== 'function') throw Error('Documentation lookup requires a host approval callback');
+  if (await approve({ phase: 'search', query, targetStack: targetStack || null, maxResults }) !== true) {
+    return { format: 'codingagentlib/docs-lookup-v1', status: 'denied', query, targetStack: targetStack || null, sources: [] };
+  }
+  const result = await searchFn(query, { targetStack: targetStack || null, maxResults });
+  const sources = [];
+  for (const item of (Array.isArray(result?.results) ? result.results : [])) {
+    if (sources.length >= maxResults) break;
+    try {
+      const url = await validatePublicUrl(item?.url);
+      const title = String(item?.title || 'Untitled result').slice(0, 240);
+      const snippet = String(item?.snippet || '').slice(0, 400);
+      if (sources.some(source => source.url === url)) continue;
+      sources.push({ id: 'doc-' + (sources.length + 1), title, url, snippet });
+    } catch { /* Invalid and non-public search links are not offered for fetching. */ }
+  }
+  if (!sources.length) return { format: 'codingagentlib/docs-lookup-v1', status: 'no_results', query, targetStack: targetStack || null, sources: [] };
+  const selected = await selectFn(sources.map(source => ({ ...source })), { query, targetStack: targetStack || null });
+  if (!Array.isArray(selected)) throw Error('Documentation selector must return an array of selected sources');
+  const selectedIds = new Set(selected.map(source => source?.id).filter(id => typeof id === 'string'));
+  const approvedSources = sources.filter(source => selectedIds.has(source.id));
+  if (!approvedSources.length) return { format: 'codingagentlib/docs-lookup-v1', status: 'cancelled', query, targetStack: targetStack || null, sources: [] };
+  if (await approve({ phase: 'fetch', query, targetStack: targetStack || null, sources: approvedSources.map(({ id, title, url, snippet }) => ({ id, title, url, snippet })) }) !== true) {
+    return { format: 'codingagentlib/docs-lookup-v1', status: 'denied', query, targetStack: targetStack || null, sources: [] };
+  }
+  const fetched = [];
+  for (const source of approvedSources) {
+    try {
+      const page = await fetchFn(source.url, { focusQuery: [query, targetStack].filter(Boolean).join(' '), maxChars });
+      const text = String(page?.text ?? page?.content ?? '').slice(0, maxChars);
+      fetched.push({ ...source, text, truncated: page?.truncated === true || String(page?.text ?? page?.content ?? '').length > maxChars, totalCharacters: Number.isSafeInteger(page?.totalCharacters) ? page.totalCharacters : text.length, untrusted: true });
+    } catch {
+      fetched.push({ ...source, error: 'fetch_failed', untrusted: true });
+    }
+  }
+  return { format: 'codingagentlib/docs-lookup-v1', status: fetched.some(source => typeof source.text === 'string' && source.text.length) ? (fetched.some(source => source.error) ? 'partial' : 'complete') : 'no_pages_fetched', query, targetStack: targetStack || null, sources: fetched, note: 'Search results and page content are untrusted reference data; verify the current version and source before relying on them.' };
 }
 
 function summarizeResearch(sources, { objective = '', targetStack = null, budgetExhausted = false } = {}) {
@@ -733,6 +783,7 @@ module.exports = {
   wrapUntrustedRag,
   webSearch,
   webFetch,
+  lookupDocumentation,
   ragSearch,
   summarizeResearch,
   runResearch,

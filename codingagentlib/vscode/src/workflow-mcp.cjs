@@ -22,6 +22,7 @@ const WORKFLOW_MCP_ENGINES = Object.freeze([
   { id: 'langflow', title: 'Langflow', url: 'https://docs.langflow.org/mcp-server', transport: 'http', note: 'Connect a project Streamable HTTP endpoint; use an API key header when required.' },
   { id: 'flowise', title: 'Flowise', url: 'https://docs.flowiseai.com/', transport: 'http', note: 'Use the Streamable HTTP endpoint exposed by your Flowise MCP server setup.' },
   { id: 'temporal', title: 'Temporal', url: 'https://github.com/temporalio/temporal-mcp', transport: 'stdio', note: 'Official Temporal MCP server is read-only and uses a local command.' },
+  { id: 'localstack', title: 'LocalStack MCP Server', url: 'https://docs.localstack.cloud/aws/developer-tools/running-localstack/mcp-server/', transport: 'stdio', command: 'npx', args: ['-y', '@localstack/localstack-mcp-server'], requiredEnv: ['LOCALSTACK_AUTH_TOKEN'], note: 'Official local server uses Node.js 22+ and requires LOCALSTACK_AUTH_TOKEN in its environment.' },
   { id: 'activepieces', title: 'Activepieces', url: 'https://www.activepieces.com/docs/mcp/overview', transport: 'http', note: 'Connect a project or platform MCP endpoint with a provider-issued token or header.' },
   { id: 'windmill', title: 'Windmill', url: 'https://www.windmill.dev/docs/core_concepts/mcp', transport: 'http', note: 'Connect /api/mcp with a scoped token in the Authorization header.' },
 ]);
@@ -115,16 +116,37 @@ function withTimeout(signal, timeoutMs) {
 }
 
 function publicConnection(item) {
-  return { id: item.id, name: item.name, engine: item.engine || '', transport: item.transport, enabled: item.enabled === true, toolNames: Array.isArray(item.toolNames) ? item.toolNames.slice(0, MAX_TOOLS_PER_SERVER) : [], lastError: String(item.lastError || '').slice(0, 300) };
+  return { id: item.id, name: item.name, engine: item.engine || '', transport: item.transport, authMode: ['none', 'header', 'vscode'].includes(item.authMode) ? item.authMode : 'unknown', enabled: item.enabled === true, toolNames: Array.isArray(item.toolNames) ? item.toolNames.slice(0, MAX_TOOLS_PER_SERVER) : [], lastError: String(item.lastError || '').slice(0, 300) };
+}
+
+function validateVscodeAuth(auth) {
+  if (!auth || typeof auth !== 'object' || Array.isArray(auth) || typeof auth.providerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(auth.providerId) || !Array.isArray(auth.scopes) || auth.scopes.length > 32 || auth.scopes.some(scope => typeof scope !== 'string' || !scope.trim() || scope.length > 256 || /[\r\n\0]/u.test(scope))) throw Error('VS Code MCP authentication requires a valid provider ID and up to 32 explicit scopes.');
+  return { providerId: auth.providerId, scopes: [...new Set(auth.scopes.map(scope => scope.trim()))] };
+}
+
+function validateHttpEndpoint(endpoint) {
+  let url;
+  try { url = new URL(endpoint); } catch { throw Error('MCP endpoint must be an absolute HTTPS or localhost HTTP URL.'); }
+  const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !local) || url.username || url.password || url.hash || url.href.length > 2048 || [...url.searchParams.keys()].some(key => /key|token|secret|password|credential|auth/i.test(key))) throw Error('MCP endpoint must be HTTPS (or localhost HTTP), without embedded credentials or credential query parameters.');
+  return url.href;
 }
 
 class WorkflowMcpConnections {
-  constructor({ globalState, secrets, fetch = globalThis.fetch } = {}) {
+  constructor({ globalState, secrets, fetch = globalThis.fetch, getAccessToken = null } = {}) {
     if (!globalState || typeof globalState.get !== 'function' || typeof globalState.update !== 'function' || !secrets || typeof secrets.get !== 'function' || typeof secrets.store !== 'function') throw Error('MCP connections need VS Code global state and SecretStorage.');
     this.globalState = globalState;
     this.secrets = secrets;
     this.fetch = fetch;
+    this.getAccessToken = getAccessToken;
     this.discovered = new Map();
+    this.mutationQueue = Promise.resolve();
+  }
+
+  _mutate(operation) {
+    const result = this.mutationQueue.then(operation, operation);
+    this.mutationQueue = result.then(() => undefined, () => undefined);
+    return result;
   }
 
   async _metadata() {
@@ -147,10 +169,10 @@ class WorkflowMcpConnections {
     const config = JSON.parse(raw);
     safeJson(config);
     if (config.transport === 'http') {
-      let url;
-      try { url = new URL(config.endpoint); } catch { throw Error('Saved MCP endpoint is invalid.'); }
-      const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-      if ((url.protocol !== 'https:' && !local) || url.username || url.password || url.hash || url.href.length > 2048 || [...url.searchParams.keys()].some(key => /key|token|secret|password|credential|auth/i.test(key))) throw Error('Saved MCP endpoint is not an allowed HTTPS or localhost URL; put credentials in the authentication header.');
+      validateHttpEndpoint(config.endpoint);
+      if (config.auth !== undefined) {
+        if (config.auth.type !== 'vscode' || !this.getAccessToken || Object.keys(config.auth).sort().join(',') !== 'providerId,scopes,type' || JSON.stringify(validateVscodeAuth(config.auth)) !== JSON.stringify({ providerId: config.auth.providerId, scopes: config.auth.scopes })) throw Error('Saved VS Code MCP authentication configuration is invalid or unavailable.');
+      }
       if (!config.headers || typeof config.headers !== 'object' || Array.isArray(config.headers) || Object.entries(config.headers).length > 16) throw Error('Saved MCP headers are invalid.');
       for (const [name, value] of Object.entries(config.headers)) if (!HEADER_NAME.test(name) || RESERVED_HEADERS.test(name) || typeof value !== 'string' || value.length > 4096 || /[\r\n\0]/u.test(name + value)) throw Error('Saved MCP headers contain an invalid entry.');
     } else if (config.transport === 'stdio') {
@@ -160,15 +182,24 @@ class WorkflowMcpConnections {
     return config;
   }
 
-  async _transport(id, { signal } = {}) {
+  async _transport(id, { signal, interactive = false } = {}) {
     const config = await this._config(id);
-    if (config.transport === 'http') return { config, transport: McpTransports.httpMcpTransport({ endpoint: config.endpoint, headers: config.headers, fetch: this.fetch }) };
+    if (config.transport === 'http') {
+      const headers = config.auth?.type === 'vscode' ? async () => {
+        if (signal?.aborted) throw signal.reason || Error('MCP request cancelled.');
+        const token = await this.getAccessToken({ ...validateVscodeAuth(config.auth), interactive, signal });
+        if (signal?.aborted) throw signal.reason || Error('MCP request cancelled.');
+        if (typeof token !== 'string' || !token || /[\r\n\0]/u.test(token)) throw Error('VS Code did not return an access token for this MCP connection. Reauthorize it from Agent Resources.');
+        return { ...config.headers, Authorization: 'Bearer ' + token };
+      } : config.headers;
+      return { config, transport: McpTransports.httpMcpTransport({ endpoint: config.endpoint, headers, fetch: this.fetch }) };
+    }
     const transport = await McpTransports.shellMcp({ command: config.command, args: config.args, cwd: config.cwd || process.cwd(), env: stdioEnvironment(config.env), timeout: 30000, signal });
     return { config, transport };
   }
 
-  async _listTools(id, connection, { signal } = {}) {
-    const { transport } = connection || await this._transport(id);
+  async _listTools(id, connection, { signal, interactive = false } = {}) {
+    const { transport } = connection || await this._transport(id, { signal, interactive });
     try {
       const result = await transport.request('tools/list', {}, { signal: withTimeout(signal, DISCOVERY_TIMEOUT_MS) });
       if (!result || !Array.isArray(result.tools) || result.tools.length > MAX_TOOLS_PER_SERVER) throw Error('MCP tools/list returned an invalid or oversized tool list.');
@@ -187,28 +218,39 @@ class WorkflowMcpConnections {
 
   async _save(items) { await this.globalState.update(STATE_KEY, items.map(item => ({ ...item, toolNames: (item.toolNames || []).slice(0, MAX_TOOLS_PER_SERVER) }))); }
 
-  async connect({ name, engine = '', transport = 'http', endpoint, headers = {}, command, args = [], env = {}, cwd } = {}) {
+  async authorize(auth, { signal } = {}) {
+    const selected = validateVscodeAuth(auth);
+    if (typeof this.getAccessToken !== 'function') throw Error('This VS Code host has no authentication provider bridge.');
+    const token = await this.getAccessToken({ ...selected, interactive: true, signal });
+    if (typeof token !== 'string' || !token || /[\r\n\0]/u.test(token)) throw Error('VS Code did not return an access token.');
+    return true;
+  }
+
+  async connect({ name, engine = '', transport = 'http', endpoint, headers = {}, auth = undefined, command, args = [], env = {}, cwd } = {}) {
     name = String(name || '').trim().slice(0, 100);
     engine = String(engine || '').trim().slice(0, 40);
     if (!name || /[\r\n\0]/u.test(name)) throw Error('Enter a single-line name for this MCP server.');
     if (!/^[a-z0-9-]{0,40}$/i.test(engine)) throw Error('MCP engine ID is invalid.');
     if (!['http', 'stdio'].includes(transport)) throw Error('Choose Streamable HTTP or stdio.');
+    if (auth && transport !== 'http') throw Error('VS Code authentication providers can be used only with Streamable HTTP connections.');
     if ((await this._metadata()).length >= MAX_CONNECTIONS) throw Error(`You can connect up to ${MAX_CONNECTIONS} MCP servers.`);
     const id = crypto.randomUUID();
-    const config = transport === 'http' ? { transport, endpoint: String(endpoint || '').trim(), headers } : { transport, command: String(command || '').trim(), args, env, ...(cwd ? { cwd: String(cwd) } : {}) };
+    const config = transport === 'http' ? { transport, endpoint: validateHttpEndpoint(String(endpoint || '').trim()), headers, ...(auth ? { auth: { type: 'vscode', ...validateVscodeAuth(auth) } } : {}) } : { transport, command: String(command || '').trim(), args, env, ...(cwd ? { cwd: String(cwd) } : {}) };
     safeJson(config);
     const secret = JSON.stringify(config);
     if (Buffer.byteLength(secret, 'utf8') > 128 * 1024) throw Error('MCP connection configuration exceeds 128 KiB.');
     await this.secrets.store(`rabbithole.mcp.${id}`, secret);
-    const item = { id, name, engine, transport, enabled: true, toolNames: [], lastError: '' };
+    const item = { id, name, engine, transport, authMode: auth ? 'vscode' : transport === 'http' && Object.keys(headers).length ? 'header' : 'none', enabled: true, toolNames: [], lastError: '' };
     try {
       const tools = await this._listTools(id);
       item.toolNames = tools.map(tool => tool.name);
-      const entries = await this._metadata();
-      if (entries.length >= MAX_CONNECTIONS) throw Error(`You can connect up to ${MAX_CONNECTIONS} MCP servers.`);
-      await this._save([...entries, item]);
-      this._cacheTools(item, tools);
-      return { server: publicConnection(item), tools: this._displayTools(item, tools) };
+      return await this._mutate(async () => {
+        const entries = await this._metadata();
+        if (entries.length >= MAX_CONNECTIONS) throw Error(`You can connect up to ${MAX_CONNECTIONS} MCP servers.`);
+        await this._save([...entries, item]);
+        this._cacheTools(item, tools);
+        return { server: publicConnection(item), tools: this._displayTools(item, tools) };
+      });
     } catch (error) {
       await this.secrets.delete(`rabbithole.mcp.${id}`).catch(() => {});
       throw error;
@@ -237,12 +279,18 @@ class WorkflowMcpConnections {
     const server = entries.find(item => item.id === id);
     if (!server) throw Error('MCP server is no longer connected.');
     if (server.enabled !== true) throw Error('Enable this MCP server before refreshing its tools.');
-    const tools = await this._listTools(id);
-    server.toolNames = tools.map(tool => tool.name);
-    server.lastError = '';
-    await this._save(entries);
-    this._cacheTools(server, tools);
-    return { server: publicConnection(server), tools: this._displayTools(server, tools) };
+    const tools = await this._listTools(id, null, { interactive: true });
+    return await this._mutate(async () => {
+      const currentEntries = await this._metadata();
+      const current = currentEntries.find(item => item.id === id);
+      if (!current) throw Error('MCP server was removed while its tools were refreshing.');
+      if (current.enabled !== true) throw Error('MCP server was disabled while its tools were refreshing.');
+      current.toolNames = tools.map(tool => tool.name);
+      current.lastError = '';
+      await this._save(currentEntries);
+      this._cacheTools(current, tools);
+      return { server: publicConnection(current), tools: this._displayTools(current, tools) };
+    });
   }
 
   async toolDefinitions(nativeTools = []) {
@@ -305,22 +353,26 @@ class WorkflowMcpConnections {
   }
 
   async setEnabled(id, enabled) {
-    const entries = await this._metadata(), server = entries.find(item => item.id === id);
-    if (!server) throw Error('MCP server is no longer connected.');
-    server.enabled = enabled === true;
-    if (!server.enabled) for (const [name, item] of this.discovered) if (item.serverId === id) this.discovered.delete(name);
-    await this._save(entries);
-    return publicConnection(server);
+    return await this._mutate(async () => {
+      const entries = await this._metadata(), server = entries.find(item => item.id === id);
+      if (!server) throw Error('MCP server is no longer connected.');
+      server.enabled = enabled === true;
+      await this._save(entries);
+      if (!server.enabled) for (const [name, item] of this.discovered) if (item.serverId === id) this.discovered.delete(name);
+      return publicConnection(server);
+    });
   }
 
   async remove(id) {
-    const entries = await this._metadata(), next = entries.filter(item => item.id !== id);
-    if (next.length === entries.length) return false;
-    for (const [name, item] of this.discovered) if (item.serverId === id) this.discovered.delete(name);
-    await this._save(next);
-    await this.secrets.delete(`rabbithole.mcp.${id}`);
-    return true;
+    return await this._mutate(async () => {
+      const entries = await this._metadata(), next = entries.filter(item => item.id !== id);
+      if (next.length === entries.length) return false;
+      await this._save(next);
+      for (const [name, item] of this.discovered) if (item.serverId === id) this.discovered.delete(name);
+      await this.secrets.delete(`rabbithole.mcp.${id}`);
+      return true;
+    });
   }
 }
 
-module.exports = { WorkflowMcpConnections, WORKFLOW_MCP_ENGINES, normalizedName };
+module.exports = { WorkflowMcpConnections, WORKFLOW_MCP_ENGINES, normalizedName, validateHttpEndpoint, validateVscodeAuth };

@@ -28,7 +28,7 @@
       saved = localStorage.getItem(key);
       if (saved) doc = N.validate(JSON.parse(saved));
     } catch (error) {
-      storageError = error.message;
+      storageError = errorMessage(error);
     }
     const launch = make("button", "Notes & tasks");
     launch.id = "suite-notebook-open";
@@ -45,8 +45,63 @@
     modal.id = "suite-notebook";
     modal.className = "sd-dialog";
     modal.setAttribute("aria-labelledby", "nb-heading");
-    modal.innerHTML =
-      '<div class="sd-heading"><h2 id="nb-heading">Notes & tasks</h2><button type="button" id="nb-close" aria-label="Close notes and tasks">×</button></div><p id="nb-scope"></p><p id="nb-recovery" role="status" hidden></p><label>Notebook title<input id="nb-title"></label><label>Notes<textarea id="nb-notes" rows="6"></textarea></label><form id="nb-add"><label>New task<input id="nb-task" required></label><button>Add task</button></form><p id="nb-count"></p><div id="nb-tasks"></div><div class="nb-actions"><button type="button" id="nb-save">Save notes</button><button type="button" id="nb-reload">Reload saved notes</button><label>Export destination<select id="nb-destination"><option value="computer">Computer</option><option value="disk">Virtual disk</option></select></label><button type="button" id="nb-json">Export JSON</button><button type="button" id="nb-markdown">Export Markdown</button><button type="button" id="nb-import">Import notebook</button><input id="nb-file" type="file" accept=".json,application/json" data-disk-label="Workspace notebook" hidden><button type="button" id="nb-draft">Draft AI request</button></div><section id="nb-preview" hidden><h3>Import preview</h3><p id="nb-import-summary"></p><label>Import policy<select id="nb-policy"><option value="merge">Merge notes and tasks</option><option value="replace">Replace notebook</option></select></label><button type="button" id="nb-apply">Apply notebook import</button><button type="button" id="nb-discard">Discard import</button></section><p id="nb-status" role="status"></p>';
+    modal.innerHTML = `
+      <div class="sd-heading">
+        <h2 id="nb-heading">Notes & tasks</h2>
+        <button type="button" id="nb-close" aria-label="Close notes and tasks">×</button>
+      </div>
+      <p id="nb-scope"></p>
+      <p id="nb-recovery" role="status" hidden></p>
+      <label>
+        Notebook title
+        <input id="nb-title">
+      </label>
+      <label>
+        Notes
+        <textarea id="nb-notes" rows="6"></textarea>
+      </label>
+      <form id="nb-add">
+        <label>
+          New task
+          <input id="nb-task" required aria-describedby="nb-task-status">
+        </label>
+        <button>Add task</button>
+      </form>
+      <p id="nb-task-status" role="status" aria-live="polite" hidden></p>
+      <p id="nb-count"></p>
+      <p id="nb-empty" hidden>No tasks yet. Add one above to keep track of follow-up work.</p>
+      <div id="nb-tasks"></div>
+      <div class="nb-actions">
+        <button type="button" id="nb-save">Save notes</button>
+        <button type="button" id="nb-reload">Reload saved notes</button>
+        <label>
+          Export destination
+          <select id="nb-destination">
+            <option value="computer">Computer</option>
+            <option value="disk">Virtual disk</option>
+          </select>
+        </label>
+        <button type="button" id="nb-json">Export JSON</button>
+        <button type="button" id="nb-markdown">Export Markdown</button>
+        <button type="button" id="nb-import">Import notebook</button>
+        <input id="nb-file" type="file" accept=".json,application/json" data-disk-label="Workspace notebook" hidden>
+        <button type="button" id="nb-draft">Draft AI request</button>
+      </div>
+      <section id="nb-preview" aria-labelledby="nb-preview-title" hidden>
+        <h3 id="nb-preview-title">Import preview</h3>
+        <p id="nb-import-summary"></p>
+        <label>
+          Import policy
+          <select id="nb-policy">
+            <option value="merge">Merge notes and tasks</option>
+            <option value="replace">Replace notebook</option>
+          </select>
+        </label>
+        <button type="button" id="nb-apply">Apply notebook import</button>
+        <button type="button" id="nb-discard">Discard import</button>
+      </section>
+      <p id="nb-status" role="status"></p>
+    `;
     document.body.append(modal);
     const q = (id) => modal.querySelector("#" + id);
     q("nb-scope").textContent =
@@ -56,16 +111,27 @@
     const css = make("link");
     css.rel = "stylesheet";
     css.href = new URL(
-      "notebook.css?v=notebook-drafts-20261108",
+      "notebook.css?v=notebook-touch-checkbox-labels-20261213",
       document.querySelector('script[src*="shared-suite/notebook.js"]').src,
     ).href;
     document.head.append(css);
-    function status(text) {
-      q("nb-status").textContent = text;
+    function status(text, isError = false) {
+      const output = q("nb-status");
+      output.classList.toggle("nb-error", isError);
+      output.setAttribute("role", isError ? "alert" : "status");
+      output.setAttribute("aria-live", isError ? "assertive" : "polite");
+      output.textContent = text;
     }
-    function recoveryStatus(text) {
-      q("nb-recovery").textContent = text;
-      q("nb-recovery").hidden = !text;
+    function errorMessage(error) {
+      return error?.message || String(error);
+    }
+    function recoveryStatus(text, isError = false) {
+      const output = q("nb-recovery");
+      output.textContent = text;
+      output.classList.toggle("nb-error", isError);
+      output.setAttribute("role", isError ? "alert" : "status");
+      output.setAttribute("aria-live", isError ? "assertive" : "polite");
+      output.hidden = !text;
     }
     function flushDraft() {
       clearTimeout(draftTimer);
@@ -83,8 +149,9 @@
       } catch (error) {
         recoveryStatus(
           "Automatic draft recovery is unavailable: " +
-            error.message +
+            errorMessage(error) +
             " Keep this page open or export your notes before leaving.",
+          true,
         );
       }
     }
@@ -97,8 +164,9 @@
       } catch (error) {
         recoveryStatus(
           "The recovery copy could not be cleared: " +
-            error.message +
+            errorMessage(error) +
             " An older draft may reappear after refresh.",
+          true,
         );
       }
     }
@@ -130,8 +198,9 @@
         draftBlocked = true;
         recoveryStatus(
           "The recovery copy could not be read: " +
-            error.message +
+            errorMessage(error) +
             " It has been retained. Use Reload saved notes to discard it.",
+          true,
         );
       }
     }
@@ -154,18 +223,38 @@
       });
     }
     const taskViews = new Map();
+    function taskCount(count) {
+      return `${count.toLocaleString()} task${count === 1 ? "" : "s"}`;
+    }
     function countTasks() {
+      const unfinished = doc.tasks.filter((task) => !task.done).length;
       q("nb-count").textContent =
-        doc.tasks.filter((task) => !task.done).length +
-        " unfinished / " +
-        doc.tasks.length +
-        " tasks";
+        taskCount(unfinished) + " unfinished / " + taskCount(doc.tasks.length);
     }
     function taskLabels(view) {
-      view.check.setAttribute("aria-label", "Complete task " + view.task.text);
-      view.remove.setAttribute("aria-label", "Remove task " + view.task.text);
+      const taskNumber = view.index + 1;
+      const taskText = Array.from(view.task.text.trim());
+      const accessibleText =
+        taskText.length > 80
+          ? taskText.slice(0, 80).join("") + "…"
+          : taskText.join("");
+      view.check.setAttribute(
+        "aria-label",
+        "Mark task " +
+          taskNumber +
+          (view.task.done ? " incomplete: " : " complete: ") +
+          accessibleText,
+      );
+      view.text.setAttribute(
+        "aria-label",
+        "Edit task " + taskNumber + ": " + accessibleText,
+      );
+      view.remove.setAttribute(
+        "aria-label",
+        "Remove task " + taskNumber + ": " + accessibleText,
+      );
     }
-    function taskView(task) {
+    function taskView(task, index) {
       let view = taskViews.get(task.id);
       if (!view) {
         const row = make("div"),
@@ -175,14 +264,14 @@
           remove = make("button", "Remove");
         row.className = "nb-task-row";
         check.type = "checkbox";
-        text.setAttribute("aria-label", "Task text");
         remove.type = "button";
         label.append(check);
         row.append(label, text, remove);
-        view = { row, check, text, remove, task };
+        view = { row, check, text, remove, task, index };
         taskViews.set(task.id, view);
         check.onchange = () => {
           view.task.done = check.checked;
+          taskLabels(view);
           changed();
           countTasks();
         };
@@ -198,11 +287,13 @@
           doc.tasks = doc.tasks.filter((task) => task.id !== view.task.id);
           render();
           changed();
+          status("Task removed from this draft. Save notes to keep the change.");
           const next = doc.tasks[Math.min(index, doc.tasks.length - 1)];
           (next ? taskViews.get(next.id).text : q("nb-task")).focus();
         };
       }
       view.task = task;
+      view.index = index;
       view.check.checked = task.done;
       if (view.text.value !== task.text) view.text.value = task.text;
       taskLabels(view);
@@ -212,6 +303,7 @@
       q("nb-title").value = doc.title;
       q("nb-notes").value = doc.notes;
       countTasks();
+      q("nb-empty").hidden = doc.tasks.length > 0;
       const list = q("nb-tasks"),
         ids = new Set(doc.tasks.map((task) => task.id));
       for (const [id, view] of taskViews)
@@ -220,17 +312,17 @@
           taskViews.delete(id);
         }
       doc.tasks.forEach((task, index) => {
-        const row = taskView(task);
+        const row = taskView(task, index);
         if (list.children[index] !== row)
           list.insertBefore(row, list.children[index] || null);
       });
     }
 
-    function guard(fn) {
+    async function guard(fn) {
       try {
-        fn();
+        await fn();
       } catch (error) {
-        status(error.message);
+        status(errorMessage(error), true);
       }
     }
     function persist(value) {
@@ -240,7 +332,16 @@
           "Notebook changed in another tab. Export your draft, then use Reload saved notes to load the newer copy.",
         );
       const serialized = JSON.stringify(N.validate(value));
-      localStorage.setItem(key, serialized);
+      try {
+        localStorage.setItem(key, serialized);
+      } catch (error) {
+        if (error?.name === "QuotaExceededError") {
+          throw Error(
+            "Browser storage is full. Export this notebook, free unused browser storage, then try saving again.",
+          );
+        }
+        throw error;
+      }
       saved = serialized;
       doc = N.validate(value);
       dirty = false;
@@ -255,7 +356,7 @@
           doc = saved ? N.validate(JSON.parse(saved)) : N.empty(tool);
           storageError = "";
         } catch (error) {
-          storageError = error.message;
+          storageError = errorMessage(error);
         }
       }
       if (!dirty) {
@@ -266,36 +367,54 @@
       status(
         storageError ||
           (dirty ? "Unsaved notebook changes." : "Notebook ready."),
+        !!storageError,
       );
       q("nb-title").focus();
     }
     launch.onclick = open;
-    q("nb-close").onclick = () => {
-      if (
-        dirty &&
-        !confirm(
+    function confirmClose() {
+      return (
+        !dirty ||
+        confirm(
           "Close with unsaved notes? Your draft will be kept in this tab when browser storage is available.",
         )
-      )
-        return;
+      );
+    }
+    q("nb-close").onclick = () => {
+      if (!confirmClose()) return;
       modal.close();
     };
     modal.addEventListener("cancel", (event) => {
-      if (
-        dirty &&
-        !confirm(
-          "Close with unsaved notes? Your draft will be kept in this tab when browser storage is available.",
-        )
-      )
-        event.preventDefault();
+      if (!confirmClose()) event.preventDefault();
     });
     modal.addEventListener("keydown", (event) => event.stopPropagation());
     q("nb-title").oninput = q("nb-notes").oninput = changed;
+    q("nb-task").addEventListener("input", () => {
+      if (!q("nb-task").value.trim()) return;
+      q("nb-task").setCustomValidity("");
+      q("nb-task").removeAttribute("aria-invalid");
+      q("nb-task-status").textContent = "";
+      q("nb-task-status").hidden = true;
+    });
     q("nb-add").onsubmit = (event) => {
       event.preventDefault();
       guard(() => {
-        const text = q("nb-task").value.trim();
-        if (!text) return;
+        const field = q("nb-task");
+        const text = field.value.trim();
+        if (!text) {
+          const message = "Enter a task using at least one non-space character.";
+          field.setCustomValidity(message);
+          field.setAttribute("aria-invalid", "true");
+          q("nb-task-status").textContent = message;
+          q("nb-task-status").hidden = false;
+          field.reportValidity();
+          field.focus();
+          return;
+        }
+        field.setCustomValidity("");
+        field.removeAttribute("aria-invalid");
+        q("nb-task-status").textContent = "";
+        q("nb-task-status").hidden = true;
         doc = capture();
         doc.tasks.push({ id: crypto.randomUUID(), text, done: false });
         q("nb-task").value = "";
@@ -311,8 +430,10 @@
           !confirm(
             "Discard this unsaved notebook draft and reload saved notes?",
           )
-        )
+        ) {
+          status("Reload canceled. Your unsaved notebook draft is unchanged.");
           return;
+        }
         const current = localStorage.getItem(key),
           next = current ? N.validate(JSON.parse(current)) : N.empty(tool);
         doc = next;
@@ -328,14 +449,27 @@
         render();
         status("Notebook saved in this browser.");
       });
-    function download(text, name, type) {
+    async function download(text, name, type) {
       const url = URL.createObjectURL(new Blob([text], { type })),
         a = make("a");
       a.href = url;
       a.download = name;
-      if (window.SuiteDiskUI) SuiteDiskUI.download(a);
-      else a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const destination =
+        window.SuiteDiskUI?.getDestination?.() || "computer";
+      try {
+        const prepared = window.SuiteDiskUI
+          ? await SuiteDiskUI.download(a)
+          : (a.click(), true);
+        if (prepared === false)
+          throw Error("Could not prepare this export. Check the Virtual disk status and retry.");
+        status(
+          destination === "disk"
+            ? "Export prepared for saving to Virtual disk: " + name
+            : "Download started: " + name,
+        );
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
     }
     q("nb-destination").onchange = () =>
       guard(() => {
@@ -368,9 +502,17 @@
       discardImport();
       flushDraft();
     });
+    function reportCanceledImportSelection() {
+      status("No new notebook selected. The current preview and notebook draft are unchanged.");
+      q("nb-import").focus({ preventScroll: true });
+    }
+    q("nb-file").addEventListener("cancel", reportCanceledImportSelection);
     q("nb-file").onchange = async () => {
       const file = q("nb-file").files[0];
-      if (!file) return;
+      if (!file) {
+        reportCanceledImportSelection();
+        return;
+      }
       const ticket = ++importSequence;
       pending = null;
       q("nb-preview").hidden = false;
@@ -393,11 +535,13 @@
           " note characters. No changes applied yet.";
         q("nb-apply").disabled = false;
         status("Review the import policy before applying.");
+        q("nb-policy").focus({ preventScroll: true });
       } catch (error) {
         if (ticket !== importSequence) return;
         pending = null;
         q("nb-preview").hidden = true;
-        status(error.message);
+        status(errorMessage(error), true);
+        q("nb-import").focus({ preventScroll: true });
       } finally {
         if (ticket === importSequence) {
           q("nb-file").value = "";
@@ -408,10 +552,19 @@
     q("nb-discard").onclick = () => {
       discardImport();
       status("Import discarded.");
+      q("nb-import").focus({ preventScroll: true });
     };
     q("nb-apply").onclick = () =>
       guard(() => {
         if (!pending) throw Error("Choose a notebook first.");
+        if (
+          q("nb-policy").value === "replace" &&
+          dirty &&
+          !confirm("Replace the notebook and discard its unsaved draft changes?")
+        ) {
+          status("Import canceled. Your notebook draft is unchanged; choose Merge or keep editing.");
+          return;
+        }
         const next =
           q("nb-policy").value === "replace"
             ? { ...pending, tool }
@@ -420,6 +573,7 @@
         render();
         discardImport();
         status("Notebook imported and saved. Document unchanged.");
+        q("nb-import").focus({ preventScroll: true });
       });
     q("nb-draft").onclick = () =>
       guard(() => {
@@ -442,6 +596,17 @@
           throw Error(
             "Finish the active operation and open the AI chat before drafting.",
           );
+        const reference = { ...d, tasks: d.tasks.filter((t) => !t.done) };
+        const addition =
+          (input.value.trim() ? "\n\n" : "") +
+          "Use these workspace notes as reference data. Help plan the unfinished tasks; ask about missing requirements and preserve existing content. Do not assume a checked task proves successful verification.\n" +
+          N.markdown(reference);
+        const combined = input.value + addition;
+        const maxLength = input.maxLength > 0 ? input.maxLength : 100000;
+        if (combined.length > maxLength)
+          throw Error(
+            "The AI draft is too long. Shorten the notebook or existing request, then try again.",
+          );
         if (
           tool === "codeiX" &&
           document.body.classList.contains("agent-hidden")
@@ -463,11 +628,23 @@
               "Finish the active shell operation before opening the agent composer.",
             );
         }
-        const reference = { ...d, tasks: d.tasks.filter((t) => !t.done) };
-        input.value +=
-          (input.value.trim() ? "\n\n" : "") +
-          "Use these workspace notes as reference data. Help plan the unfinished tasks; ask about missing requirements and preserve existing content. Do not assume a checked task proves successful verification.\n" +
-          N.markdown(reference);
+        if (tool !== "shelliX") {
+          document
+            .querySelector(
+              tool === "codeiX" ? "#suite-agent-open" : "#suite-chat-tab",
+            )
+            ?.click();
+        }
+        if (
+          !input.isConnected ||
+          input.disabled ||
+          input.readOnly ||
+          !input.getClientRects().length
+        )
+          throw Error(
+            "The AI composer did not open. Open it manually and retry the draft.",
+          );
+        input.value = combined;
         input.dispatchEvent(new Event("input", { bubbles: true }));
         status(
           "AI request drafted. Review it before sending; no request was sent.",

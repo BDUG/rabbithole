@@ -59,11 +59,11 @@ class WorkflowDesignerViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${media('workflow-designer.css')}"><title>Workflow Designer</title></head>
 <body>
-<nav id="view-tabs" class="view-tabs" role="tablist" aria-label="Agent Resources sections">
-  <button id="view-tab-resources" type="button" role="tab" aria-selected="false" tabindex="-1" data-view-section="resources">Resources</button>
-  <button id="view-tab-workflow" type="button" role="tab" aria-controls="workflow-designer-panel" aria-selected="true" tabindex="0" data-view-section="workflow">Workflow Designer</button>
+<nav id="view-tabs" class="view-tabs" aria-label="Agent Resources sections">
+  <button id="view-tab-resources" type="button" data-view-section="resources">Resources</button>
+  <button id="view-tab-workflow" type="button" aria-current="page" data-view-section="workflow">Workflow Designer</button>
 </nav>
-<div id="workflow-designer-panel" role="tabpanel" aria-labelledby="view-tab-workflow" tabindex="0">
+<div id="workflow-designer-panel">
 <main id="workflow-designer">
   <header class="top">
     <div><div id="designer-eyebrow" class="eyebrow">AGENT RESOURCES · NATIVE WORKFLOWS</div><h1>Workflow designer</h1><p id="designer-intro">Build reusable agent, skill, tool and review workflows. Saved definitions stay inert until a coding agent explicitly uses them.</p></div>
@@ -72,7 +72,7 @@ class WorkflowDesignerViewProvider {
   <p id="status" class="status" role="status" aria-live="polite">Loading workflow resources…</p>
   <section class="toolbar" aria-label="Workflow actions">
     <label class="workflow-picker">Workflow<select id="workflow-picker" aria-label="Select a workflow"></select></label>
-    <div class="toolbar-actions">
+    <div class="toolbar-actions" id="workflow-actions">
       <button id="new-workflow" type="button">New workflow</button>
       <select id="template-picker" aria-label="Choose a starter workflow"><option value="">Starter…</option><option value="implement-verify-review">Implement, verify and review</option><option value="parallel-audit">Parallel security and quality audit</option></select>
       <button id="apply-template" type="button">Use starter</button>
@@ -104,7 +104,7 @@ class WorkflowDesignerViewProvider {
           <label>Step type<select id="new-node-kind"><option value="agent">Agent</option><option value="skill">Skill</option><option value="tool">Tool</option><option value="reviewer">Reviewer</option></select></label>
           <label>Target<input id="new-node-ref" list="workflow-targets" maxlength="120" autocomplete="off" placeholder="Choose or enter a target"></label>
           <datalist id="workflow-targets"></datalist>
-          <button id="add-node" type="button">Add step</button>
+          <button id="add-node" type="button">Add step</button><span id="step-count" class="muted" aria-live="polite"></span>
         </div>
         <div class="table-scroll"><table><thead><tr><th scope="col">Step</th><th scope="col">ID</th><th scope="col">Label</th><th scope="col">Type</th><th scope="col">Target or parameters</th><th scope="col">Runs after</th></tr></thead><tbody id="workflow-rows"></tbody></table></div>
       </section>
@@ -116,14 +116,14 @@ class WorkflowDesignerViewProvider {
       </section>
       <aside class="inspector" aria-label="Selected step settings">
         <h2 id="inspector-title">Step settings</h2>
-        <p id="inspector-empty" class="muted">Select a node in the graph to edit its settings.</p>
+        <p id="inspector-empty" class="muted">Select a step in the table or graph to edit its settings.</p>
         <div id="inspector-fields" hidden>
           <label>Label<input id="node-label" maxlength="120"></label>
           <label>Type<select id="node-kind"><option value="agent">Agent</option><option value="skill">Skill</option><option value="tool">Tool</option><option value="reviewer">Reviewer</option></select></label>
           <label>Target<input id="node-ref" list="workflow-targets" maxlength="120" autocomplete="off"></label>
           <label><span id="args-label">Arguments JSON</span><textarea id="node-args" rows="6" spellcheck="false"></textarea></label>
           <label>Runs after<select id="node-dependencies" multiple size="5" aria-describedby="dependencies-help"></select></label>
-          <p id="dependencies-help" class="muted">Choose zero or more prerequisite steps. Parallel steps can share the same prerequisite.</p>
+          <p id="dependencies-help" class="muted">Choose prerequisite steps; use Ctrl-click or Command-click on macOS to select more than one. Leave empty to let the step run without prerequisites.</p>
           <label>On failure<select id="node-on-failure"><option value="stop">Stop workflow</option><option value="continue">Continue</option><option value="retry">Retry</option></select></label>
           <label>Timeout in milliseconds<input id="node-timeout" type="number" min="1" max="600000" step="1" placeholder="Use default"></label>
           <label>Condition<input id="node-condition" maxlength="1000" placeholder="Optional condition"></label>
@@ -132,6 +132,10 @@ class WorkflowDesignerViewProvider {
       </aside>
     </div>
     <p id="validation" class="validation" role="status" aria-live="polite"></p>
+    <details id="validation-details" class="validation-details" hidden>
+      <summary id="validation-details-summary"></summary>
+      <ul id="validation-errors"></ul>
+    </details>
   </section>
 </main>
 </div><script nonce="${nonce}" src="${media('workflow-designer.js')}"></script></body></html>`;

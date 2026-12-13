@@ -1,5 +1,39 @@
 # Agent Harness Profile Specification
 
+## Profile types
+
+RabbitHole uses three distinct profile concepts; they have different owners and
+must not be treated as interchangeable:
+
+1. **Resource profile** (Agent Resources) is a portable set of reusable
+   resources such as skills, agent personas and workflows. It describes resource
+   content and metadata for loading into the resource library. It does not choose
+   the active run's permissions or configure host services. MCP connection
+   credentials and live tool definitions remain managed by their connection and
+   tool catalogs.
+2. **Agent configuration profile** (this specification's Agent Profile) defines
+   the harness's planning context: ontology, semantic workflow, constraints,
+   preferred resource references, optional non-secret settings snapshot,
+   new-run defaults and task worktree storage preference. It can refer to
+   resources but does not package or install them. Loading it activates guidance
+   and preferences; it does not start services or grant capabilities.
+3. **Runtime profile** (ConfigManager / Configurator `profiles/*.json`) selects
+   host-defined programs and services and their runtime configuration. It is
+   inert data until the user explicitly starts the profile. It does not define
+   agent planning context or package Agent Resources.
+
+Use the owning editor and storage format for each type. In particular, an
+Agent Profile's `resources` field is a list of IDs, not an embedded resource
+profile, and its optional `configuration.settings` snapshot is not a runtime
+profile.
+
+Agent Resources can export the global skills, agent personas and workflows as
+`rabbithole-resource-profile/v1` JSON and import that bundle into another
+installation's global library. Import merges new IDs and keeps existing entries
+with matching IDs. The bundle excludes native/dynamic tools, MCP connection
+definitions and credentials. Imported resources remain inert text/data until
+selected or used through their existing host features.
+
 ## Purpose
 
 RabbitHole's Agent Profile is a versioned, editable contract for the whole VS Code
@@ -12,6 +46,11 @@ used by RabbitHole and Agent Multiplexer model turns.
 
 - The portable file format is `rabbithole-agent-profile/v1`, stored as UTF-8
   JSON. Profiles are limited to 256 KiB.
+- Agent Configuration profile IDs start with an ASCII letter or digit and
+  contain at most 80 ASCII letters, digits, periods, underscores or hyphens.
+  IDs are unique without regard to letter case within the Agent Configuration
+  profile library. The same ID is used in saved recipes that reference the
+  profile.
 - Optional `runDefaults` contains booleans `allowEdits` and `allowCommands` for
   new Build runs. Missing fields default to `true`, including when loading an
   older v1 profile. These values preselect the normal run controls; they are not
@@ -119,7 +158,8 @@ used by RabbitHole and Agent Multiplexer model turns.
    retain task-level permission settings. Defaults do not bypass run confirmation,
    command allowlists, approval checks, role ceilings, or Plan mode's read-only
    policy.
-5. Optional configuration snapshots omit credentials and protected settings.
+5. Optional configuration snapshots omit credentials and protected settings,
+   including trusted desktop and workspace backend adapter module paths.
    Applying a snapshot requires a separate modal confirmation.
 6. The profile editor can select inherited, local or configured database task
    worktree storage. Existing v1 profiles normalize to inherited storage, and
@@ -131,3 +171,14 @@ used by RabbitHole and Agent Multiplexer model turns.
    resources or grant capabilities.
 8. Configuration archive memento exchange retains the active profile without a
    new secret namespace, file inventory entry or external persistence service.
+
+## Agent Resources ontology
+
+The Agent Resources ontology uses `codingagentlib/agent-ontology-v1`: up to 500
+stable concept IDs, preferred terms, aliases, definitions and optional acyclic
+parent concepts. A label can map to only one concept. The JavaScript SDK exposes
+normalization, lookup, term mapping and an MCP service adapter. VS Code renders
+an editable mind map or list. The headless CLI can inspect or replace the
+ontology and run a stdio MCP service exposing the `agent_ontology` tool and the
+`rabbithole://agent-resources/ontology` resource. This resource ontology remains
+separate from an Agent Configuration Profile's planning ontology.

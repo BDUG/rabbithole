@@ -46,6 +46,13 @@ class Worker {
   });
  }
  call(method,params={},options={}){
+  if(method==='agent_next'&&Array.isArray(this.hostToolCatalog)){
+   return this._callRaw('agent_host_tool_catalog',{session_id:params.session_id,tools:this.hostToolCatalog},options)
+    .then(()=>this._callRaw(method,params,options));
+  }
+  return this._callRaw(method,params,options);
+ }
+ _callRaw(method,params={},options={}){
   if(this.failure)return Promise.reject(this.failure);
   if(this.closed)return Promise.reject(Error('Native worker is closed'));
   const timeout=options.timeoutMs??(method==='dispatch'&&params.op==='health'?this.healthTimeout:0),id=++this.serial;

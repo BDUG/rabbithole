@@ -18,7 +18,7 @@ const STEPS: [&str; 5] = [
     "Connection tests",
     "Save & editor",
 ];
-const TABS: [&str; 8] = [
+const TABS: [&str; 9] = [
     "Files & relay",
     "Provider",
     "Model parameters",
@@ -27,8 +27,9 @@ const TABS: [&str; 8] = [
     "Relay process",
     "Local Inference",
     "Backup & Restore",
+    "Runtime Profiles",
 ];
-const TAB_HELP: [&str; 8] = [
+const TAB_HELP: [&str; 9] = [
     "Choose files and relay address",
     "Choose provider and credentials",
     "Set output behavior",
@@ -37,6 +38,7 @@ const TAB_HELP: [&str; 8] = [
     "Start or stop the relay",
     "Run the local model stack",
     "Inspect, create, or restore archives",
+    "Choose which approved programs and services a profile starts",
 ];
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PathTarget {
@@ -60,7 +62,7 @@ impl PathTarget {
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json")),
             Self::Archive => path.extension().is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("rho")
+                ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("rho") || ext.eq_ignore_ascii_case("age")
             }),
             Self::Workspace => path.is_dir(),
         }
@@ -129,7 +131,7 @@ fn picker_selection(
     } else {
         Err(match target {
             PathTarget::ProviderConfig | PathTarget::HostingConfig => "Choose a .json file name.",
-            PathTarget::Archive => "Choose a .zip or .rho file name.",
+            PathTarget::Archive => "Choose a .zip, .rho, or .age file name.",
             PathTarget::Workspace => "Choose an existing folder.",
         }
         .into())
@@ -145,6 +147,25 @@ fn profile_paths_match(
 }
 fn can_start_managed_relay(has_unsaved_changes: bool, status: &str) -> bool {
     !has_unsaved_changes && !matches!(status, "running" | "starting")
+}
+fn runtime_profile_id_is_valid(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 63
+        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+        && bytes.iter().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
+}
+fn managed_profile_id_is_valid(kind: &str, id: &str) -> bool {
+    if kind != "agentConfiguration" {
+        return matches!(kind, "resource" | "recipe") && runtime_profile_id_is_valid(id);
+    }
+    let bytes = id.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 80
+        && (bytes[0].is_ascii_alphabetic() || bytes[0].is_ascii_digit())
+        && bytes.iter().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b'-')
+        })
 }
 fn show_path_picker(ctx: &egui::Context, picker: &mut PathPicker) -> Option<PickerAction> {
     let target = picker.target;
@@ -189,7 +210,7 @@ fn show_path_picker(ctx: &egui::Context, picker: &mut PathPicker) -> Option<Pick
                 PathTarget::ProviderConfig | PathTarget::HostingConfig => {
                     "Choose an existing JSON file or enter a new .json file name."
                 }
-                PathTarget::Archive => "Choose an archive or enter a new .zip or .rho file name.",
+                PathTarget::Archive => "Choose an archive or enter a new .zip, .rho, or .age file name.",
                 PathTarget::Workspace => "",
             });
         }
@@ -289,6 +310,8 @@ struct App {
     startup_timeout: u32,
     model_port: u32,
     archive_path: String,
+    archive_age_recipient: String,
+    archive_age_identity: String,
     archive_action: String,
     archive_editor: bool,
     archive_workspace: String,
@@ -309,13 +332,55 @@ struct App {
     relay_test_error_snapshot: Value,
     relay_test_error: String,
     confirm_discard: bool,
+    pending_profile_navigation: Option<PendingProfileNavigation>,
+    confirm_provider_delete: Option<(String, String)>,
+    confirm_delete: Option<(String, String, String, bool)>,
+    confirm_profile_replace: Option<(String, String, String)>,
     last_operation: String,
     service_status: [String; 2],
     service_pid: [String; 2],
     service_log: [String; 2],
+    runtime_profiles: Vec<Value>,
+    runtime_profiles_loaded: bool,
+    runtime_selected: usize,
+    runtime_draft_baseline: Option<Value>,
+    managed_profiles: Vec<Value>,
+    managed_profiles_loaded: bool,
+    managed_selected: usize,
+    managed_profile_kind: String,
+    managed_profile_document: String,
+    managed_draft_baseline: Option<Value>,
+    runtime_id: String,
+    runtime_name: String,
+    runtime_description: String,
+    runtime_vscode: bool,
+    runtime_relay: bool,
+    runtime_local: bool,
+    runtime_surrealdb: bool,
+    runtime_surreal_status: String,
+    surreal_username: String,
+    surreal_password: String,
     status: String,
     busy: Option<Receiver<Value>>,
     logo: egui::TextureHandle,
+}
+
+#[derive(Clone)]
+enum ManagedNavigation {
+    Kind(String),
+    Select(usize),
+    New,
+    Refresh,
+}
+#[derive(Clone)]
+enum RuntimeNavigation {
+    Select(usize),
+    New,
+}
+#[derive(Clone)]
+enum PendingProfileNavigation {
+    Managed(ManagedNavigation),
+    Runtime(RuntimeNavigation),
 }
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
     ui.label(label);
@@ -339,7 +404,6 @@ fn navigation_item(
     index: usize,
     label: &str,
     help: &str,
-    _profiles_loaded: bool,
 ) {
     let text = if index < STEPS.len() {
         format!("{}  {label}", index + 1)
@@ -361,6 +425,217 @@ fn navigation_item(
     }
 }
 impl App {
+    fn select_runtime_profile(&mut self, index: usize) {
+        self.runtime_draft_baseline = None;
+        self.runtime_selected = index.min(self.runtime_profiles.len().saturating_sub(1));
+        let profile = self.runtime_profiles.get(self.runtime_selected).cloned().unwrap_or(Value::Null);
+        self.runtime_id = profile["id"].as_str().unwrap_or_default().into();
+        self.runtime_name = profile["name"].as_str().unwrap_or_default().into();
+        self.runtime_description = profile["description"].as_str().unwrap_or_default().into();
+        let programs = profile["programs"].as_array().cloned().unwrap_or_default();
+        let services = profile["services"].as_array().cloned().unwrap_or_default();
+        self.runtime_vscode = programs.iter().any(|id| id == "vscode");
+        self.runtime_relay = services.iter().any(|id| id == "relay");
+        self.runtime_local = services.iter().any(|id| id == "local");
+        self.runtime_surrealdb = services.iter().any(|id| id == "surrealdb");
+    }
+
+    fn runtime_profile_value(&self) -> Value {
+        let mut programs = Vec::new();
+        let mut services = Vec::new();
+        if self.runtime_vscode { programs.push("vscode"); }
+        if self.runtime_relay { services.push("relay"); }
+        if self.runtime_local { services.push("local"); }
+        if self.runtime_surrealdb { services.push("surrealdb"); }
+        json!({
+            "format": "rabbithole-runtime-profile/v1",
+            "id": self.runtime_id.trim(),
+            "name": self.runtime_name.trim(),
+            "description": self.runtime_description.trim(),
+            "programs": programs,
+            "services": services
+        })
+    }
+
+    fn selected_runtime_profile_id(&self) -> Option<&str> {
+        self.runtime_profiles
+            .get(self.runtime_selected)
+            .and_then(|profile| profile["id"].as_str())
+    }
+
+    fn runtime_profile_matches_selection(&self) -> bool {
+        let Some(profile) = self.runtime_profiles.get(self.runtime_selected) else {
+            return false;
+        };
+        let mut current = self.runtime_profile_value();
+        let mut saved = profile.clone();
+        for field in ["programs", "services"] {
+            if let Some(items) = current[field].as_array_mut() {
+                items.sort_by_key(|item| item.as_str().unwrap_or_default().to_owned());
+            }
+            if let Some(items) = saved[field].as_array_mut() {
+                items.sort_by_key(|item| item.as_str().unwrap_or_default().to_owned());
+            }
+        }
+        current == saved
+    }
+
+    fn runtime_profile_is_dirty(&self) -> bool {
+        if self.selected_runtime_profile_id().is_some() {
+            return !self.runtime_profile_matches_selection();
+        }
+        if let Some(baseline) = &self.runtime_draft_baseline {
+            return self.runtime_profile_value() != *baseline;
+        }
+        !self.runtime_id.is_empty()
+            || !self.runtime_name.is_empty()
+            || !self.runtime_description.is_empty()
+            || self.runtime_vscode
+            || self.runtime_relay
+            || self.runtime_local
+            || self.runtime_surrealdb
+    }
+
+    fn apply_runtime_navigation(&mut self, navigation: RuntimeNavigation) {
+        match navigation {
+            RuntimeNavigation::Select(index) => self.select_runtime_profile(index),
+            RuntimeNavigation::New => self.new_runtime_profile(),
+        }
+    }
+
+    fn select_managed_profile(&mut self, index: usize) {
+        self.managed_draft_baseline = None;
+        self.managed_selected = index.min(self.managed_profiles.len().saturating_sub(1));
+        if let Some(item) = self.managed_profiles.get(self.managed_selected) {
+            self.managed_profile_kind = item["kind"].as_str().unwrap_or("resource").to_owned();
+            self.managed_profile_document = serde_json::to_string_pretty(&item["profile"]).unwrap_or_default();
+        }
+    }
+
+    fn managed_profile_matches_selection(&self) -> bool {
+        self.managed_profiles.get(self.managed_selected)
+            .filter(|item| item["kind"] == self.managed_profile_kind)
+            .and_then(|item| serde_json::from_str::<Value>(&self.managed_profile_document).ok().map(|document| document == item["profile"]))
+            .unwrap_or(false)
+    }
+
+    fn managed_profile_is_dirty(&self) -> bool {
+        if self.managed_profile_matches_selection() {
+            return false;
+        }
+        if let Some(baseline) = &self.managed_draft_baseline {
+            return serde_json::from_str::<Value>(&self.managed_profile_document).ok().as_ref()
+                != Some(baseline);
+        }
+        !self.managed_profile_document.trim().is_empty()
+    }
+
+    fn start_managed_profile_draft(&mut self) {
+        self.managed_selected = usize::MAX;
+        self.managed_profile_document = self.managed_profile_template(&self.managed_profile_kind);
+        self.managed_draft_baseline = serde_json::from_str(&self.managed_profile_document).ok();
+    }
+
+    fn apply_managed_navigation(&mut self, navigation: ManagedNavigation, ctx: &egui::Context) {
+        match navigation {
+            ManagedNavigation::Kind(kind) => {
+                self.managed_profile_kind = kind;
+                if let Some(index) = self.managed_profiles.iter().position(|item| item["kind"] == self.managed_profile_kind) {
+                    self.select_managed_profile(index);
+                } else {
+                    self.start_managed_profile_draft();
+                }
+            }
+            ManagedNavigation::Select(index) => self.select_managed_profile(index),
+            ManagedNavigation::New => self.start_managed_profile_draft(),
+            ManagedNavigation::Refresh => self.run("profiles-list", None, ctx),
+        }
+    }
+
+    fn managed_profile_template(&self, kind: &str) -> String {
+        let (base_id, mut value) = match kind {
+            "agentConfiguration" => ("new-agent", json!({
+                "format": "rabbithole-agent-profile/v1",
+                "id": "new-agent",
+                "name": "New Agent Configuration",
+                "description": "",
+                "ontology": {"terms": []},
+                "workflow": {"name": "", "description": "", "stages": [], "transitions": []},
+                "constraints": [],
+                "resources": {"skills": [], "workflows": [], "agents": [], "tools": []},
+                "runDefaults": {"allowEdits": true, "allowCommands": true},
+                "worktreeManagement": {"backend": "inherit"}
+            })),
+            "recipe" => ("new-recipe", json!({
+                "format": "rabbithole-profile-recipe/v1",
+                "id": "new-recipe",
+                "name": "New recipe",
+                "description": "",
+                "profiles": {"resource": "", "workflow": "", "agentConfiguration": "", "runtime": ""},
+                "mcpServers": []
+            })),
+            _ => ("new-resources", json!({
+                "format": "rabbithole-resource-profile/v1",
+                "id": "new-resources",
+                "name": "New Resource Profile",
+                "skills": [],
+                "agents": [],
+                "workflows": []
+            })),
+        };
+        let mut id = base_id.to_owned();
+        let mut suffix = 2;
+        while self.managed_profiles.iter().any(|item| {
+            item["kind"] == kind
+                && item["profile"]["id"]
+                    .as_str()
+                    .is_some_and(|existing| existing.eq_ignore_ascii_case(&id))
+        }) {
+            id = format!("{base_id}-{suffix}");
+            suffix += 1;
+        }
+        value["id"] = Value::String(id);
+        serde_json::to_string_pretty(&value).unwrap_or_default()
+    }
+
+    fn recipe_references_available(&self, recipe: &Value) -> bool {
+        let profiles = &recipe["profiles"];
+        let resource_id = profiles["resource"].as_str().unwrap_or_default();
+        let workflow_id = profiles["workflow"].as_str().unwrap_or_default();
+        let agent_id = profiles["agentConfiguration"].as_str().unwrap_or_default();
+        let runtime_id = profiles["runtime"].as_str().unwrap_or_default();
+        let has_workflow = self.managed_profiles.iter().any(|item| {
+            item["kind"] == "resource"
+                && item["profile"]["id"] == resource_id
+                && item["profile"]["workflows"]
+                    .as_array()
+                    .is_some_and(|workflows| workflows.iter().any(|workflow| workflow["id"] == workflow_id))
+        });
+        has_workflow
+            && self.managed_profiles.iter().any(|item| {
+                item["kind"] == "agentConfiguration" && item["profile"]["id"] == agent_id
+            })
+            && self.runtime_profiles.iter().any(|profile| profile["id"] == runtime_id)
+    }
+
+    fn new_runtime_profile(&mut self) {
+        let mut id = "new-profile".to_owned();
+        let mut suffix = 2;
+        while self.runtime_profiles.iter().any(|item| item["id"] == id) {
+            id = format!("new-profile-{suffix}");
+            suffix += 1;
+        }
+        self.runtime_id = id;
+        self.runtime_name = "New runtime profile".into();
+        self.runtime_description.clear();
+        self.runtime_vscode = false;
+        self.runtime_relay = false;
+        self.runtime_local = false;
+        self.runtime_surrealdb = false;
+        self.runtime_selected = usize::MAX;
+        self.runtime_draft_baseline = Some(self.runtime_profile_value());
+    }
+
     fn profiles_ready(&self) -> bool {
         !self.profiles.is_empty()
             && profile_paths_match(
@@ -492,12 +767,13 @@ impl App {
     }
     fn current_archive_plan_key(&self) -> String {
         format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.archive_path,
             self.archive_editor,
             self.archive_browser_origin.trim(),
             self.archive_browser_open,
-            self.archive_workspace
+            self.archive_workspace,
+            self.archive_age_identity
         )
     }
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -536,6 +812,8 @@ impl App {
             startup_timeout: 1800,
             model_port: 0,
             archive_path: String::new(),
+            archive_age_recipient: String::new(),
+            archive_age_identity: String::new(),
             archive_action: "inspect".into(),
             archive_editor: false,
             archive_workspace: std::env::current_dir()
@@ -559,10 +837,34 @@ impl App {
             relay_test_error_snapshot: Value::Null,
             relay_test_error: String::new(),
             confirm_discard: false,
+            pending_profile_navigation: None,
+            confirm_provider_delete: None,
+            confirm_delete: None,
+            confirm_profile_replace: None,
             last_operation: String::new(),
             service_status: ["Unknown".into(), "Unknown".into()],
             service_pid: [String::new(), String::new()],
             service_log: [String::new(), String::new()],
+            runtime_profiles: vec![],
+            runtime_profiles_loaded: false,
+            runtime_selected: 0,
+            runtime_draft_baseline: None,
+            managed_profiles: vec![],
+            managed_profiles_loaded: false,
+            managed_selected: 0,
+            managed_profile_kind: "resource".into(),
+            managed_profile_document: String::new(),
+            managed_draft_baseline: None,
+            runtime_id: String::new(),
+            runtime_name: String::new(),
+            runtime_description: String::new(),
+            runtime_vscode: false,
+            runtime_relay: false,
+            runtime_local: false,
+            runtime_surrealdb: false,
+            runtime_surreal_status: "Unknown".into(),
+            surreal_username: String::new(),
+            surreal_password: String::new(),
             status: "Loading saved configuration…".into(),
             busy: None,
             logo,
@@ -608,6 +910,16 @@ impl App {
             "modelPort":self.model_port, "workspace":std::env::current_dir().unwrap_or_default()})
     }
     fn run(&mut self, action: &str, service: Option<&str>, ctx: &egui::Context) {
+        if self.busy.is_some() {
+            self.last_operation = "Another operation was ignored; the current operation continues.".into();
+            return;
+        }
+        if action == "load" || action == "profiles-list" {
+            self.runtime_profiles_loaded = false;
+        }
+        if action == "profiles-list" {
+            self.managed_profiles_loaded = false;
+        }
         match action {
             "validate" => {
                 self.validation_result.clear();
@@ -643,6 +955,8 @@ impl App {
             }
             request["archiveAction"] = json!(self.archive_action);
             request["archivePath"] = json!(self.archive_path);
+            request["ageRecipient"] = json!(self.archive_age_recipient.trim());
+            request["ageIdentity"] = json!(self.archive_age_identity.trim());
             request["workspace"] = json!(self.archive_workspace);
             request["includeEditor"] = json!(self.archive_editor);
             request["browserOrigins"] = json!(if self.archive_browser_origin.trim().is_empty() {
@@ -657,6 +971,36 @@ impl App {
         }
         if let Some(service) = service {
             request["service"] = json!(service);
+        }
+        if action == "profile-save" {
+            request["systemProfile"] = self.runtime_profile_value();
+        }
+        if action == "managed-profile-save" || action == "recipe-save" {
+            let document = serde_json::from_str::<Value>(&self.managed_profile_document).unwrap_or(Value::Null);
+            request[if action == "recipe-save" { "recipeDocument" } else { "profileDocument" }] = document;
+            request["profileKind"] = json!(self.managed_profile_kind);
+        }
+        if action == "managed-profile-delete" || action == "recipe-delete" {
+            let selected_id = self.managed_profiles.get(self.managed_selected)
+                .filter(|item| item["kind"] == self.managed_profile_kind)
+                .and_then(|item| item["profile"]["id"].as_str());
+            request["profileId"] = selected_id.map(|id| json!(id)).unwrap_or(Value::Null);
+            request["profileKind"] = json!(self.managed_profile_kind);
+        }
+        if action == "recipe-mcp-start" {
+            let selected_id = self.managed_profiles.get(self.managed_selected)
+                .filter(|item| item["kind"] == "recipe")
+                .and_then(|item| item["profile"]["id"].as_str());
+            request["profileId"] = selected_id.map(|id| json!(id)).unwrap_or(Value::Null);
+        }
+        if matches!(action, "profile-start" | "profile-stop" | "profile-delete") {
+            let selected_id = self.selected_runtime_profile_id();
+            request["profileId"] = selected_id.map(|id| json!(id)).unwrap_or(Value::Null);
+        }
+        if action == "surrealdb-provision-user" {
+            request["username"] = json!(self.surreal_username.trim());
+            request["password"] = json!(self.surreal_password.clone());
+            self.surreal_password.clear();
         }
         self.last_operation = match action {
             "archive" if self.archive_action == "collect" => "Creating backup…".into(),
@@ -676,6 +1020,17 @@ impl App {
             "stop" => "Stopping service…".into(),
             "status" => "Checking service status…".into(),
             "load" => "Loading configuration…".into(),
+            "profiles-list" => "Refreshing profile library…".into(),
+            "profile-save" => "Saving runtime profile…".into(),
+            "profile-delete" => "Removing runtime profile…".into(),
+            "profile-start" => "Starting selected profile services and programs…".into(),
+            "profile-stop" => "Stopping services owned by selected profile…".into(),
+            "managed-profile-save" => "Saving profile…".into(),
+            "managed-profile-delete" => "Removing profile…".into(),
+            "recipe-save" => "Saving recipe…".into(),
+            "recipe-delete" => "Removing recipe…".into(),
+            "recipe-mcp-start" => "Connecting recipe MCP servers…".into(),
+            "surrealdb-provision-user" => "Creating an individual SurrealDB session token…".into(),
             _ => "Working…".into(),
         };
         let root = std::env::var("RABBITHOLE_CONFIG_ROOT")
@@ -710,13 +1065,17 @@ impl eframe::App for App {
         if let Some(reply) = self.busy.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.busy = None;
             if let Some(service) = reply["service"].as_str().or_else(|| reply["kind"].as_str()) {
-                let i = usize::from(service == "local");
-                self.service_status[i] = reply["status"].as_str().unwrap_or("unknown").into();
-                self.service_pid[i] = reply["pid"]
-                    .as_u64()
-                    .map(|p| p.to_string())
-                    .unwrap_or_default();
-                self.service_log[i] = reply["log"].as_str().unwrap_or_default().into();
+                if service == "surrealdb" {
+                    self.runtime_surreal_status = reply["status"].as_str().unwrap_or("unknown").into();
+                } else {
+                    let i = usize::from(service == "local");
+                    self.service_status[i] = reply["status"].as_str().unwrap_or("unknown").into();
+                    self.service_pid[i] = reply["pid"]
+                        .as_u64()
+                        .map(|p| p.to_string())
+                        .unwrap_or_default();
+                    self.service_log[i] = reply["log"].as_str().unwrap_or_default().into();
+                }
             }
             if let Some(output) = reply["output"].as_str() {
                 self.archive_output = output.to_owned();
@@ -787,6 +1146,73 @@ impl eframe::App for App {
                 self.relay_test_error_snapshot = Value::Null;
                 self.relay_test_error.clear();
             }
+            if let Some(profiles) = reply["systemProfiles"].as_array() {
+                self.runtime_profiles_loaded = true;
+                let preserve_runtime_edits = (self.runtime_profile_is_dirty()
+                    || self.runtime_selected == usize::MAX)
+                    && reply["action"] != "profile-save"
+                    && reply["action"] != "profile-delete";
+                let current_runtime_id = self.selected_runtime_profile_id().map(str::to_owned);
+                self.runtime_profiles = profiles.clone();
+                if preserve_runtime_edits {
+                    self.runtime_selected = current_runtime_id
+                        .and_then(|id| self.runtime_profiles.iter().position(|item| item["id"] == id))
+                        .unwrap_or(usize::MAX);
+                } else {
+                    let target_id = reply["systemProfile"]["id"].as_str().map(str::to_owned).unwrap_or_else(|| self.runtime_id.clone());
+                    let index = self.runtime_profiles.iter().position(|item| item["id"] == target_id).unwrap_or(0);
+                    self.select_runtime_profile(index);
+                }
+            }
+            if reply["resourceProfiles"].is_array()
+                && reply["agentConfigurationProfiles"].is_array()
+                && reply["recipes"].is_array()
+            {
+                self.managed_profiles_loaded = true;
+                let preserve_managed_edits = reply["action"] == "profiles-list"
+                    && (self.managed_profile_is_dirty()
+                        || (self.managed_selected == usize::MAX
+                            && !self.managed_profile_document.trim().is_empty()));
+                let current_selection = self.managed_profiles.get(self.managed_selected).and_then(|item| {
+                    let kind = item["kind"].as_str()?;
+                    let id = item["profile"]["id"].as_str()?;
+                    Some((kind.to_owned(), id.to_owned()))
+                });
+                let mut entries = Vec::new();
+                for (kind, key) in [("resource", "resourceProfiles"), ("agentConfiguration", "agentConfigurationProfiles"), ("recipe", "recipes")] {
+                    if let Some(items) = reply[key].as_array() {
+                        for profile in items { entries.push(json!({"kind":kind,"profile":profile})); }
+                    }
+                }
+                self.managed_profiles = entries;
+                if preserve_managed_edits {
+                    self.managed_selected = current_selection
+                        .and_then(|(kind, id)| self.managed_profiles.iter().position(|item| {
+                            item["kind"] == kind && item["profile"]["id"] == id
+                        }))
+                        .unwrap_or(usize::MAX);
+                } else {
+                    let current_id = serde_json::from_str::<Value>(&self.managed_profile_document)
+                        .ok()
+                        .and_then(|value| value["id"].as_str().map(str::to_owned));
+                    let selected = current_id
+                        .and_then(|id| {
+                            self.managed_profiles.iter().position(|item| {
+                                item["profile"]["id"] == id && item["kind"] == self.managed_profile_kind
+                            })
+                        })
+                        .or_else(|| {
+                            self.managed_profiles
+                                .iter()
+                                .position(|item| item["kind"] == self.managed_profile_kind)
+                        });
+                    if let Some(index) = selected {
+                        self.select_managed_profile(index);
+                    } else {
+                        self.start_managed_profile_draft();
+                    }
+                }
+            }
             if reply["configurationSaved"] == true {
                 self.saved_snapshot = self.configuration_snapshot();
                 self.routes_configured = reply["routesConfigured"] == true;
@@ -810,13 +1236,42 @@ impl eframe::App for App {
                 self.relay_test_error_snapshot = Value::Null;
                 self.relay_test_error.clear();
             }
-            self.status = reply["message"]
-                .as_str()
-                .unwrap_or("Loaded saved profiles. Changes stay in memory until Save.")
-                .into();
+            let default_status = if reply["action"] == "profiles-list" && self.managed_profiles_loaded {
+                "Profile library refreshed."
+            } else if reply["action"] == "profiles-list" {
+                "Profile library response was incomplete. Refresh again before saving."
+            } else {
+                "Loaded saved profiles. Changes stay in memory until Save."
+            };
+            self.status = reply["message"].as_str().unwrap_or(default_status).into();
+            if reply["apiToken"].as_str().is_some() {
+                ctx.copy_text(reply["apiToken"].as_str().unwrap_or_default().to_owned());
+                self.status = "A user-scoped SurrealDB token was copied to the clipboard. Paste it into that user’s VS Code SecretStorage.".into();
+            }
+            if reply["action"] == "profile-start"
+                && reply["servicesRequested"].as_array().is_some_and(|items| items.iter().any(|id| id == "surrealdb"))
+            {
+                self.runtime_surreal_status = if reply["servicesReady"].as_array().is_some_and(|items| items.iter().any(|id| id == "surrealdb")) {
+                    "running".into()
+                } else {
+                    "starting".into()
+                };
+            }
+            if reply["action"] == "profile-start" {
+                let requested = reply["servicesRequested"].as_array().cloned().unwrap_or_default();
+                let ready = reply["servicesReady"].as_array().cloned().unwrap_or_default();
+                if requested.iter().any(|id| id == "relay") {
+                    self.service_status[0] = if ready.iter().any(|id| id == "relay") { "running" } else { "starting" }.into();
+                }
+                if requested.iter().any(|id| id == "local") {
+                    self.service_status[1] = if ready.iter().any(|id| id == "local") { "running" } else { "starting" }.into();
+                }
+            }
             self.last_operation.clear();
             if reply["ok"] == false {
                 self.status = format!("Failed: {}", self.status);
+            } else if reply["action"] == "load" && !self.managed_profiles_loaded {
+                self.run("profiles-list", None, ctx);
             }
         }
         if self.archive_last_dry_run && self.current_archive_plan_key() != self.archive_plan_key {
@@ -881,7 +1336,6 @@ impl eframe::App for App {
                             i,
                             TABS[i],
                             TAB_HELP[i],
-                            !self.profiles.is_empty(),
                         );
                     }
                     ui.add_space(8.0);
@@ -895,7 +1349,6 @@ impl eframe::App for App {
                             i,
                             TABS[i],
                             TAB_HELP[i],
-                            !self.profiles.is_empty(),
                         );
                     }
                 });
@@ -959,10 +1412,22 @@ impl eframe::App for App {
                             }
                             let before = self.selected;
                             let selected_profile = &self.profiles[self.selected];
-                            let selected_label = format!("{} · {} · {}", selected_profile["name"].as_str().unwrap_or("Provider"), selected_profile["provider"].as_str().unwrap_or("custom"), selected_profile["model"].as_str().unwrap_or("model"));
+                            let selected_label = format!(
+                                "{} · {} · {} · {}",
+                                selected_profile["name"].as_str().unwrap_or("Provider"),
+                                selected_profile["provider"].as_str().unwrap_or("custom"),
+                                selected_profile["model"].as_str().unwrap_or("model"),
+                                selected_profile["id"].as_str().unwrap_or("unknown ID"),
+                            );
                             egui::ComboBox::from_label("Provider profile").selected_text(selected_label).show_ui(ui, |ui| {
                                 for (i,p) in self.profiles.iter().enumerate() {
-                                    let label = format!("{} · {} · {}", p["name"].as_str().unwrap_or("Provider"), p["provider"].as_str().unwrap_or("custom"), p["model"].as_str().unwrap_or("model"));
+                                    let label = format!(
+                                        "{} · {} · {} · {}",
+                                        p["name"].as_str().unwrap_or("Provider"),
+                                        p["provider"].as_str().unwrap_or("custom"),
+                                        p["model"].as_str().unwrap_or("model"),
+                                        p["id"].as_str().unwrap_or("unknown ID"),
+                                    );
                                     ui.selectable_value(&mut self.selected,i,label);
                                 }
                             });
@@ -1012,14 +1477,22 @@ impl eframe::App for App {
                             }
                             if !modalities.iter().any(|item| item == "text") { modalities.push(json!("text")); }
                             p["inputModalities"] = json!(modalities);
+                            let selected_profile_name = p["name"]
+                                .as_str()
+                                .unwrap_or("selected provider profile")
+                                .to_owned();
+                            let selected_profile_id = p["id"]
+                                .as_str()
+                                .unwrap_or("unknown ID")
+                                .to_owned();
                             ui.add_enabled_ui(self.profiles.len() > 1, |ui| {
                                 if ui.button("Remove this profile").clicked() {
-                                    self.profiles.remove(self.selected);
-                                    self.selected = self.selected.min(self.profiles.len() - 1);
-                                    self.keep_key = self.profiles[self.selected]["hasKey"].as_bool().unwrap_or(false);
-                                    self.key.clear();
+                                    self.confirm_provider_delete = Some((selected_profile_name, selected_profile_id));
                                 }
                             });
+                            if self.profiles.len() == 1 {
+                                ui.weak("Keep at least one provider profile; add another before removing this one.");
+                            }
                         }
                         2 if !self.profiles_ready() => {
                             ui.label(if self.profiles.is_empty() {
@@ -1173,8 +1646,8 @@ impl eframe::App for App {
                             ui.weak("Services continue after the configurator closes. Stop them here when finished.");
                         }
                         7 => {
-                            ui.label("Back up or restore RabbitHole and suite configuration with the existing configmanager archive format.");
-                            if path_field(ui, "Archive file (.zip or .rho)", &mut self.archive_path) {
+                            ui.label("Back up or restore RabbitHole and suite configuration. Use age recipients and identities to encrypt archives.");
+                            if path_field(ui, "Archive file (.zip, .rho, or .age)", &mut self.archive_path) {
                                 self.open_picker(PathTarget::Archive, &self.archive_path.clone());
                             }
                             egui::ComboBox::from_label("Operation")
@@ -1190,17 +1663,20 @@ impl eframe::App for App {
                                 }
                                 ui.checkbox(&mut self.archive_editor, "Include VS Code settings and SecretStorage");
                                 field(ui, "Browser origin to include (optional)", &mut self.archive_browser_origin);
+                                field(ui, "Age recipient (optional; creates encrypted .age archive)", &mut self.archive_age_recipient);
                                 if !self.archive_browser_origin.trim().is_empty() {
                                     ui.checkbox(&mut self.archive_browser_open, "Open browser helper for this origin");
                                 }
-                                ui.weak("Backups include plaintext secrets. Save the archive outside your served workspace.");
+                                ui.weak(if self.archive_age_recipient.trim().is_empty() { "Without an age recipient, this backup contains plaintext secrets. Save it outside your served workspace." } else { "Encrypted with age. Keep the matching private identity separate from the archive." });
                             } else if self.archive_action == "restore" {
                                 ui.checkbox(&mut self.archive_editor, "Restore VS Code settings and SecretStorage");
                                 field(ui, "Browser origin to restore (optional)", &mut self.archive_browser_origin);
+                                field(ui, "Age identity file (for .age archives)", &mut self.archive_age_identity);
                                 if !self.archive_browser_origin.trim().is_empty() {
                                     ui.checkbox(&mut self.archive_browser_open, "Open browser helper for this origin");
                                 }
                             } else {
+                                field(ui, "Age identity file (for .age archives)", &mut self.archive_age_identity);
                                 ui.weak("Inspect reports archive contents and captured coverage without changing files.");
                             }
                             ui.horizontal(|ui| {
@@ -1217,6 +1693,672 @@ impl eframe::App for App {
                             egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                                 ui.add(egui::TextEdit::multiline(&mut self.archive_output).desired_width(f32::INFINITY).desired_rows(10).interactive(false));
                             });
+                        }
+                        8 => {
+                            ui.label("Runtime profiles live as JSON under the repository root profiles/ folder. Restored profiles remain inert until you choose Start profile.");
+                            if !self.runtime_profiles_loaded {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 96, 22),
+                                    "Refresh profiles before saving, starting, or deleting; the saved runtime list is not current.",
+                                );
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                let selected_name = self.runtime_profiles.get(self.runtime_selected)
+                                    .map(|item| format!(
+                                        "{} · {}",
+                                        item["name"].as_str().unwrap_or("Unnamed profile"),
+                                        item["id"].as_str().unwrap_or("unknown ID"),
+                                    ))
+                                    .unwrap_or_else(|| "Unsaved profile".into());
+                                let mut navigation = None;
+                                egui::ComboBox::from_label("Profile")
+                                    .selected_text(selected_name)
+                                    .show_ui(ui, |ui| {
+                                        for (index, item) in self.runtime_profiles.iter().enumerate() {
+                                            let label = format!(
+                                                "{} · {}",
+                                                item["name"].as_str().unwrap_or("Unnamed profile"),
+                                                item["id"].as_str().unwrap_or("unknown ID"),
+                                            );
+                                            if ui.selectable_label(index == self.runtime_selected, label).clicked()
+                                                && index != self.runtime_selected
+                                            {
+                                                navigation = Some(RuntimeNavigation::Select(index));
+                                            }
+                                        }
+                                    });
+                                if let Some(navigation) = navigation.take() {
+                                    if self.runtime_profile_is_dirty() {
+                                        self.pending_profile_navigation = Some(PendingProfileNavigation::Runtime(navigation));
+                                    } else {
+                                        self.apply_runtime_navigation(navigation);
+                                    }
+                                }
+                                if ui.button("Refresh profiles").clicked() { self.run("profiles-list", None, ctx); }
+                                if ui.button("New profile").clicked() {
+                                    let navigation = RuntimeNavigation::New;
+                                    if self.runtime_profile_is_dirty() {
+                                        self.pending_profile_navigation = Some(PendingProfileNavigation::Runtime(navigation));
+                                    } else {
+                                        self.apply_runtime_navigation(navigation);
+                                    }
+                                }
+                            });
+                            field(ui, "Profile file ID", &mut self.runtime_id);
+                            field(ui, "Display name", &mut self.runtime_name);
+                            ui.label("Description");
+                            ui.add(egui::TextEdit::multiline(&mut self.runtime_description).desired_rows(2).desired_width(f32::INFINITY));
+                            ui.separator();
+                            ui.heading("Programs to open");
+                            ui.checkbox(&mut self.runtime_vscode, "Open the current workspace in VS Code");
+                            ui.weak("The VS Code executable comes from Save & editor. Program and service IDs are fixed by the host; profile JSON cannot supply shell commands.");
+                            ui.separator();
+                            ui.heading("Services to start");
+                            ui.checkbox(&mut self.runtime_relay, "RabbitHole relay");
+                            ui.checkbox(&mut self.runtime_surrealdb, "SurrealDB 4.1.0 (Docker, loopback port 8001)");
+                            ui.checkbox(&mut self.runtime_local, "Local Inference (includes its own relay)");
+                            if self.runtime_relay && self.runtime_local {
+                                ui.colored_label(egui::Color32::from_rgb(170, 48, 54), "Choose Relay or Local Inference; both claim the same relay port.");
+                            }
+                            ui.label("Selected services start concurrently. The SurrealDB schema is deployed after its health check succeeds.");
+                            ui.weak("Save profile edits before starting; Start loads the saved profile from disk.");
+                            let has_saved_selection = self.runtime_profiles_loaded
+                                && self.selected_runtime_profile_id().is_some();
+                            let selected_runtime_id = self.selected_runtime_profile_id().map(str::to_owned);
+                            let target_runtime_id = self.runtime_id.trim().to_owned();
+                            let runtime_id_valid = runtime_profile_id_is_valid(&target_runtime_id);
+                            let runtime_name_valid = !self.runtime_name.trim().is_empty()
+                                && self.runtime_name.chars().count() <= 100;
+                            let runtime_description_valid = self.runtime_description.chars().count() <= 500;
+                            let runtime_services_valid = !(self.runtime_relay && self.runtime_local);
+                            let runtime_id_collision = self.runtime_profiles.iter()
+                                .find(|profile| {
+                                    let existing_id = profile["id"].as_str().unwrap_or_default();
+                                    existing_id == target_runtime_id.as_str()
+                                        && Some(existing_id) != selected_runtime_id.as_deref()
+                                })
+                                .map(|profile| profile["name"].as_str().unwrap_or("runtime profile").to_owned());
+                            let runtime_target_exists = self.runtime_profiles.iter()
+                                .any(|profile| profile["id"].as_str() == Some(target_runtime_id.as_str()));
+                            let runtime_has_recipe_reference = self.selected_runtime_profile_id()
+                                .is_some_and(|profile_id| self.managed_profiles.iter().any(|item| {
+                                    item["kind"] == "recipe"
+                                        && item["profile"]["profiles"]["runtime"].as_str() == Some(profile_id)
+                                }));
+                            if !runtime_id_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Use a lowercase ID starting with a letter or digit, followed by up to 62 lowercase letters, digits, or hyphens.",
+                                );
+                            }
+                            if !runtime_name_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Enter a display name of 1–100 characters.",
+                                );
+                            }
+                            if !runtime_description_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Keep the description at 500 characters or fewer.",
+                                );
+                            }
+                            if runtime_id_valid
+                                && selected_runtime_id.as_ref().is_some_and(|id| id != &target_runtime_id)
+                                && !runtime_target_exists
+                            {
+                                ui.weak("Saving with a different ID creates a separate profile; the current saved profile remains.");
+                            }
+                            if has_saved_selection && !self.runtime_profile_matches_selection() {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 96, 24),
+                                    "This profile has unsaved edits. Save it before starting.",
+                                );
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.add_enabled(
+                                    runtime_id_valid
+                                        && runtime_name_valid
+                                        && runtime_description_valid
+                                        && runtime_services_valid
+                                        && self.runtime_profiles_loaded,
+                                    egui::Button::new("Save runtime profile"),
+                                ).clicked() {
+                                    if let Some(name) = runtime_id_collision.clone() {
+                                        self.confirm_profile_replace = Some((
+                                            "profile-save".into(),
+                                            name,
+                                            target_runtime_id.clone(),
+                                        ));
+                                    } else {
+                                        self.run("profile-save", None, ctx);
+                                    }
+                                }
+                                if ui
+                                    .add_enabled(
+                                        has_saved_selection && self.runtime_profile_matches_selection(),
+                                        egui::Button::new("Start profile"),
+                                    )
+                                    .clicked()
+                                {
+                                    self.run("profile-start", None, ctx);
+                                }
+                                if ui
+                                    .add_enabled(
+                                        has_saved_selection && self.runtime_profiles_loaded,
+                                        egui::Button::new("Stop profile-owned services"),
+                                    )
+                                    .clicked()
+                                {
+                                    self.run("profile-stop", None, ctx);
+                                }
+                                if ui
+                                    .add_enabled(
+                                        has_saved_selection
+                                            && self.runtime_profiles_loaded
+                                            && self.managed_profiles_loaded
+                                            && !runtime_has_recipe_reference,
+                                        egui::Button::new("Delete runtime profile"),
+                                    )
+                                    .clicked()
+                                {
+                                    let selected_profile = self.runtime_profiles.get(self.runtime_selected);
+                                    let name = selected_profile
+                                        .and_then(|profile| profile["name"].as_str())
+                                        .unwrap_or("selected runtime profile")
+                                        .to_owned();
+                                    let id = selected_profile
+                                        .and_then(|profile| profile["id"].as_str())
+                                        .unwrap_or("unknown ID")
+                                        .to_owned();
+                                    self.confirm_delete = Some((
+                                        "profile-delete".into(),
+                                        name,
+                                        id,
+                                        !self.runtime_profile_matches_selection(),
+                                    ));
+                                }
+                            });
+                            if runtime_has_recipe_reference {
+                                ui.weak("Update or delete recipes that reference this runtime profile first.");
+                            } else if !self.runtime_profiles_loaded || !self.managed_profiles_loaded {
+                                ui.weak("Refresh profiles before deleting; runtime and recipe dependency data is not current.");
+                            }
+                            ui.separator();
+                            ui.heading("SurrealDB shared workspace users");
+                            ui.label(format!("Local service status: {}", self.runtime_surreal_status));
+                            field(ui, "Database user name", &mut self.surreal_username);
+                            ui.label("Database user password (16–256 characters; remember it to renew the 30-day token)");
+                            ui.add(egui::TextEdit::singleline(&mut self.surreal_password).password(true).desired_width(f32::INFINITY));
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.add_enabled(self.runtime_surreal_status == "running", egui::Button::new("Create or renew user token and copy it")).clicked() {
+                                    self.run("surrealdb-provision-user", None, ctx);
+                                }
+                                if ui.button("Check SurrealDB status").clicked() { self.run("status", Some("surrealdb"), ctx); }
+                            });
+                            ui.weak(concat!(
+                                "Each collaborator gets a separate database user token. Tokens last 30 days; use the same ",
+                                "username and password to renew one. Paste each token into RabbitHole’s Shared Database ",
+                                "setup; it is stored in that VS Code user’s SecretStorage. Database users share this ",
+                                "selected database’s workspace records."
+                            ));
+                            ui.separator();
+                            ui.heading("Profile library and recipes");
+                            ui.label(concat!(
+                                "Manage resource profiles, Agent Configuration profiles, and recipes as JSON documents. ",
+                                "Recipes select a workflow from a saved resource profile. Saving a recipe does not ",
+                                "start its services."
+                            ));
+                            if !self.managed_profiles_loaded {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 96, 22),
+                                    "Refresh the profile library before saving so existing IDs and recipe references can be checked.",
+                                );
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                let mut navigation = None;
+                                let previous_kind = self.managed_profile_kind.clone();
+                                let kind_label = match self.managed_profile_kind.as_str() {
+                                    "agentConfiguration" => "Agent Configuration profile",
+                                    "recipe" => "Recipe",
+                                    _ => "Resource profile",
+                                };
+                                egui::ComboBox::from_label("Document type")
+                                    .selected_text(kind_label)
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(&mut self.managed_profile_kind, "resource".into(), "Resource profile");
+                                        ui.selectable_value(&mut self.managed_profile_kind, "agentConfiguration".into(), "Agent Configuration profile");
+                                        ui.selectable_value(&mut self.managed_profile_kind, "recipe".into(), "Recipe");
+                                    });
+                                if previous_kind != self.managed_profile_kind {
+                                    navigation = Some(ManagedNavigation::Kind(self.managed_profile_kind.clone()));
+                                    self.managed_profile_kind = previous_kind;
+                                }
+                                let choices: Vec<usize> = self.managed_profiles.iter()
+                                    .enumerate()
+                                    .filter(|(_, item)| item["kind"] == self.managed_profile_kind)
+                                    .map(|(index, _)| index)
+                                    .collect();
+                                let current = self.managed_profiles.get(self.managed_selected)
+                                    .filter(|item| item["kind"] == self.managed_profile_kind)
+                                    .map(|item| format!(
+                                        "{} · {}",
+                                        item["profile"]["name"].as_str().unwrap_or("Unnamed"),
+                                        item["profile"]["id"].as_str().unwrap_or("unknown ID"),
+                                    ))
+                                    .unwrap_or_else(|| "New document".into());
+                                let mut selected = None;
+                                egui::ComboBox::from_label("Saved document")
+                                    .selected_text(current)
+                                    .show_ui(ui, |ui| {
+                                        for index in &choices {
+                                            let item = &self.managed_profiles[*index];
+                                            let name = item["profile"]["name"].as_str().unwrap_or("Unnamed");
+                                            let id = item["profile"]["id"].as_str().unwrap_or("unknown ID");
+                                            let label = format!("{name} · {id}");
+                                            if ui.selectable_label(*index == self.managed_selected, label).clicked()
+                                                && *index != self.managed_selected
+                                            {
+                                                selected = Some(*index);
+                                            }
+                                        }
+                                    });
+                                if let Some(index) = selected { navigation = Some(ManagedNavigation::Select(index)); }
+                                if ui.button("Refresh library").clicked() { navigation = Some(ManagedNavigation::Refresh); }
+                                if ui.button("New document").clicked() {
+                                    navigation = Some(ManagedNavigation::New);
+                                }
+                                if let Some(navigation) = navigation {
+                                    if self.managed_profile_is_dirty()
+                                        && !matches!(&navigation, ManagedNavigation::Refresh)
+                                    {
+                                        self.pending_profile_navigation = Some(PendingProfileNavigation::Managed(navigation));
+                                    } else {
+                                        self.apply_managed_navigation(navigation, ctx);
+                                    }
+                                }
+                            });
+                            let document_state = if self.managed_profiles.get(self.managed_selected)
+                                .is_some_and(|item| item["kind"] == self.managed_profile_kind)
+                            {
+                                if self.managed_profile_matches_selection() {
+                                    "Saved document · no unsaved changes"
+                                } else {
+                                    "Saved document · unsaved changes"
+                                }
+                            } else {
+                                "New document · not saved"
+                            };
+                            ui.weak(document_state);
+                            ui.add(egui::TextEdit::multiline(&mut self.managed_profile_document).desired_rows(12).desired_width(f32::INFINITY).code_editor());
+                            let managed_document = serde_json::from_str::<Value>(
+                                &self.managed_profile_document,
+                            )
+                            .ok()
+                            .filter(|document| document.is_object());
+                            let managed_document_valid = managed_document.is_some();
+                            let expected_format = match self.managed_profile_kind.as_str() {
+                                "agentConfiguration" => "rabbithole-agent-profile/v1",
+                                "recipe" => "rabbithole-profile-recipe/v1",
+                                _ => "rabbithole-resource-profile/v1",
+                            };
+                            let managed_profile_format_valid = managed_document.as_ref()
+                                .is_some_and(|document| document["format"] == expected_format);
+                            let managed_profile_id = managed_document.as_ref()
+                                .and_then(|document| document["id"].as_str().map(str::to_owned));
+                            let managed_profile_id_valid = managed_profile_id.as_deref()
+                                .is_some_and(|id| managed_profile_id_is_valid(&self.managed_profile_kind, id));
+                            let managed_profile_name_valid = managed_document.as_ref()
+                                .and_then(|document| document["name"].as_str())
+                                .is_some_and(|name| !name.trim().is_empty() && name.chars().count() <= 120);
+                            let selected_managed_id = self.managed_profiles.get(self.managed_selected)
+                                .filter(|item| item["kind"] == self.managed_profile_kind)
+                                .and_then(|item| item["profile"]["id"].as_str().map(str::to_owned));
+                            let managed_id_case_conflict = managed_profile_id.as_ref().is_some_and(|target_id| {
+                                self.managed_profiles.iter().any(|item| {
+                                    item["kind"] == self.managed_profile_kind
+                                        && item["profile"]["id"].as_str().is_some_and(|existing_id| {
+                                            existing_id.eq_ignore_ascii_case(target_id)
+                                                && existing_id != target_id.as_str()
+                                        })
+                                })
+                            });
+                            let managed_id_collision = managed_profile_id.as_ref().and_then(|target_id| {
+                                self.managed_profiles.iter()
+                                    .find(|item| {
+                                        item["kind"] == self.managed_profile_kind
+                                            && item["profile"]["id"].as_str() == Some(target_id.as_str())
+                                            && selected_managed_id.as_deref() != Some(target_id.as_str())
+                                    })
+                                    .map(|item| item["profile"]["name"].as_str().unwrap_or("saved profile").to_owned())
+                            });
+                            let managed_target_exists = managed_profile_id.as_ref().is_some_and(|target_id| {
+                                self.managed_profiles.iter().any(|item| {
+                                    item["kind"] == self.managed_profile_kind
+                                        && item["profile"]["id"].as_str().is_some_and(|existing_id| {
+                                            existing_id.eq_ignore_ascii_case(target_id)
+                                        })
+                                })
+                            });
+                            if selected_managed_id.as_ref().zip(managed_profile_id.as_ref())
+                                .is_some_and(|(selected_id, target_id)| selected_id != target_id)
+                                && !managed_target_exists
+                            {
+                                ui.weak("Saving with a different ID creates a separate document; the current saved document remains.");
+                            }
+                            let recipe_references_valid = self.managed_profile_kind != "recipe"
+                                || managed_document.as_ref()
+                                    .is_some_and(|recipe| self.recipe_references_available(recipe));
+                            let recipe_mcp_servers_valid = self.managed_profile_kind != "recipe"
+                                || managed_document.as_ref().is_some_and(|recipe| {
+                                    recipe.get("mcpServers").is_none_or(|servers| {
+                                        servers.as_array().is_some_and(|servers| {
+                                            servers.len() <= 2
+                                                && servers.iter().all(|server| server.as_str().is_some_and(|id| {
+                                                    matches!(id, "suite-code-hosting" | "suite-task-trackers")
+                                                }))
+                                                && servers.iter().enumerate().all(|(index, server)| {
+                                                    !servers[..index].contains(server)
+                                                })
+                                        })
+                                    })
+                                });
+                            if !managed_document_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Enter a valid JSON object before saving.",
+                                );
+                            }
+                            if !managed_profile_format_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    format!("Set the format to {expected_format} for this document type."),
+                                );
+                            }
+                            if !managed_profile_id_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Enter an ID that matches the selected document type before saving.",
+                                );
+                            }
+                            if !managed_profile_name_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Enter a display name of 1–120 characters.",
+                                );
+                            }
+                            if managed_id_case_conflict {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "This ID differs only by letter case from another saved document.",
+                                );
+                            }
+                            if self.managed_profile_kind == "recipe" && !recipe_references_valid {
+                                ui.weak("Choose a saved resource workflow, Agent Configuration profile, and runtime profile below.");
+                            }
+                            if self.managed_profile_kind == "recipe" && !recipe_mcp_servers_valid {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(170, 48, 54),
+                                    "Use each supported first-party MCP server ID at most once.",
+                                );
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        managed_document_valid
+                                            && self.managed_profiles_loaded
+                                            && managed_profile_id_valid
+                                            && managed_profile_name_valid
+                                            && managed_profile_format_valid
+                                            && recipe_references_valid
+                                            && recipe_mcp_servers_valid
+                                            && !managed_id_case_conflict,
+                                        egui::Button::new("Save profile or recipe"),
+                                    )
+                                    .clicked()
+                                {
+                                    let action = if self.managed_profile_kind == "recipe" {
+                                        "recipe-save"
+                                    } else {
+                                        "managed-profile-save"
+                                    };
+                                    if let (Some(name), Some(id)) = (
+                                        managed_id_collision.clone(),
+                                        managed_profile_id.clone(),
+                                    ) {
+                                        self.confirm_profile_replace = Some((action.into(), name, id));
+                                    } else {
+                                        self.run(action, None, ctx);
+                                    }
+                                }
+                                let has_saved_selection = self.managed_profiles.get(self.managed_selected)
+                                    .is_some_and(|item| item["kind"] == self.managed_profile_kind);
+                                let deletable_document_id = self.managed_profiles.get(self.managed_selected)
+                                    .filter(|item| item["kind"] == self.managed_profile_kind)
+                                    .and_then(|item| item["profile"]["id"].as_str());
+                                let managed_profile_has_recipe_reference = deletable_document_id.is_some_and(|profile_id| {
+                                    self.managed_profile_kind != "recipe"
+                                        && self.managed_profiles.iter().any(|item| {
+                                            item["kind"] == "recipe"
+                                                && match self.managed_profile_kind.as_str() {
+                                                    "resource" => item["profile"]["profiles"]["resource"].as_str() == Some(profile_id),
+                                                    "agentConfiguration" => item["profile"]["profiles"]["agentConfiguration"].as_str() == Some(profile_id),
+                                                    _ => false,
+                                                }
+                                        })
+                                });
+                                if ui.add_enabled(
+                                    has_saved_selection && !managed_profile_has_recipe_reference,
+                                    egui::Button::new("Delete selected"),
+                                ).clicked() {
+                                    let name = self.managed_profiles
+                                        .get(self.managed_selected)
+                                        .filter(|item| item["kind"] == self.managed_profile_kind)
+                                        .and_then(|item| item["profile"]["name"].as_str())
+                                        .unwrap_or("selected document")
+                                        .to_owned();
+                                    let id = self.managed_profiles
+                                        .get(self.managed_selected)
+                                        .filter(|item| item["kind"] == self.managed_profile_kind)
+                                        .and_then(|item| item["profile"]["id"].as_str())
+                                        .unwrap_or("unknown ID")
+                                        .to_owned();
+                                    let action = if self.managed_profile_kind == "recipe" {
+                                        "recipe-delete"
+                                    } else {
+                                        "managed-profile-delete"
+                                    };
+                                    self.confirm_delete = Some((
+                                        action.into(),
+                                        name,
+                                        id,
+                                        !self.managed_profile_matches_selection(),
+                                    ));
+                                }
+                                if managed_profile_has_recipe_reference {
+                                    ui.weak("Update or delete recipes that reference this profile first.");
+                                }
+                            });
+                            if self.managed_profile_kind == "recipe" {
+                                if let Ok(mut document) = serde_json::from_str::<Value>(&self.managed_profile_document) {
+                                    ui.separator();
+                                    ui.label("Recipe profiles");
+                                    if document["profiles"].is_object() {
+                                        let mut changed = false;
+                                        let mut resource_id = document["profiles"]["resource"]
+                                            .as_str()
+                                            .unwrap_or_default()
+                                            .to_owned();
+                                        let current_resource_label = self.managed_profiles.iter()
+                                            .find(|item| item["kind"] == "resource" && item["profile"]["id"] == resource_id)
+                                            .map(|item| format!(
+                                                "{} · {}",
+                                                item["profile"]["name"].as_str().unwrap_or("Unnamed resource profile"),
+                                                resource_id,
+                                            ))
+                                            .unwrap_or_else(|| "Choose resource profile".into());
+                                        egui::ComboBox::from_label("Resource profile")
+                                            .selected_text(current_resource_label)
+                                            .show_ui(ui, |ui| {
+                                                for item in self.managed_profiles.iter().filter(|item| item["kind"] == "resource") {
+                                                    if let (Some(id), Some(name)) = (item["profile"]["id"].as_str(), item["profile"]["name"].as_str()) {
+                                                        let label = format!("{name} · {id}");
+                                                        changed |= ui.selectable_value(&mut resource_id, id.to_owned(), label).changed();
+                                                    }
+                                                }
+                                            });
+
+                                        let workflows: Vec<(String, String)> = self.managed_profiles.iter()
+                                            .find(|item| item["kind"] == "resource" && item["profile"]["id"] == resource_id)
+                                            .and_then(|item| item["profile"]["workflows"].as_array())
+                                            .into_iter()
+                                            .flatten()
+                                            .filter_map(|workflow| {
+                                                Some((
+                                                    workflow["id"].as_str()?.to_owned(),
+                                                    workflow["description"]
+                                                        .as_str()
+                                                        .unwrap_or_default()
+                                                        .to_owned(),
+                                                ))
+                                            })
+                                            .collect();
+                                        let mut workflow_id = document["profiles"]["workflow"]
+                                            .as_str()
+                                            .unwrap_or_default()
+                                            .to_owned();
+                                        let workflow_available = workflows.iter().any(|(id, _)| id == &workflow_id);
+                                        let workflow_label = workflows.iter()
+                                            .find(|(id, _)| id == &workflow_id)
+                                            .map(|(id, description)| {
+                                                if description.is_empty() {
+                                                    id.clone()
+                                                } else {
+                                                    format!("{id} · {description}")
+                                                }
+                                            })
+                                            .unwrap_or_else(|| "Choose workflow".into());
+                                        egui::ComboBox::from_label("Workflow")
+                                            .selected_text(workflow_label)
+                                            .show_ui(ui, |ui| {
+                                                for (id, description) in &workflows {
+                                                    let label = if description.is_empty() { id.clone() } else { format!("{id} · {description}") };
+                                                    changed |= ui.selectable_value(&mut workflow_id, id.clone(), label).changed();
+                                                }
+                                            });
+                                        let workflow_available = workflows.iter().any(|(id, _)| id == &workflow_id);
+                                        if !workflow_id.is_empty() && !workflow_available {
+                                            ui.colored_label(
+                                                egui::Color32::from_rgb(170, 96, 22),
+                                                "The current workflow is not in this resource profile. Choose a replacement.",
+                                            );
+                                        }
+
+                                        let mut agent_id = document["profiles"]["agentConfiguration"]
+                                            .as_str()
+                                            .unwrap_or_default()
+                                            .to_owned();
+                                        let agent_label = self.managed_profiles.iter()
+                                            .find(|item| item["kind"] == "agentConfiguration" && item["profile"]["id"] == agent_id)
+                                            .map(|item| format!(
+                                                "{} · {}",
+                                                item["profile"]["name"].as_str().unwrap_or("Unnamed Agent Configuration profile"),
+                                                agent_id,
+                                            ))
+                                            .unwrap_or_else(|| "Choose Agent Configuration profile".into());
+                                        egui::ComboBox::from_label("Agent Configuration profile")
+                                            .selected_text(agent_label)
+                                            .show_ui(ui, |ui| {
+                                                for item in self.managed_profiles.iter().filter(|item| item["kind"] == "agentConfiguration") {
+                                                    if let (Some(id), Some(name)) = (item["profile"]["id"].as_str(), item["profile"]["name"].as_str()) {
+                                                        let label = format!("{name} · {id}");
+                                                        changed |= ui.selectable_value(&mut agent_id, id.to_owned(), label).changed();
+                                                    }
+                                                }
+                                            });
+
+                                        let mut runtime_id = document["profiles"]["runtime"]
+                                            .as_str()
+                                            .unwrap_or_default()
+                                            .to_owned();
+                                        let runtime_label = self.runtime_profiles.iter()
+                                            .find(|profile| profile["id"] == runtime_id)
+                                            .map(|profile| format!(
+                                                "{} · {}",
+                                                profile["name"].as_str().unwrap_or("Unnamed runtime profile"),
+                                                runtime_id,
+                                            ))
+                                            .unwrap_or_else(|| "Choose runtime profile".into());
+                                        egui::ComboBox::from_label("Runtime profile")
+                                            .selected_text(runtime_label)
+                                            .show_ui(ui, |ui| {
+                                                for profile in &self.runtime_profiles {
+                                                    if let (Some(id), Some(name)) = (profile["id"].as_str(), profile["name"].as_str()) {
+                                                        let label = format!("{name} · {id}");
+                                                        changed |= ui.selectable_value(&mut runtime_id, id.to_owned(), label).changed();
+                                                    }
+                                                }
+                                            });
+
+                                        if changed {
+                                            document["profiles"]["resource"] = Value::String(resource_id);
+                                            document["profiles"]["workflow"] = Value::String(workflow_id);
+                                            document["profiles"]["agentConfiguration"] = Value::String(agent_id);
+                                            document["profiles"]["runtime"] = Value::String(runtime_id);
+                                            self.managed_profile_document = serde_json::to_string_pretty(&document)
+                                                .unwrap_or(self.managed_profile_document.clone());
+                                        }
+                                    } else {
+                                        ui.weak("Set the recipe profiles field to an object before using these selectors.");
+                                    }
+                                }
+                                let has_resources = self.managed_profiles.iter().any(|item| {
+                                    item["kind"] == "resource"
+                                        && item["profile"]["workflows"]
+                                            .as_array()
+                                            .is_some_and(|workflows| !workflows.is_empty())
+                                });
+                                if !has_resources { ui.weak("Save a resource profile with at least one workflow to use it in a recipe."); }
+                                let has_agent_profiles = self.managed_profiles.iter()
+                                    .any(|item| item["kind"] == "agentConfiguration");
+                                if !has_agent_profiles { ui.weak("Save an Agent Configuration profile to use it in a recipe."); }
+                                if self.runtime_profiles.is_empty() { ui.weak("Save a runtime profile to use it in a recipe."); }
+                                ui.separator();
+                                ui.label("First-party MCP servers");
+                                if let Some(mut document) = serde_json::from_str::<Value>(&self.managed_profile_document)
+                                    .ok()
+                                    .filter(|document| document.is_object())
+                                {
+                                    let current = document["mcpServers"].as_array().cloned().unwrap_or_default();
+                                    let mut code_hosting = current.iter().any(|id| id == "suite-code-hosting");
+                                    let mut task_trackers = current.iter().any(|id| id == "suite-task-trackers");
+                                    let mut changed = ui.checkbox(&mut code_hosting, "Read-only code hosting (GitHub.com / GitLab.com)").changed();
+                                    changed |= ui.checkbox(&mut task_trackers, "Task trackers (provider token per tool call)").changed();
+                                    if changed {
+                                        let mut selected = Vec::new();
+                                        if code_hosting { selected.push(Value::String("suite-code-hosting".into())); }
+                                        if task_trackers { selected.push(Value::String("suite-task-trackers".into())); }
+                                        document["mcpServers"] = Value::Array(selected);
+                                        self.managed_profile_document = serde_json::to_string_pretty(&document)
+                                            .unwrap_or(self.managed_profile_document.clone());
+                                    }
+                                }
+                                let recipe_has_mcp = self.managed_profile_kind == "recipe"
+                                    && self.managed_profile_matches_selection()
+                                    && serde_json::from_str::<Value>(&self.managed_profile_document).ok()
+                                        .and_then(|recipe| recipe["mcpServers"].as_array().cloned())
+                                        .is_some_and(|servers| !servers.is_empty());
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.add_enabled(recipe_has_mcp, egui::Button::new("Start recipe MCP servers")).clicked() {
+                                        self.run("recipe-mcp-start", None, ctx);
+                                    }
+                                });
+                                ui.weak(concat!(
+                                    "Recipe MCP IDs are restricted to first-party servers. Their local binaries must be built first; ",
+                                    "connection metadata and credentials stay in VS Code SecretStorage. Stdio servers run as your ",
+                                    "operating-system user when the extension discovers tools or handles a tool call."
+                                ));
+                            }
                         }
                         _ => { ui.label("Load configuration in step 1 first."); }
                     }
@@ -1271,6 +2413,133 @@ impl eframe::App for App {
             } else if reload {
                 self.confirm_discard = false;
                 self.run("load", None, ctx);
+            }
+        }
+        if let Some(pending_navigation) = self.pending_profile_navigation.clone() {
+            let mut discard = false;
+            let mut keep = false;
+            let (title, description) = match &pending_navigation {
+                PendingProfileNavigation::Managed(_) => (
+                    "Discard unsaved document edits?",
+                    "Continuing will replace the profile or recipe JSON currently in the editor.",
+                ),
+                PendingProfileNavigation::Runtime(_) => (
+                    "Discard unsaved runtime profile changes?",
+                    "Continuing will replace the runtime profile currently shown in the editor.",
+                ),
+            };
+            egui::Modal::new(egui::Id::new("confirm-profile-navigation")).show(ctx, |ui| {
+                ui.heading(title);
+                ui.label(description);
+                ui.horizontal(|ui| {
+                    if ui.button("Keep editing").clicked() { keep = true; }
+                    if ui.button("Discard and continue").clicked() { discard = true; }
+                });
+            });
+            if keep {
+                self.pending_profile_navigation = None;
+            } else if discard {
+                if let Some(navigation) = self.pending_profile_navigation.take() {
+                    match navigation {
+                        PendingProfileNavigation::Managed(navigation) => {
+                            self.apply_managed_navigation(navigation, ctx);
+                        }
+                        PendingProfileNavigation::Runtime(navigation) => {
+                            self.apply_runtime_navigation(navigation);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((action, name, id)) = self.confirm_profile_replace.clone() {
+            let mut replace = false;
+            let mut cancel = false;
+            let profile_type = match action.as_str() {
+                "profile-save" => "runtime profile",
+                "recipe-save" => "recipe",
+                _ => "profile",
+            };
+            let replacement_effect = if action == "recipe-save" {
+                "Saving will replace the existing recipe file."
+            } else {
+                "Saving will replace that file's contents. Recipes that reference this ID will continue to use the replacement."
+            };
+            egui::Modal::new(egui::Id::new("confirm-profile-replace")).show(ctx, |ui| {
+                ui.heading(format!("Replace saved {profile_type} ‘{name}’?"));
+                ui.label(format!("The ID {id} is already used by another saved document."));
+                ui.colored_label(egui::Color32::from_rgb(170, 96, 24), replacement_effect);
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() { cancel = true; }
+                    if ui.button("Replace existing file").clicked() { replace = true; }
+                });
+            });
+            if cancel {
+                self.confirm_profile_replace = None;
+            } else if replace {
+                self.confirm_profile_replace = None;
+                self.run(&action, None, ctx);
+            }
+        }
+        if let Some((name, id)) = self.confirm_provider_delete.clone() {
+            let mut remove = false;
+            let mut cancel = false;
+            egui::Modal::new(egui::Id::new("confirm-provider-profile-removal")).show(ctx, |ui| {
+                ui.heading(format!("Remove provider profile ‘{name}’ ({id})?"));
+                ui.label("This removes the profile and its key from the unsaved configuration draft.");
+                ui.weak("Save the configuration afterward to persist the removal.");
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() { cancel = true; }
+                    if ui.button("Remove from draft").clicked() { remove = true; }
+                });
+            });
+            if cancel {
+                self.confirm_provider_delete = None;
+            } else if remove {
+                self.confirm_provider_delete = None;
+                if let Some(index) = self.profiles.iter().position(|profile| profile["id"] == id) {
+                    self.profiles.remove(index);
+                    self.selected = self.selected.min(self.profiles.len().saturating_sub(1));
+                    self.keep_key = self.profiles[self.selected]["hasKey"].as_bool().unwrap_or(false);
+                    self.key.clear();
+                    self.status = "Provider profile removed from the draft. Save the configuration to persist it.".into();
+                }
+            }
+        }
+        if let Some((action, name, id, has_unsaved_edits)) = self.confirm_delete.clone() {
+            let mut confirmed = false;
+            let mut canceled = false;
+            let profile_type = match action.as_str() {
+                "profile-delete" => "runtime profile",
+                "recipe-delete" => "recipe",
+                _ => "profile",
+            };
+            egui::Modal::new(egui::Id::new("confirm-delete-profile")).show(ctx, |ui| {
+                ui.heading(if has_unsaved_edits {
+                    format!("Delete {profile_type} ‘{name}’ ({id}) and discard unsaved edits?")
+                } else {
+                    format!("Delete {profile_type} ‘{name}’ ({id})?")
+                });
+                ui.label("This permanently removes the saved file from the repository profiles folder.");
+                if has_unsaved_edits {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(170, 96, 24),
+                        "The unsaved changes in the editor will also be discarded.",
+                    );
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() {
+                        canceled = true;
+                    }
+                    if ui.button("Delete permanently").clicked() {
+                        confirmed = true;
+                    }
+                });
+            });
+            if canceled {
+                self.confirm_delete = None;
+            } else if confirmed {
+                self.confirm_delete = None;
+                self.run(&action, None, ctx);
             }
         }
         if let Some(picker) = self.picker.as_mut() {
@@ -1354,6 +2623,7 @@ mod path_picker_tests {
         assert!(!PathTarget::ProviderConfig.accepts(Path::new("providers.zip")));
         assert!(PathTarget::Archive.accepts(Path::new("backup.ZIP")));
         assert!(PathTarget::Archive.accepts(Path::new("backup.rho")));
+        assert!(PathTarget::Archive.accepts(Path::new("backup.age")));
         assert!(!PathTarget::Archive.accepts(Path::new("backup.tar")));
     }
 

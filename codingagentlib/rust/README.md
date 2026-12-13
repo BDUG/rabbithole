@@ -30,12 +30,77 @@ Run `cargo run --manifest-path codingagentlib/rust/Cargo.toml --example list -- 
 ## API and cycle
 
 1. `Agent::new(workspace, &[executables])` canonicalizes an existing directory, resolves allowed programs and locks private native state.
-2. `start(goal, &RunOptions)` records permissions and the initial SHA-256 file manifest. Edits and commands default to disabled, even when executables are allowlisted.
+2. `start(goal, &RunOptions)` records permissions, optional declarative `acceptance_rules`, and the initial SHA-256 file manifest. Acceptance rules gate complete outcomes on the latest matching recorded tool results; list host-registered tool names in `acceptance_tool_names` when rules refer to them. Edits and commands default to disabled, even when executables are allowlisted.
 3. `next(session_id)` durably reserves a turn and returns the current identity, events, permissions, tool descriptions/arguments and response schema.
 4. The host calls its model and passes the JSON result to `submit`. An `act` performs one tool call and records its actual observation; `ask` pauses; `done` checks completion conditions. Invalid responses get repair feedback and a fresh next turn, pausing after three consecutive invalid plans.
 5. `run` combines these steps with a default 500-step budget. It pauses at the budget, on questions, callback errors or cancellation. Partial/blocked completion is explicit. With command permission, file edits need a successful command after the latest edit before a complete outcome is accepted. Public task lists permit one in-progress task; unfinished tasks block complete outcomes.
 
 `cancel_handle()` returns a cloneable thread-safe cancellation handle. It interrupts a running command and is checked before model-response actions. `cancel(session)` pauses a session between calls. A host should also cancel its own model HTTP request; this library does not own provider networking. `dispatch` exposes `health`, `start`, `sessions`, `session`, `turn`, `resume`, `cancel`, `event`, `finish`, `tool` and `tool_status`. `request` preserves the earlier method names as direct in-process calls, without JSON-lines pipes.
+
+## A2A protocol helpers
+
+`a2a::A2AClient` and `a2a::A2AServer` retain their v0.3 methods and also expose
+v1 task methods. Select `with_protocol_version("1.0")` on the client and supply
+a transport that targets the v1 endpoint and sends `A2A-Version: 1.0`. Server
+embedders call `handle_v1` for the synchronous v1 JSON-RPC method set; it is an
+in-process handler, not an HTTP listener. `agent_card_v1` builds the matching
+v1 AgentCard with JSON-RPC interface metadata and normalized skills.
+`ListTasks` supports bounded cursor
+pages, context/status/time filters, bounded history, and optional artifacts.
+`A2AListTasksOptions` provides fluent filters with page-size 50 and history
+length 20 defaults; the positional `list_tasks` method remains available.
+Streaming and push notifications are unsupported.
+
+## Managed prompt adapters
+
+`managed_prompts::resolve_managed_prompt` accepts a host callback, provider ID,
+prompt ID, optional pinned version and bounded primitive variables. It checks the
+resolved identity/version and limits prompt text to 256 KiB. Provider transport,
+authentication, interpolation and review remain host responsibilities; resolving
+a prompt does not authorize or execute its instructions.
+
+`managed_prompts::create_langsmith_managed_prompt_adapter` adds a direct
+LangSmith prompt commit adapter over a host HTTP callback. `promptId` uses
+`owner/name`; an omitted version resolves `latest` to a concrete commit. The
+adapter extracts supported plain text/chat templates from the serialized
+manifest as inert JSON. It never uses LangChain deserialization, constructs a
+model, or executes prompt configuration. The host transport must enforce the
+provided timeout, 1 MiB response cap and redirect rejection. Provider
+interoperability remains unqualified.
+
+## Browser capability boundary
+
+`browser_capability::BrowserCapability` binds a session ID to host inspect,
+approve, execute and audit callbacks. Every action is validated and separately
+approved before the execute callback is reached; observations are bounded and
+marked untrusted. The SDK does not start a browser or own cookies, profiles,
+downloads, screenshots or desktop input.
+
+`desktop_capability::DesktopCapability` supplies a separate callback contract
+for bounded screenshot capture and click/type/key/scroll input. It requires a
+literal approval before each screenshot or input action, accepts input only for
+the screen ID and revision from its latest successful capture, caps frames at 2 MiB, and marks captured pixels and
+observations untrusted. It does not include an OS driver or approval UI; hosts
+must provide current permission checks, display lifecycle, cancellation and OS
+isolation.
+
+`host_tools::HostToolAdapter` registers up to 16 namespaced, schema-checked
+tool definitions beside a host callback. `execute` validates arguments,
+caps arguments and results at 64 KiB, checks the session's edit/command
+permission ceiling, and propagates cancellation. The native SDK does not provide an approval UI;
+the host must obtain fresh approval for every invocation and keep callback
+code out of serialized sessions.
+`into_core_tools` converts the validated catalog into generic `CoreTool`
+callbacks that can be registered with optimistic catalog revisions. Supply an
+optional disposer with `new_with_disposer`; call `close()` before conversion
+when cleanup errors must be observed. Otherwise cleanup runs once when the last
+generated callback is dropped.
+
+Generic `CoreAgent` hosts can register or revoke schema-validated `CoreTool`
+capabilities between runs with `register_tool` and `revoke_tool`. `list_tools`
+returns public definitions and a process-local catalog revision, without
+exposing callbacks. The current permission, policy and per-call checks still
+apply; the host owns persistence and approval UI.
 
 Tool calls have immutable IDs and a fingerprint of tool/arguments/checks. A completed repeated ID returns its saved observation. Reusing it with different arguments is rejected. Interrupted calls are retained as uncertain and are never automatically replayed: inspect actual files/output before choosing another action. On reopening, formerly running sessions are paused; resume explicitly. Completed sessions require a new run.
 
@@ -47,21 +112,47 @@ uncheckpointed changes when the process exits, so it is only suitable when the
 host commits each checkpoint to a durable store and stops the loop on commit
 failure.
 
+## Agent fleets, Docker isolation and trails
+
+With the default `coding` feature, `agent_fleet` provides `Fleet`/`FleetPod` and
+host callback `FleetAgent` types, bounded concurrent `run_fleet`, a cooperative
+`AgentContext` cancellation flag, portable fleet-definition validation and
+binding with `normalize_fleet_definition` / `fleet_from_definition`, and the
+cross-SDK `AgentTrail` format with `verify_agent_trail`. Provider/model callbacks
+and their permissions remain host supplied.
+
+The optional `docker_command(DockerCommandOptions)` adapter starts an installed
+digest-pinned image with no network, a read-only container root, a non-root
+container user, CPU/memory/PID limits, bounded output and timeout/cancellation.
+It mounts only the selected workspace at `/workspace`, writable by the
+container. It is an opt-in command adapter, not a model/provider runtime; the
+image must contain the requested executable and any offline model runtime.
+Docker is not required for native Rust agent runs.
+
+See the [shared fleets and Agent Trails guide](../AGENT-FLEETS.md) for the
+portable definition format and VS Code/CLI management commands.
+
 ## Native capabilities
 
 | Area | Tools / behavior |
 | --- | --- |
+| Streamed model responses | `stream_loop_guard::StreamLoopGuard` detects repeated token cycles across chunks; `core::buffer_stream` applies it before JSON parsing or dispatch. A match returns an error and does not expose a partial response. |
+| Tool-result context | `tool_output_context::project_tool_output_events` makes a bounded, redacted request copy and may call a host spill adapter. `CoreOptions.tool_output_max_bytes` opts generic model requests into this projection; `tool_output_spill` stores oversized bytes. Session receipts remain full. |
+| Model-history context | Set `CoreOptions.history_budget` to 8,000–500,000 characters to retain a bounded request view. When events exceed the soft budget, the core preserves the latest user/task/repair/reference events and recent history, and emits original indexes plus omitted ranges. Compaction requires the `read_history` tool; without it, full history is sent with `retrieval-unavailable` metadata. The durable session event log is never compacted. |
+| Run acceptance | Set `CoreOptions.acceptance_rules` to validated, data-only tool-result postconditions. The latest matching recorded result must pass; a later successful edit makes default `afterEdits` rules stale. Unmet rules reject completion and request repair. The checks run against observations, not model claims, and do not certify requirement quality or unobserved external changes. |
 | Files | `list_files`, `read_file`, `search_text`, `write_file`, `replace_text`, `delete_file`; relative paths, symlink/traversal/private-state rejection, SHA-256 optimistic checks, pre-edit recovery copies. |
+| Tool catalogue | Read-only `discover_tools` emits `codingagentlib/tool-discovery-v1` staged results. `listGroups:true` returns purpose-group IDs/labels/counts; pass a returned `group` to page definitions. Query up to 4000 characters or up to 20 exact names; offsets 0–1,000,000, default 12 items and maximum 20 per page; unavailable exact names are reported. Results describe current definitions but grant no permission or execution authority. Generic hosts can use `tool_discovery::search` over their own catalogue. Set `CoreOptions.tool_discovery = true` to register a built-in `discover_tools`, progressively advertise up to 32 current available definitions and restrict generic-core actions to that turn's advertised set. The native workspace runtime does this by default for large catalogs, includes successfully discovered definitions on the next turn, and rejects native actions that were not advertised for the pending turn before normal permission checks. |
 | Managed scripts | `write_script`, `read_script`, `list_scripts`, `delete_script`, `run_script`; scripts remain session-local and use an explicitly allowed interpreter. |
 | Portable core adapters | `core_tools(runtime, session_id, selected)`, `script_tools(runtime, session_id)`, and `program_tools(runtime, session_id)` wrap native tools as `CoreTool` definitions for `create_agent`. |
 | Commands | `run_command` with literal argv, executable allowlist and session permission. Default timeout 30 seconds, maximum 120 seconds. Stdout/stderr persisted separately; `read_command_output` retrieves full pages within the output bound. |
-| Evidence | Observations, task status, JSON-pointer `equals`/`contains`/`exists` action checks, verification after edits, `read_history`, `changes`. |
+| Evidence | Observations, task status, JSON-pointer `equals`/`contains`/`exists` action checks, verification after edits, `read_history`, paged `read_tool_output`, `changes`. |
+| Code Mode | `code_mode::run_code_mode` sends model code to a trusted executor callback and feeds only its explicitly selected, bounded `modelOutput` into the next request. Executor receipts stay in host audit events; the SDK never evaluates code or provides a sandbox. |
 | Findings | `memory_store`, `memory_read`, `memory_list`, `memory_search`; session-local JSON records and case-insensitive lexical search. This is not semantic vector embedding retrieval. |
 | Reusable skills | `skill_save/read/list/search`; workspace-local revision history, expected-revision writes and pinned historical reads. |
 | Workflows | `workflow_save/read/list/run`; pinned revisions and 1–16 literal file/script/program steps. Child actions retain receipts. Failure/cancellation stops execution; no expressions, input references, continuation or automatic replay. |
 | Handover | `package_results` builds a ZIP with session/events, changed current files, scripts, command evidence, findings, skill/workflow definitions, manifest and `RESULT.md`. |
 
-`health()` is authoritative: unsupported Python/browser tools are not advertised and are rejected. Optional compiler navigation, learned embeddings, shared catalog integration, browser context editing, independent reviews, acceptance-rule orchestration and context compression remain features of the other ports. No feature silently falls back to Python.
+`health()` is authoritative: unsupported Python/browser tools are not advertised and are rejected. Optional compiler navigation, learned embeddings, shared catalog integration, browser context editing and independent reviews remain features of the other ports. No feature silently falls back to Python.
 
 ## Storage and limits
 
@@ -166,7 +257,7 @@ Native requests include fresh `projectInstructions`, loading workspace-root and 
 
 ### Source-bound command receipts
 
-Command results now include `verificationBinding` with input hashes/digest and stability metadata for known file-tool inputs and managed scripts. Native planning requests include `verificationFreshness`; completion rechecks the hashes and rejects `stale`/`unavailable` inputs even if an earlier command exited zero. Partial/blocked reporting remains available. Bindings persist across process restarts and do not execute retries. See the [scope and limits](../README.md#source-bound-verification).
+Command results now include `verificationBinding` with input hashes/digest and stability metadata for known file-tool inputs and managed scripts. Native planning requests include `verificationFreshness` and bounded `staleReads` entries when previously read files change. Completion rechecks verification hashes and rejects `stale`/`unavailable` inputs even if an earlier command exited zero. Partial/blocked reporting remains available. Bindings persist across process restarts and do not execute retries. See the [scope and limits](../README.md#source-bound-verification).
 
 
 ### Precise edit batches
@@ -196,6 +287,8 @@ Low-level host-directed tool dispatch remains explicit and is outside this guard
 Tests: native `recovery` tests cover failure/check variations, duplicate observations, unknown exit codes, reset boundaries, actual command side-effect counts and restart. VS Code tests also check the native fallback beyond its recent-window heuristic.
 
 ## Current verification snapshots for host integrations
+
+Native Rust planning requests also include `staleReads`, a bounded list of files or managed scripts changed since their latest successful read. Each row has the expected and current hashes; rereading refreshes the baseline. This does not certify verification or override guarded edits.
 
 Native Rust planning requests now add three fields to `verificationFreshness` when a command binding exists:
 
@@ -239,6 +332,19 @@ See the [SuiteDB integration guide](../DATABASE.md) for explicit service setup,
 SDK usage, app endpoint access, agent edit permissions and native VS Code worker
 configuration. Existing app document storage is not automatically migrated.
 
+Native coding graph dispatch also accepts revision-guarded `add_reference`
+operations for short research, tool, database or other source metadata. Web
+search/fetch automatically retain titles and HTTPS URLs only. `database_store`
+and `database_restore` explicitly mirror/restore the worktree graph through the
+workspace SuiteDB namespace and require `SUITEDB_ADDRESS` to name a loopback
+service; they are separate from ordinary graph refresh/query and do not run
+automatically.
+
+The native graph includes the current tool names, short descriptions and
+capability tags. It refreshes at session start, after workspace-changing tools
+or user follow-up, and on explicit refresh; clean planning turns reuse the
+stored worktree graph.
+
 ## Independent result judging
 
 `CoreOptions.result_judge` enables an independent host callback; `JudgeMode`
@@ -260,13 +366,49 @@ model-response events redact common credentials; native tool receipts retain
 original data and remain host storage responsibility. See the [cross-language
 API and guardrail limits](../SDK.md#guardrails).
 
+For bounded model-facing tool output, set `CoreOptions.tool_output_max_bytes`
+between 64 and 1,000,000 bytes. An optional `tool_output_spill` callback receives
+redacted serialized bytes and metadata and returns an opaque reference object.
+Register a separate ordinary reader tool that checks session authorization and
+pages the stored value; a reference itself grants no access. See [bounded
+tool-output context](../SDK.md#bounded-tool-output-context).
+
 `CoreOptions.profile` accepts the portable Agent Profile storage preference.
 `worktreeManagement.backend` selects a host-supplied adapter from
 `CoreOptions.session_stores`; the adapter must implement the existing
-`SessionStore` contract. `inherit` keeps `CoreOptions.session_store`, and an
+`SessionStore` contract. Rust includes `DirectorySessionStore` for private local
+durable sessions; its `codingagentlib/directory-session-store-v1` files are
+interoperable with the JavaScript and Python directory stores. Hosts can also
+supply database adapters. `inherit` keeps `CoreOptions.session_store`, and an
 explicit `local` or `database` backend fails during `create_agent` if its
 adapter is missing. The profile does not contain database connection details.
 See [profile-selected session storage](../SDK.md#profile-selected-session-storage).
+
+For durable local sessions without a database dependency, construct
+`DirectorySessionStore` with a private path and assign it to
+`CoreOptions.session_store`. It uses the shared length-prefixed identity hash,
+private JSON snapshots and lock files, revision checks and atomic replacement.
+It also reads the prior Node filename scheme for migration. Stale leases are not reclaimed
+automatically; reconcile pending work and confirm the prior owner stopped before
+removing a stale lock.
+
+```rust
+use std::{path::PathBuf, sync::Arc};
+use codingagentlib::{CoreOptions, DirectorySessionStore};
+
+let mut options = CoreOptions::new(model);
+options.session_store = Arc::new(DirectorySessionStore::new(PathBuf::from("/private/agent-sessions"))?);
+```
+
+Async hosts can implement the public `AsyncSessionStore` contract, or use the
+volatile `MemoryAsyncSessionStore` while developing. The async trait awaits
+lease/load/save boundaries and requires revision-checked writes. It is currently
+a storage contract, not an async `CoreAgent` API. `TemporalSessionStore` adapts
+host-proxied Temporal Activities to that trait, with stable operation IDs and
+bounded snapshots; the workflow host owns durable storage and Activity policy.
+It does not make the synchronous CoreAgent replay-safe. Temporal replay remains
+open until model and tool operations also run through deterministic workflow
+commands and awaited Activities.
 
 SuiteDB's explicit native loopback HTTP client retains a 1 MiB request cap and a
 64 MiB response cap, permitting the documented 100-hit maximum-size exact search.

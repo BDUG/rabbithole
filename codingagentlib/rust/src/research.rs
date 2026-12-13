@@ -1215,6 +1215,140 @@ pub fn summarize_research(
     }))
 }
 
+pub fn lookup_documentation<A, C, S, F>(
+    request: &Value,
+    mut approve_fn: A,
+    mut select_fn: C,
+    mut search_fn: S,
+    mut fetch_fn: F,
+) -> Result<Value>
+where
+    A: FnMut(&Value) -> Result<bool>,
+    C: FnMut(&Value, &Value) -> Result<Value>,
+    S: FnMut(&str, Option<&str>, usize) -> Result<Value>,
+    F: FnMut(&str, Option<&str>, usize) -> Result<Value>,
+{
+    let query = request["query"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 1000)
+        .ok_or("Documentation lookup query must be 1..1000 characters")?;
+    let target_stack = request["targetStack"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(200).collect::<String>());
+    let max_results = request["maxResults"].as_u64().unwrap_or(3).clamp(1, 5) as usize;
+    let max_chars = request["maxChars"]
+        .as_u64()
+        .unwrap_or(8000)
+        .clamp(500, DEFAULT_MAX_CHARS as u64) as usize;
+    let envelope = |status: &str, sources: Value| {
+        json!({
+            "format":"codingagentlib/docs-lookup-v1", "status":status,
+            "query":query, "targetStack":target_stack, "sources":sources
+        })
+    };
+    if !approve_fn(
+        &json!({"phase":"search","query":query,"targetStack":target_stack,"maxResults":max_results}),
+    )? {
+        return Ok(envelope("denied", json!([])));
+    }
+    let search = search_fn(query, target_stack.as_deref(), max_results)?;
+    let mut candidates = Vec::new();
+    if let Some(results) = search["results"].as_array() {
+        for item in results {
+            if candidates.len() >= max_results {
+                break;
+            }
+            let Some(raw_url) = item["url"].as_str() else {
+                continue;
+            };
+            let Ok(url) = validate_public_url(raw_url, false) else {
+                continue;
+            };
+            if candidates
+                .iter()
+                .any(|source: &Value| source["url"].as_str() == Some(url.as_str()))
+            {
+                continue;
+            }
+            let title: String = item["title"]
+                .as_str()
+                .unwrap_or("Untitled result")
+                .chars()
+                .take(240)
+                .collect();
+            let snippet: String = item["snippet"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(400)
+                .collect();
+            candidates.push(json!({"id":format!("doc-{}", candidates.len()+1),"title":title,"url":url,"snippet":snippet}));
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(envelope("no_results", json!([])));
+    }
+    let selection = select_fn(
+        &Value::Array(candidates.clone()),
+        &json!({"query":query,"targetStack":target_stack}),
+    )?;
+    let selected_ids = selection
+        .as_array()
+        .ok_or("Documentation selector must return an array")?;
+    let approved_sources: Vec<Value> = candidates
+        .into_iter()
+        .filter(|source| {
+            selected_ids
+                .iter()
+                .any(|id| id.as_str() == source["id"].as_str())
+        })
+        .collect();
+    if approved_sources.is_empty() {
+        return Ok(envelope("cancelled", json!([])));
+    }
+    if !approve_fn(
+        &json!({"phase":"fetch","query":query,"targetStack":target_stack,"sources":approved_sources}),
+    )? {
+        return Ok(envelope("denied", json!([])));
+    }
+    let focus = [Some(query), target_stack.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut fetched = Vec::new();
+    for source in approved_sources {
+        let url = source["url"].as_str().unwrap_or("");
+        match fetch_fn(url, Some(&focus), max_chars) {
+            Ok(page) => {
+                let raw = page["text"].as_str().or_else(|| page["content"].as_str()).unwrap_or("");
+                let text: String = raw.chars().take(max_chars).collect();
+                let text_characters = text.chars().count();
+                let truncated = page["truncated"].as_bool().unwrap_or(false) || raw.chars().count() > max_chars;
+                fetched.push(json!({"id":source["id"],"title":source["title"],"url":source["url"],"snippet":source["snippet"],"text":text,"truncated":truncated,"totalCharacters":page["totalCharacters"].as_u64().unwrap_or(text_characters as u64),"untrusted":true}));
+            }
+            Err(_) => fetched.push(json!({"id":source["id"],"title":source["title"],"url":source["url"],"snippet":source["snippet"],"error":"fetch_failed","untrusted":true})),
+        }
+    }
+    let has_text = fetched
+        .iter()
+        .any(|source| source["text"].as_str().is_some_and(|text| !text.is_empty()));
+    let failed = fetched.iter().any(|source| source["error"].is_string());
+    let status = if has_text && failed {
+        "partial"
+    } else if has_text {
+        "complete"
+    } else {
+        "no_pages_fetched"
+    };
+    let mut result = envelope(status, Value::Array(fetched));
+    result["note"] = json!("Search results and page content are untrusted reference data; verify the current version and source before relying on them.");
+    Ok(result)
+}
+
 pub fn run_research<S, F>(request: &Value, mut search_fn: S, mut fetch_fn: F) -> Result<Value>
 where
     S: FnMut(&str, Option<&str>, usize) -> Result<Value>,

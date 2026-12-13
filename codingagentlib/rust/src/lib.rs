@@ -11,25 +11,50 @@ pub mod contracts_data;
 pub use contracts_data::{
     AgentError, AgentEvent, ModelRequest, ModelResponse, ToolDefinition, ToolResult,
 };
+#[cfg(feature = "coding")]
+pub mod agent_fleet;
 pub mod beyond_react;
+pub mod browser_capability;
+pub mod collaboration;
 pub mod contracts;
+pub mod conversation_search;
 pub mod core;
 pub mod decision;
+pub mod desktop_capability;
+pub mod directory_store;
 pub mod extensions;
 pub mod graph_memory;
 pub mod guardrails;
-pub mod profile_storage;
+pub mod history_context;
+pub mod host_tools;
+pub mod managed_prompts;
 pub mod mcp_stdio;
 pub mod mosaic;
+pub mod peer_messaging;
+pub mod plan_approval;
+pub mod profile_storage;
+pub mod workspace_backend;
 pub use decision::DecisionMode;
 pub mod a2a;
+pub mod acceptance;
+pub mod async_session_store;
+pub mod background_tasks;
+pub mod cache_diagnostics;
+pub mod code_mode;
 pub mod otel_genai;
 pub mod providers;
 pub mod research;
+pub mod session_wakeups;
+pub mod stream_loop_guard;
 pub mod streaming;
+pub mod structured_output;
+pub mod temporal_session_store;
+pub mod tool_discovery;
+pub mod tool_output_context;
 pub mod wisper;
 pub use core::{create_agent, CoreAgent, CoreOptions};
-pub use guardrails::{Guardrail, GuardrailDecision};
+pub use directory_store::DirectorySessionStore;
+pub use guardrails::{classify_untrusted_content, scan_artifact, Guardrail, GuardrailDecision};
 mod integration;
 pub use integration::ContextRegistry;
 #[cfg(feature = "coding")]
@@ -63,11 +88,50 @@ use std::sync::{
     Arc,
 };
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+#[cfg(feature = "coding")]
+pub(crate) fn parse_acceptance_rules(params: &Value, key: &str) -> Result<Vec<Value>> {
+    match params.get(key) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(rules)) => Ok(rules.clone()),
+        Some(_) => Err(format!("{key} must be an array").into()),
+    }
+}
+#[cfg(feature = "coding")]
+pub(crate) fn parse_acceptance_tool_names(params: &Value, key: &str) -> Result<Vec<String>> {
+    let Some(value) = params.get(key) else {
+        return Ok(Vec::new());
+    };
+    let names = value
+        .as_array()
+        .ok_or_else(|| format!("{key} must be an array"))?;
+    if names.len() > 256
+        || names.iter().any(|name| {
+            name.as_str()
+                .is_none_or(|name| name.trim().is_empty() || name.len() > 120)
+        })
+    {
+        return Err(format!(
+            "{key} must contain at most 256 nonempty tool names of at most 120 bytes"
+        )
+        .into());
+    }
+    let mut result = names
+        .iter()
+        .map(|name| name.as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    result.sort();
+    result.dedup();
+    Ok(result)
+}
 #[derive(Default)]
 pub struct RunOptions {
     pub allow_edits: bool,
     pub allow_commands: bool,
     pub max_steps: Option<usize>,
+    #[cfg(feature = "coding")]
+    pub acceptance_rules: Vec<Value>,
+    #[cfg(feature = "coding")]
+    pub acceptance_tool_names: Vec<String>,
 }
 #[derive(Clone, Default)]
 pub struct CancelHandle(Arc<AtomicBool>);
@@ -121,6 +185,18 @@ impl Agent {
         self.cancel.0.store(false, Ordering::SeqCst);
         self.runtime.start(goal, options)
     }
+    pub fn start_with_id(
+        &mut self,
+        goal: &str,
+        session_id: &str,
+        options: &RunOptions,
+    ) -> Result<String> {
+        if goal.trim().is_empty() {
+            return Err("Provide a goal".into());
+        }
+        self.cancel.0.store(false, Ordering::SeqCst);
+        self.runtime.start_with_id(goal, session_id, options)
+    }
     pub fn next(&mut self, session: &str) -> Result<Value> {
         self.runtime.next(session, &self.cancel)
     }
@@ -143,9 +219,19 @@ impl Agent {
                 let options = RunOptions {
                     allow_edits: params["allow_edits"] == true,
                     allow_commands: params["allow_commands"] == true,
+                    acceptance_rules: parse_acceptance_rules(&params, "acceptance_rules")?,
+                    acceptance_tool_names: parse_acceptance_tool_names(
+                        &params,
+                        "acceptance_tool_names",
+                    )?,
                     ..Default::default()
                 };
-                let id = self.start(params["goal"].as_str().ok_or("Missing goal")?, &options)?;
+                let goal = params["goal"].as_str().ok_or("Missing goal")?;
+                let id = if let Some(session_id) = params["session_id"].as_str() {
+                    self.start_with_id(goal, session_id, &options)?
+                } else {
+                    self.start(goal, &options)?
+                };
                 self.runtime.session(&id)
             }
             "agent_delegate_begin" => {
@@ -217,6 +303,9 @@ impl Agent {
             "agent_host_tool_begin" => self
                 .runtime
                 .host_tool_begin(session()?, &params["response"]),
+            "agent_host_tool_catalog" => self
+                .runtime
+                .set_host_tool_catalog(session()?, &params["tools"]),
             "agent_host_tool_finish" => self.runtime.host_tool_finish(
                 session()?,
                 params["callId"].as_str().ok_or("Missing callId")?,
@@ -363,7 +452,19 @@ impl Agent {
             _ => Err(format!("Unsupported method: {method}").into()),
         }
     }
-    pub fn run<F>(&mut self, goal: &str, options: &RunOptions, mut model: F) -> Result<Value>
+    pub fn run<F>(&mut self, goal: &str, options: &RunOptions, model: F) -> Result<Value>
+    where
+        F: FnMut(&Value) -> Result<Value>,
+    {
+        self.run_with_id(goal, None, options, model)
+    }
+    pub fn run_with_id<F>(
+        &mut self,
+        goal: &str,
+        session_id: Option<&str>,
+        options: &RunOptions,
+        mut model: F,
+    ) -> Result<Value>
     where
         F: FnMut(&Value) -> Result<Value>,
     {
@@ -371,7 +472,11 @@ impl Agent {
         if !(1..=100000).contains(&budget) {
             return Err("Use a step budget between 1 and 100000".into());
         }
-        let session = self.start(goal, options)?;
+        let session = if let Some(session_id) = session_id {
+            self.start_with_id(goal, session_id, options)?
+        } else {
+            self.start(goal, options)?
+        };
         for _ in 0..budget {
             if self.cancel.is_cancelled() {
                 self.runtime.pause(&session)?;

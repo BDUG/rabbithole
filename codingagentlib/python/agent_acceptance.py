@@ -5,16 +5,22 @@ EDITS={'write_file','replace_text','apply_edits','apply_patch','delete_file','wr
 def validate(rules):
     if rules is None:return []
     if not isinstance(rules,list):raise ValueError('Acceptance rules must be an array')
+    if len(rules)>100:raise ValueError('At most 100 acceptance rules are allowed')
     seen=set();out=[]
     for rule in rules:
         if not isinstance(rule,dict) or any(not isinstance(rule.get(k),str) or not rule[k].strip() for k in ('id','title','tool')):raise ValueError('Each acceptance rule needs id, title and tool')
+        if len(rule['id'].encode('utf-8'))>120 or len(rule['title'].encode('utf-8'))>240 or len(rule['tool'].encode('utf-8'))>120:raise ValueError('Acceptance rule fields exceed their byte limits')
         if rule['id'] in seen:raise ValueError('Acceptance rule IDs must be unique')
         seen.add(rule['id']);match=agent_checks.validate(rule.get('match',[]));checks=agent_checks.validate(rule.get('checks',[]))
         if not checks:raise ValueError('Each acceptance rule needs at least one result check')
         fresh=rule.get('afterEdits',True)
         if not isinstance(fresh,bool):raise ValueError('afterEdits must be boolean')
         out.append({'id':rule['id'],'title':rule['title'],'tool':rule['tool'],'match':match,'checks':checks,'afterEdits':fresh})
+    if len(json_bytes(out))>128*1024:raise ValueError('Acceptance rules exceed 128 KiB')
     return out
+
+def json_bytes(value):
+    return json.dumps(value,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode('utf-8')
 
 def evaluate(rules,events):
     rules=validate(rules);actions={};observations=[];last_edit=-1;pending=None

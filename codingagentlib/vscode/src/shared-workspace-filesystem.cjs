@@ -76,9 +76,10 @@ class SharedWorkspaceFileSystem {
     return output;
   }
 
-  async readDirectory(uri) {
-    const { root, relative } = this.rootFor(uri), sync = await this.syncFor(root);
-    const pulled = await sync.pull();
+  async readDirectory(uri, context = {}) {
+    const { root, relative } = this.rootFor(uri);
+    const sync = context.sync || await this.syncFor(root);
+    const pulled = context.pulled || await sync.pull();
     if (relative && (pulled.conflicts || []).some(item => item === relative || item.startsWith(relative + '/'))) this.assertNoConflict(pulled, (pulled.conflicts || []).find(item => item === relative || item.startsWith(relative + '/')), uri);
     const files = await this.currentFiles(sync), prefix = relative ? relative + '/' : '', names = new Map();
     for (const file of files) {
@@ -101,13 +102,24 @@ class SharedWorkspaceFileSystem {
     return [...names.entries()];
   }
 
+  async isDirectory(uri, context = {}) {
+    try {
+      await this.readDirectory(uri, context);
+      return true;
+    } catch (error) {
+      if (error.code === 'FileNotFound') return false;
+      throw error;
+    }
+  }
+
   async stat(uri) {
     const { root, relative } = this.rootFor(uri);
     if (!relative) { const stat = await fs.stat(root); return { type: this.vscode.FileType.Directory, ctime: stat.ctimeMs, mtime: stat.mtimeMs, size: 0 }; }
     const sync = await this.syncFor(root), pulled = await sync.pull(); this.assertNoConflict(pulled, relative, uri);
     const file = await this.fileState(sync, relative);
     if (file) return { type: this.vscode.FileType.File, ctime: Date.parse(file.item.createdAt) || 0, mtime: Date.parse(file.item.updatedAt) || 0, size: file.bytes.length };
-    const entries = await this.readDirectory(uri).catch(error => { if (error.code === 'FileNotFound') return null; throw error; });
+    const entries = await this.readDirectory(uri, { sync, pulled })
+      .catch(error => { if (error.code === 'FileNotFound') return null; throw error; });
     if (entries) return { type: this.vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 };
     throw this.vscode.FileSystemError.FileNotFound(uri);
   }
@@ -132,7 +144,10 @@ class SharedWorkspaceFileSystem {
     try {
       await sync.writeContent(relative, Buffer.from(content), { expectedHash, mode: current?.item.payload.mode ?? local.mode });
     } catch (error) { throw this.vscode.FileSystemError.Unavailable(String(error.message || error)); }
-    this.emitter.fire([{ type: this.vscode.FileChangeType.Changed, uri }]);
+    this.emitter.fire([{
+      type: current ? this.vscode.FileChangeType.Changed : this.vscode.FileChangeType.Created,
+      uri,
+    }]);
   }
 
   async delete(uri, options) {
@@ -144,20 +159,31 @@ class SharedWorkspaceFileSystem {
       catch (error) { throw this.vscode.FileSystemError.Unavailable(String(error.message || error)); }
       this.emitter.fire([{ type: this.vscode.FileChangeType.Deleted, uri }]); return;
     }
-    const entries = await this.readDirectory(uri).catch(error => { if (error.code === 'FileNotFound') throw error; throw error; });
+    const entries = await this.readDirectory(uri, { sync, pulled });
     if (!options.recursive && entries.length) throw this.vscode.FileSystemError.DirectoryNotEmpty(uri);
     const changes = [], pending = entries.map(([name, type]) => ({ path: path.posix.join(relative, name), type }));
     while (pending.length) {
       const item = pending.pop();
       if (item.type === this.vscode.FileType.Directory) {
-        for (const [name, type] of await this.readDirectory(this.uriForPath(root, item.path))) pending.push({ path: path.posix.join(item.path, name), type });
+        for (const [name, type] of await this.readDirectory(this.uriForPath(root, item.path), { sync, pulled })) pending.push({ path: path.posix.join(item.path, name), type });
       } else {
         const state = await this.fileState(sync, item.path);
         if (state) changes.push({ path: item.path, bytes: Buffer.alloc(0), deleted: true, expectedHash: state.item.payload.contentHash });
       }
     }
-    if (changes.length) await sync.writeBatchContents(changes);
-    await fs.rm(path.resolve(root, ...relative.split('/')), { recursive: true, force: true });
+    if (changes.length) {
+      try { await sync.writeBatchContents(changes); }
+      catch (error) { throw this.vscode.FileSystemError.Unavailable(String(error.message || error)); }
+    }
+    try { await fs.rm(path.resolve(root, ...relative.split('/')), { recursive: true, force: true }); }
+    catch (error) {
+      const context = changes.length
+        ? 'Shared files were deleted, but the local mirror could not be updated: '
+        : 'The local directory could not be removed: ';
+      throw this.vscode.FileSystemError.Unavailable(
+        context + String(error.message || error),
+      );
+    }
     for (const directory of this.directories.get(root) || []) if (directory === relative || directory.startsWith(relative + '/')) this.directories.get(root).delete(directory);
     this.emitter.fire([{ type: this.vscode.FileChangeType.Deleted, uri }]);
   }
@@ -169,7 +195,15 @@ class SharedWorkspaceFileSystem {
     if (from.root !== to.root || !from.relative || !to.relative) throw this.vscode.FileSystemError.NoPermissions(newUri);
     const sync = await this.syncFor(from.root), pulled = await sync.pull(); this.assertNoConflict(pulled, from.relative, oldUri); this.assertNoConflict(pulled, to.relative, newUri);
     const source = await this.fileState(sync, from.relative), target = await this.fileState(sync, to.relative);
-    if (!source) throw this.vscode.FileSystemError.FileNotFound(oldUri);
+    if (!source) {
+      if (await this.isDirectory(oldUri, { sync, pulled })) {
+        throw this.vscode.FileSystemError.Unavailable(
+          'Folder rename is not supported in a database-backed workspace. Open the local workspace to rename folders.',
+        );
+      }
+      throw this.vscode.FileSystemError.FileNotFound(oldUri);
+    }
+    if (!target && await this.isDirectory(newUri, { sync, pulled })) throw this.vscode.FileSystemError.FileIsADirectory(newUri);
     if (target && !options.overwrite) throw this.vscode.FileSystemError.FileExists(newUri);
     const fromLocal = await sync.localSnapshot(from.relative), toLocal = await sync.localSnapshot(to.relative), changes = [
       { path: to.relative, bytes: source.bytes, mode: source.item.payload.mode ?? 0o600, expectedHash: toLocal.deleted ? 'missing' : toLocal.contentHash },

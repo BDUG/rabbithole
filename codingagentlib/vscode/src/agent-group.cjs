@@ -28,11 +28,13 @@ function tasksFor(raw,config){
  const cfg=normalizeConfig(config);
  if(!cfg.enabled)throw Error('Group mode was not enabled for this run');
  if(!Array.isArray(raw)||raw.length<1||raw.length>16)throw Error('Provide 1..16 group tasks');
- const roles=new Map(cfg.roles.filter(r=>r.enabled).map(r=>[r.id,r]));const ids=new Set();
+ const roles=new Map(cfg.roles.filter(role=>role.enabled).map(role=>[role.id,role]));const ids=new Set();
  const tasks=raw.map((task,index)=>{
   if(!task||typeof task!=='object'||Array.isArray(task))throw Error('Task must be an object');
-  if(Object.keys(task).some(k=>!['id','role','goal','allowEdits','allowCommands','maxSteps','dependsOn'].includes(k)))throw Error('Unknown group task field');
+  if(Object.keys(task).some(k=>!['id','podId','role','goal','allowEdits','allowCommands','maxSteps','dependsOn'].includes(k)))throw Error('Unknown group task field');
   const role=roles.get(task.role);if(!role)throw Error('Select an enabled host role');
+  const podId=task.podId??role.podId;
+  if(!cfg.pods.some(pod=>pod.id===podId&&pod.enabled)||role.podId!==podId)throw Error('Select a pod enabled for the assigned role');
   const id=task.id??'task_'+(index+1);
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||ids.has(id))throw Error('Group task IDs must be unique');ids.add(id);
   if(typeof task.goal!=='string'||!task.goal.trim()||task.goal.length>20000)throw Error('Task requires a bounded nonempty goal');
@@ -40,7 +42,7 @@ function tasksFor(raw,config){
   const maxSteps=task.maxSteps??8;if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>15)throw Error('Task maxSteps must be 1..15');
   const dependsOn=task.dependsOn??[];
   if(!Array.isArray(dependsOn)||dependsOn.some(id=>typeof id!=='string')||new Set(dependsOn).size!==dependsOn.length)throw Error('Invalid group dependencies');
-  return {id,role,goal:task.goal.trim(),maxSteps,allowEdits:task.allowEdits===true,allowCommands:task.allowCommands===true,dependsOn};
+  return {id,podId,role,goal:task.goal.trim(),maxSteps,allowEdits:task.allowEdits===true,allowCommands:task.allowCommands===true,dependsOn};
  });
  const byId=new Map(tasks.map(task=>[task.id,task]));const visited=new Set(),visiting=new Set();
  function visit(task){if(visiting.has(task.id))throw Error('Group dependencies contain a cycle');if(visited.has(task.id))return;visiting.add(task.id);
@@ -52,18 +54,18 @@ async function runGroup(tasks,{resources,signal,paused=()=>false,run,notify=()=>
  const safeNotify=event=>{try{notify(event);}catch{ /* UI observers cannot replay a task. */ }};
  function launch(task){
   waiting.delete(task.id);resources.active++;resources.peak=Math.max(resources.peak,resources.active);
-  safeNotify({kind:'groupTask',id:task.id,role:task.role.id,status:'running',resources:resources.snapshot()});
+  safeNotify({kind:'groupTask',id:task.id,podId:task.podId,role:task.role.id,status:'running',resources:resources.snapshot()});
   const promise=Promise.resolve().then(()=>{aborted(signal);if(paused())return {status:'paused',reason:'parent_pause'};return run(task,task.dependsOn.map(id=>results.get(id)));})
-   .then(result=>({id:task.id,role:task.role.id,...result}),error=>({id:task.id,role:task.role.id,status:signal?.aborted?'cancelled':'failed',error:String(error?.message||error).slice(0,1000)}))
+   .then(result=>({id:task.id,podId:task.podId,role:task.role.id,...result}),error=>({id:task.id,podId:task.podId,role:task.role.id,status:signal?.aborted?'cancelled':'failed',error:String(error?.message||error).slice(0,1000)}))
    .then(result=>{results.set(task.id,result);safeNotify({kind:'groupTask',...result,resources:resources.snapshot()});})
    .finally(()=>{resources.active--;running.delete(task.id);});
   running.set(task.id,promise);
  }
  while(waiting.size||running.size){
   for(const task of [...waiting.values()]){
-   if(signal?.aborted||paused()){waiting.delete(task.id);results.set(task.id,{id:task.id,role:task.role.id,status:signal?.aborted?'cancelled':'paused',reason:'parent_stopped'});continue;}
+   if(signal?.aborted||paused()){waiting.delete(task.id);results.set(task.id,{id:task.id,podId:task.podId,role:task.role.id,status:signal?.aborted?'cancelled':'paused',reason:'parent_stopped'});continue;}
    const dependencies=task.dependsOn.map(id=>results.get(id));
-   if(dependencies.some(result=>result&&result.status!=='complete')){waiting.delete(task.id);results.set(task.id,{id:task.id,role:task.role.id,status:'skipped',reason:'dependency_incomplete'});continue;}
+   if(dependencies.some(result=>result&&result.status!=='complete')){waiting.delete(task.id);results.set(task.id,{id:task.id,podId:task.podId,role:task.role.id,status:'skipped',reason:'dependency_incomplete'});continue;}
    if(dependencies.every(Boolean)&&resources.active<resources.maxConcurrency)launch(task);
   }
   if(running.size)await Promise.race(running.values());

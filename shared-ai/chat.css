@@ -1,4 +1,4 @@
-.sai-launch{position:fixed;right:22px;bottom:42px;z-index:30;background:#8B1E3F!important;color:white!important;border:1px solid #9874c6!important;box-shadow:0 5px 20px #37224c25;padding:11px 16px!important;border-radius:22px!important;font:12px system-ui!important;cursor:pointer}.sai-panel{position:fixed;right:18px;bottom:88px;width:min(420px,94vw);height:min(720px,82vh);resize:both;overflow:hidden;z-index:31;display:flex;flex-direction:column;background:#fff;color:#343B43;border:1px solid #d9c8e8;border-radius:12px;box-shadow:0 12px 60px #37224c35;font:12px system-ui;min-width:300px;min-height:350px}.sai-panel[hidden]{display:none}.sai-head{padding:13px 15px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #e9dff1;background:#f9f5fc}.sai-head b{margin-right:auto;font-size:12px}.sai-panel button,.sai-dialog button{font:11px system-ui;cursor:pointer;border:1px solid #dfd0eb;border-radius:5px;background:#fff;color:#82619a;padding:7px 9px;white-space:nowrap}.sai-panel button:hover,.sai-dialog button:hover{background:#f2e9fa}.sai-panel button:disabled,.sai-dialog button:disabled{opacity:.45;cursor:default}.sai-context{padding:10px 14px;border-bottom:1px solid #ece3f3;font-size:10px;color:#9c80ae}.sai-context label{display:flex;align-items:center;gap:7px;margin:0;font-size:10px}.sai-context input[type=checkbox]{width:auto;margin:0}.sai-messages{flex:1;min-height:80px;overflow:auto;padding:13px}.sai-message{border:1px solid #eadff1;background:#fcf9fe;padding:11px;border-radius:7px;margin-bottom:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.8 ui-monospace,monospace}.sai-message.user{background:#f0e8f8}.sai-message strong{display:block;font:8px system-ui;letter-spacing:1.5px;color:#a181b5;margin-bottom:7px}.sai-message button{display:block;margin-top:10px}.sai-form{border-top:1px solid #ece3f3;padding:11px 13px}.sai-form textarea{display:block;width:100%;min-height:80px;resize:vertical;padding:10px;border:1px solid #e2d3ee;border-radius:6px;background:white;color:#493752;font:11px/1.7 system-ui;box-sizing:border-box}.sai-actions{display:flex;gap:7px;align-items:center;margin-top:8px}.sai-actions span{margin-right:auto;font-size:9px;color:#a286b3}.sai-primary{background:#8460b5!important;color:white!important}.sai-files{font-size:9px;color:#9e82b1;padding-top:7px;max-height:70px;overflow:auto}.sai-files button{padding:1px 5px;font-size:9px;margin-left:7px}.sai-raw{padding:9px 13px;border-top:1px solid #ece3f3;font-size:10px;color:#9b7aad;max-height:180px;overflow:auto}.sai-raw summary{cursor:pointer}.sai-raw pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;font:10px/1.7 ui-monospace,monospace}.sai-raw button{font-size:9px;margin:5px 4px 0 0}.sai-dialog{width:min(850px,94vw);max-height:85vh;overflow:auto;border:1px solid #d8c6e6;border-radius:10px;background:#fff;color:#4d3958;padding:24px;font:12px system-ui;box-shadow:0 15px 80px #35204430}.sai-dialog::backdrop{background:#2a183755}.sai-dialog h2{font:400 22px system-ui;color:#89659e;margin:0}.sai-dialog .sai-head{background:transparent;padding:0 0 15px;margin-bottom:14px}.sai-dialog p{font:11px/1.8 system-ui;color:#a287b2}.sai-dialog pre{font:11px/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;background:#faf6fd;padding:15px;border:1px solid #eadff1}.sai-dialog input{display:block;width:100%;box-sizing:border-box;padding:10px;background:white;color:#584062;border:1px solid #dfd0eb;border-radius:5px;margin:10px 0 15px}.sai-dialog a{font:11px system-ui;color:#9270a8;margin-left:10px}.sai-label{font-size:10px;color:#ac8dbc}.sai-error{color:#b55a76!important;white-space:pre-wrap}@media print{.sai-launch,.sai-panel,.sai-dialog{display:none!important}}
+.sai-launch{position:fixed;right:22px;bottom:42px;z-index:30;background:#8B1E3F!important;color:white!important;border:1px solid #9874c6!important;box-shadow:0 5px 20px #37224c25;padding:11px 16px!important;border-radius:22px!important;font:12px system-ui!important;cursor:pointer}.sai-panel{position:fixed;right:18px;bottom:88px;width:min(420px,94vw);height:min(720px,82vh);resize:both;overflow:hidden;z-index:31;display:flex;flex-direction:column;background:#fff;color:#343B43;border:1px solid #d9c8e8;border-radius:12px;box-shadow:0 12px 60px #37224c35;font:12px system-ui;}.sai-panel[hidden]{display:none}.sai-head{padding:13px 15px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #e9dff1;background:#f9f5fc}.sai-head b{margin-right:auto;font-size:12px}.sai-panel button,.sai-dialog button{font:11px system-ui;cursor:pointer;border:1px solid #dfd0eb;border-radius:5px;background:#fff;color:#82619a;padding:7px 9px;white-space:nowrap}.sai-panel button:hover,.sai-dialog button:hover{background:#f2e9fa}.sai-panel button:disabled,.sai-dialog button:disabled{opacity:.45;cursor:default}.sai-context{padding:10px 14px;border-bottom:1px solid #ece3f3;font-size:10px;color:#9c80ae}.sai-context label{display:flex;align-items:center;gap:7px;margin:0;font-size:10px}.sai-context input[type=checkbox]{width:auto;margin:0}.sai-messages{flex:1;min-height:80px;overflow:auto;padding:13px}.sai-message{border:1px solid #eadff1;background:#fcf9fe;padding:11px;border-radius:7px;margin-bottom:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.8 ui-monospace,monospace}.sai-message.user{background:#f0e8f8}.sai-message strong{display:block;font:8px system-ui;letter-spacing:1.5px;color:#a181b5;margin-bottom:7px}.sai-message button{display:block;margin-top:10px}.sai-form{border-top:1px solid #ece3f3;padding:11px 13px}.sai-form textarea{display:block;width:100%;min-height:80px;resize:vertical;padding:10px;border:1px solid #e2d3ee;border-radius:6px;background:white;color:#493752;font:11px/1.7 system-ui;box-sizing:border-box}.sai-actions{display:flex;gap:7px;align-items:center;margin-top:8px}.sai-actions span{margin-right:auto;font-size:9px;color:#a286b3}.sai-primary{background:#8460b5!important;color:white!important}.sai-files{font-size:9px;color:#9e82b1;padding-top:7px;max-height:70px;overflow:auto}.sai-files button{padding:1px 5px;font-size:9px;margin-left:7px}.sai-raw{padding:9px 13px;border-top:1px solid #ece3f3;font-size:10px;color:#9b7aad;max-height:180px;overflow:auto}.sai-raw summary{cursor:pointer}.sai-raw pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;font:10px/1.7 ui-monospace,monospace}.sai-raw button{font-size:9px;margin:5px 4px 0 0}.sai-dialog{width:min(850px,94vw);max-height:85vh;overflow:auto;border:1px solid #d8c6e6;border-radius:10px;background:#fff;color:#4d3958;padding:24px;font:12px system-ui;box-shadow:0 15px 80px #35204430}.sai-dialog::backdrop{background:#2a183755}.sai-dialog h2{font:400 22px system-ui;color:#89659e;margin:0}.sai-dialog .sai-head{background:transparent;padding:0 0 15px;margin-bottom:14px}.sai-dialog p{font:11px/1.8 system-ui;color:#a287b2}.sai-dialog pre{font:11px/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;background:#faf6fd;padding:15px;border:1px solid #eadff1}.sai-dialog input{display:block;width:100%;box-sizing:border-box;padding:10px;background:white;color:#584062;border:1px solid #dfd0eb;border-radius:5px;margin:10px 0 15px}.sai-dialog a{font:11px system-ui;color:#9270a8;margin-left:10px}.sai-label{font-size:10px;color:#ac8dbc}.sai-error{color:#b55a76!important;white-space:pre-wrap}@media print{.sai-launch,.sai-panel,.sai-dialog{display:none!important}}
 .sai-panel{max-width:calc(100vw - 22px);max-height:calc(100vh - 110px)}
 .sai-context label+label{margin-top:8px}.sai-context select{font:11px system-ui;color:#584062;background:#fff;border:1px solid #dfd0eb;border-radius:5px;padding:5px;max-width:100%}
 
@@ -47,7 +47,6 @@
 .sai-sent-answer{border-top:1px solid #d4dfef;padding-top:8px!important}
 .sai-question-hint{font-size:11px!important;color:#516b92}
 .sai-card input[type=checkbox]{width:auto;margin:3px 0}
-.sai-card label:has(input:checked){border-color:#567fba;background:#eaf1ff}
 #sai-answer-queue:empty{display:none}
 #sai-answer-queue{max-height:150px;overflow:auto;margin-top:8px}
 .sai-queued-answer{display:flex;align-items:start;gap:8px;padding:8px;margin:5px 0;background:#f0f5fd;border:1px solid #d4dfef;border-radius:6px;font:11px/1.5 system-ui}
@@ -61,7 +60,6 @@
 .sai-actions{align-items:center}.sai-form textarea{font-size:13px;line-height:1.6;border-radius:9px;min-height:84px}.sai-actions span{font-size:11px;line-height:1.4}.sai-files{font-size:11px}.sai-context{color:#756181}.sai-messages{scrollbar-gutter:stable}
 #sai-pending{display:flex;align-items:center;gap:10px;padding:9px 11px;margin:0 0 9px;background:#f5effb;border:1px solid #e1d2ee;border-radius:8px;font:11px/1.5 system-ui;max-height:100px;overflow:auto}#sai-pending[hidden]{display:none}#sai-pending span{flex:1;min-width:0;overflow-wrap:anywhere}#sai-pending button{flex-shrink:0}
 #sai-comparison{margin:14px 0}#sai-comparison>details{border:1px solid #e3d9ed;border-radius:8px;margin:8px 0;padding:10px}#sai-comparison summary{cursor:pointer;font-weight:600;color:#645074}.sai-compare-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.sai-compare-columns>div{min-width:0}.sai-compare-columns h4{margin:12px 0 6px;font-size:12px}.sai-compare-columns pre{margin:0;max-height:300px}.sai-review-actions{display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:-24px;padding:12px 0;background:#fff;border-top:1px solid #e7dfef}
-@media(max-width:600px){.sai-compare-columns{grid-template-columns:minmax(0,1fr)}.sai-review-actions{bottom:-16px}#sai-pending{flex-wrap:wrap}}
 
 /* Keep reference controls usable without letting long filenames widen the panel. */
 .sai-file-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 0;border-bottom:1px solid #ece3f3}
@@ -70,4 +68,86 @@
 .sai-file-row img{width:48px;height:48px;object-fit:contain;flex-shrink:0}
 .sai-file-row button{margin-left:auto}
 .sai-card-question select,.sai-question select{display:block;width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--tlal-border,#d9dde1);border-radius:8px;background:white;color:var(--tlal-graphite,#343b43)}
-@media(max-width:600px){.sai-launch{bottom:max(42px,calc(var(--suite-tools-clearance,64px) + 12px))}.sai-panel{bottom:calc(var(--suite-tools-clearance,64px) + 12px);max-height:calc(100dvh - var(--suite-tools-clearance,64px) - 28px);min-height:min(350px,calc(100dvh - var(--suite-tools-clearance,64px) - 28px))}}
+
+.sai-session-skills{width:min(560px,92vw);max-height:85dvh}
+.sai-session-skills-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sai-session-skills-head h2{margin:0}
+.sai-session-skills>p{color:#626a73}
+.sai-session-skills-list{display:grid;gap:6px;margin:10px 0;max-height:180px;overflow:auto}
+.sai-session-skill-row{display:flex;align-items:center;gap:6px}
+.sai-session-skill-name{flex:1;min-width:0;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.sai-session-skills label{display:block;font-size:12px}
+.sai-session-skills input:not([type=checkbox]),.sai-session-skills textarea{display:block;width:100%;box-sizing:border-box}
+.sai-session-skills textarea{min-height:100px;padding:10px;border:1px solid #dfd0eb;border-radius:5px;font:12px/1.6 system-ui}
+.sai-session-skills .sai-session-skills-enabled{display:flex;align-items:center;gap:8px;margin:8px 0}
+.sai-session-skills input[type=checkbox]{display:inline-block;width:auto;margin:0}
+.sai-session-skills-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#sai-ss-status:empty{display:none}
+
+.sai-actions span,
+.sai-files,
+.sai-raw,
+.sai-dialog p,
+.sai-dialog a,
+.sai-label,
+.sai-message strong {
+  color: #70577f;
+}
+.sai-error {
+  color: #a84b68 !important;
+}
+
+.sai-panel :is(button, input, textarea, select, summary, a):focus-visible,
+.sai-dialog :is(button, input, textarea, select, summary, a):focus-visible,
+.sai-messages:focus-visible {
+  outline: 3px solid #684486;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .sai-launch {
+    min-height: 44px;
+  }
+  .sai-panel button,
+  .sai-dialog button {
+    min-height: 44px;
+  }
+  .sai-panel summary,
+  .sai-dialog summary {
+    min-height: 44px;
+    padding-block: 12px;
+    cursor: pointer;
+  }
+  .sai-panel :is(input:not([type="checkbox"]), textarea, select),
+  .sai-dialog :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .sai-card label {
+    min-height: 44px;
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+  .sai-card input:is([type="checkbox"], [type="radio"]) {
+    width: 24px;
+    height: 24px;
+  }
+  .sai-context label,
+  .sai-session-skills .sai-session-skills-enabled {
+    min-height: 44px;
+  }
+  .sai-context input[type="checkbox"],
+  .sai-session-skills input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+}
+.sai-input-hint{display:block;margin-top:5px;color:#756181;font:11px/1.4 system-ui}
+.sai-actions #sai-status{min-width:0;overflow-wrap:anywhere}
+
+@media(max-width:600px){
+  .sai-compare-columns{grid-template-columns:minmax(0,1fr)}
+  .sai-review-actions{bottom:-16px}
+  #sai-pending{flex-wrap:wrap}
+  .sai-launch{bottom:max(42px,calc(var(--suite-tools-clearance,64px) + 12px))}
+  .sai-panel{bottom:calc(var(--suite-tools-clearance,64px) + 12px);max-height:calc(100dvh - var(--suite-tools-clearance,64px) - 28px);min-height:min(350px,calc(100dvh - var(--suite-tools-clearance,64px) - 28px))}
+  .sai-session-skills{max-height:90dvh;padding:18px}
+}

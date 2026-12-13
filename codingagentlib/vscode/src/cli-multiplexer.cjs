@@ -421,10 +421,10 @@ async function runParallelBatch(root, boardTasks, batch, revisionAtRead, {
       const teamEnabled = task.multiAgent === true || activeTeamConfig.enabled === true;
       if (multiAgentConfig && !teamEnabled) throw Error(`${task.title}: the supplied role configuration does not enable delegation for this task.`);
       const roles = teamEnabled
-        ? task.multiAgentRoles?.length ? task.multiAgentRoles : activeTeamConfig.roles.filter(role => role.enabled).map(role => role.id)
+        ? task.multiAgentRoles?.length ? task.multiAgentRoles : MultiAgentConfig.activeRoles(activeTeamConfig).map(role => role.id)
         : [];
       if (teamEnabled && !roles.length) throw Error(`${task.title}: multi-agent delegation has no enabled roles.`);
-      const available = new Set(activeTeamConfig.roles.filter(role => role.enabled).map(role => role.id));
+      const available = new Set(MultiAgentConfig.activeRoles(activeTeamConfig).map(role => role.id));
       const unavailable = roles.filter(role => !available.has(role));
       if (unavailable.length) throw Error(`${task.title}: selected roles are unavailable or disabled in the headless configuration: ${unavailable.join(', ')}.`);
     }
@@ -640,12 +640,12 @@ async function runTaskLocked(root, tasks, id, revisionAtRead, { values, confirm,
   const activeTeamConfig = multiAgentConfig ? MultiAgentConfig.normalizeConfig(multiAgentConfig) : defaultTeamConfig;
   const teamEnabled = task.multiAgent === true || (!resumesSavedSession && activeTeamConfig.enabled === true);
   const teamRoles = teamEnabled
-    ? task.multiAgentRoles?.length ? task.multiAgentRoles : activeTeamConfig.roles.filter(role => role.enabled).map(role => role.id)
+    ? task.multiAgentRoles?.length ? task.multiAgentRoles : MultiAgentConfig.activeRoles(activeTeamConfig).map(role => role.id)
     : [];
   if (task.multiAgentRoles?.length && task.multiAgent !== true) throw Error('This task selects delegation roles while multi-agent delegation is disabled.');
   if (multiAgentConfig && !teamEnabled && !resumesSavedSession) throw Error('The task does not enable multi-agent delegation and the supplied role configuration is disabled.');
   if (teamEnabled && !resumesSavedSession && !teamRoles.length) throw Error('Multi-agent delegation is enabled, but the selected configuration has no enabled roles.');
-  const availableTeamRoles = new Set(activeTeamConfig.roles.filter(role => role.enabled).map(role => role.id));
+  const availableTeamRoles = new Set(MultiAgentConfig.activeRoles(activeTeamConfig).map(role => role.id));
   const unavailableTeamRoles = resumesSavedSession ? [] : teamRoles.filter(role => !availableTeamRoles.has(role));
   if (unavailableTeamRoles.length) throw Error('The task selects custom or disabled VS Code delegation roles that are unavailable in the headless default roles: ' + unavailableTeamRoles.join(', '));
   if (task.worktree && task.worktree.status !== 'ready') throw Error('This task worktree is not ready. Inspect and prepare it before running the task.');
@@ -1501,11 +1501,62 @@ async function inspectMultiplexerMcp(args, { values = {}, workspace, confirm = a
   } finally { await bridge.dispose(); }
 }
 
-async function run(args, { workspace, values = {}, confirm = async () => false, readJson, readSecret, relayUrl, output = null, runTask: executeTask, resolveTask, readChatMessage, onChat = () => {}, providerRoutes = {}, multiAgentConfig = null, projectMemoryForTask = null, onOutput = () => {}, signal = null, reviewModel = null, reviewModelId = '' } = {}) {
+async function reconcileEvaluationTaskAttempts(root, evaluationRun) {
+  let tasks = await readBoard(root);
+  for (const reference of evaluationRun.cases) {
+    let task = tasks.find(item => item.id === reference.taskId);
+    if (!task || task.status !== 'running' || task.runOwnerActorId !== 'headless-cli' || task.executor !== 'builtin') continue;
+    const lock = boardPath(root) + '.' + task.id + '.run-lock';
+    let lease;
+    try { lease = await readRunLease(lock, task.id); }
+    catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw Error('Cannot reconcile evaluation task ' + task.id + ' because its run lease is invalid: ' + String(error.message || error));
+    }
+    if (!lease.processIdentity) continue;
+    const matches = await require('./multiplexer-cli-supervisor.cjs').processMatches(lease.pid, lease.processIdentity);
+    if (matches !== false) continue;
+    const latest = await readBoard(root);
+    const current = latest.find(item => item.id === task.id);
+    if (revision(latest) !== revision(tasks) || !current || current.status !== 'running'
+      || current.runAttemptId !== task.runAttemptId || current.runOwnerActorId !== 'headless-cli') {
+      tasks = latest;
+      continue;
+    }
+    const recovered = Model.recoverInterrupted([current])[0];
+    const saved = await writeBoard(root, latest.map(item => item.id === current.id ? recovered : item), revision(latest));
+    tasks = saved.tasks;
+    await removeTaskRunLeaseIfCurrent(lock, task.id, lease).catch(() => {});
+  }
+  return tasks;
+}
+
+async function run(args, { workspace, values = {}, confirm = async () => false, readJson, writeNewFile, readSecret, relayUrl, output = null, runTask: executeTask, resolveTask, readChatMessage, onChat = () => {}, providerRoutes = {}, multiAgentConfig = null, projectMemoryForTask = null, onOutput = () => {}, signal = null, reviewModel = null, reviewModelId = '' } = {}) {
   const [action, ...rest] = args;
   if (action === 'mcp') return inspectMultiplexerMcp(rest, { values, workspace, confirm });
   const root = await fs.realpath(workspace);
   if (!(await fs.stat(root)).isDirectory()) throw Error('Workspace must be a directory.');
+  if (action === 'evals' && rest[0] !== 'run') {
+    let reconciliationNote = '';
+    if (rest[0] === 'report') {
+      const EvalCli = require('./cli-evaluations.cjs');
+      const Evaluations = require('./multiplexer-evaluations.cjs');
+      const before = await EvalCli.loadStore(root, values);
+      const reportRun = before.store.runs.find(item => item.id === rest[1]);
+      if (reportRun) {
+        const board = await readBoard(root);
+        const hasCompleteLocalTaskSet = reportRun.cases.every(reference => board.some(task => task.id === reference.taskId));
+        if (before.mode !== 'shared' || hasCompleteLocalTaskSet) {
+          const currentTasks = await reconcileEvaluationTaskAttempts(root, reportRun);
+          const reconciled = Evaluations.synchronizeRuns(before.store, currentTasks);
+          if (JSON.stringify(reconciled) !== JSON.stringify(before.store)) await EvalCli.persist(root, values, before, reconciled);
+        } else {
+          reconciliationNote = 'This shared run has no complete matching task set on the current local board; showing the last shared outcome snapshot without marking its other-install tasks missing.';
+        }
+      }
+    }
+    return require('./cli-evaluations.cjs').run(rest, { workspace: root, values, confirm, readJson, writeNewFile, reconciliationNote });
+  }
   values = { ...values };
   let tasks = await readBoard(root);
   const initialRevision = revision(tasks);
@@ -1534,7 +1585,7 @@ async function run(args, { workspace, values = {}, confirm = async () => false, 
       : tasks.filter(item => item.status === 'scheduled' && !item.archived && item.scheduledAt <= runDueAt);
     if (!batch.length) throw Error('The task batch has no eligible tasks for the supplied multi-agent configuration.');
     if (batch.some(item => item.executor !== 'builtin' || item.resumeScheduled === true)) throw Error('Custom multi-agent configuration is available only for new all-built-in task batches, not external CLI tasks or saved-session resumes.');
-    const available = new Set(multiAgentConfig.roles.filter(role => role.enabled).map(role => role.id));
+    const available = new Set(MultiAgentConfig.activeRoles(multiAgentConfig).map(role => role.id));
     const participating = batch.filter(item => item.multiAgent === true || multiAgentConfig.enabled === true);
     if (!participating.length) throw Error('The task batch has no multi-agent-enabled tasks and the supplied role configuration does not enable delegation.');
     for (const task of batch) {
@@ -1551,6 +1602,95 @@ async function run(args, { workspace, values = {}, confirm = async () => false, 
     if (values.expectedRevision !== currentRevision) throw Error('The task board changed. Run multiplexer list and use its current --expected-revision.');
   };
   const approve = async (title, detail, prompt) => confirm({ title, detail: JSON.stringify(detail, null, 2), prompt });
+
+  if (action === 'evals' && rest[0] === 'run') {
+    const suiteId = rest[1];
+    if (rest.length !== 2 || !suiteId) throw Error('Usage: multiplexer evals run SUITE_ID --expected-revision REV.');
+    if (values.scope || values.input || values.output || values.base || values.pullRequest !== undefined || values.allowDirtyBase) throw Error('multiplexer evals run accepts no input/output or worktree-base options.');
+    requireRevision();
+    if (typeof executeTask !== 'function') throw Error('Evaluation execution requires the headless Coding Agent host.');
+    if (tasks.some(task => task.status === 'running')) throw Error('Wait for active Multiplexer tasks to stop before running an evaluation suite.');
+    const EvalCli = require('./cli-evaluations.cjs');
+    const Evaluations = require('./multiplexer-evaluations.cjs');
+    const TaskWorktrees = require('./task-worktrees.cjs');
+    const before = await EvalCli.loadStore(root, values);
+    const suite = before.store.suites.find(item => item.id === suiteId);
+    if (!suite) throw Error('Evaluation suite was not found: ' + suiteId);
+    if (tasks.length + suite.cases.length > Model.MAX_TASKS) throw Error('Evaluation cases would exceed the Multiplexer task board limit.');
+    const activeRoute = providerRoutes.primary;
+    const selectedProvider = activeRoute?.profileId ? 'relay-profile:' + activeRoute.profileId : activeRoute?.transport || 'default';
+    if (suite.providerId !== 'default' && suite.providerId !== selectedProvider) throw Error(`Evaluation suite provider ${suite.providerId} does not match the CLI route ${selectedProvider}. Configure the matching --transport/--endpoint route and retry.`);
+    const repository = await TaskWorktrees.repository(root);
+    const sourceCommit = await TaskWorktrees.git(repository, ['rev-parse', 'HEAD']);
+    const dirty = await TaskWorktrees.git(repository, ['status', '--porcelain=v1', '-z']);
+    const prompt = `Run ${suite.cases.length} evaluation cases from the committed source snapshot ${sourceCommit}. Each case will use a separate task worktree; results are graded from current verification receipts. No changes will be merged.`;
+    if (!await approve('Run RabbitHole evaluation suite', { suiteId: suite.id, suiteName: suite.name, cases: suite.cases.map(item => ({ title: item.title, verificationCommands: item.verificationCommands })), sourceCommit, excludesUncommittedChanges: !!dirty, execution: 'sequential built-in tasks through the normal host runner', mergesChanges: false }, prompt)) throw Error('Evaluation suite run was not approved.');
+    const latest = await readBoard(root);
+    if (revision(latest) !== currentRevision) throw Error('The task board changed while evaluation approval was open. Refresh and retry.');
+    const freshStore = await EvalCli.loadStore(root, values);
+    if (freshStore.revision !== before.revision) throw Error('Evaluation suites changed while approval was open. Refresh and retry.');
+    tasks = latest;
+    const taskIds = suite.cases.map(() => 'eval_' + crypto.randomBytes(12).toString('hex'));
+    const evalTasks = suite.cases.map((item, index) => Model.createTask({
+      title: `[Eval] ${suite.name}: ${item.title}`.slice(0, 160), goal: item.prompt, agentId: suite.agentId,
+      providerId: suite.providerId, modelId: suite.modelId, executor: 'builtin', mode: 'build', labels: ['eval'],
+      edits: values.allowEdits === true, commands: values.allowCommands === true, reviewRequired: false,
+      autoApproveRun: false, verificationCommands: item.verificationCommands, dependsOn: [],
+    }, taskIds[index]));
+    const created = await writeBoard(root, [...tasks, ...evalTasks], currentRevision);
+    const evaluationRun = Evaluations.createRun(suite, taskIds, sourceCommit);
+    const savedRun = await EvalCli.persist(root, values, freshStore, Evaluations.addRun(freshStore.store, evaluationRun));
+    let board = created.tasks, boardRevision = created.revision;
+    try {
+      for (const id of taskIds) {
+        const currentHead = await TaskWorktrees.git(repository, ['rev-parse', 'HEAD']);
+        if (currentHead !== sourceCommit) throw Error('The repository HEAD changed during evaluation preparation. The run is retained for review; no further cases were started.');
+        const currentBoard = await readBoard(root);
+        boardRevision = revision(currentBoard);
+        const prepValues = { ...values, expectedRevision: boardRevision, base: 'head', allowDirtyBase: true };
+        await worktreeCommand(root, currentBoard, ['prepare', id], { values: prepValues, confirm, currentRevision: boardRevision, onOutput });
+        board = await readBoard(root);
+        const prepared = board.find(task => task.id === id);
+        if (prepared.worktree?.baseCommit !== sourceCommit) throw Error('An evaluation worktree was not prepared from the pinned source commit. Inspect the retained run before retrying.');
+      }
+      const queuedBoard = await readBoard(root), queueRevision = revision(queuedBoard);
+      const queued = queuedBoard.map(task => taskIds.includes(task.id) ? Model.queueTask(task) : task);
+      const queuedSaved = await writeBoard(root, queued, queueRevision);
+      boardRevision = queuedSaved.revision;
+      for (const id of taskIds) {
+        const currentBoard = await readBoard(root);
+        boardRevision = revision(currentBoard);
+        const result = await runTask(root, currentBoard, id, boardRevision, {
+          values: { ...values, expectedRevision: boardRevision, autoApproveRun: false }, confirm,
+          runTask: executeTask, providerRoutes, multiAgentConfig, projectMemoryForTask, signal,
+        });
+        board = await readBoard(root);
+        const currentStore = await EvalCli.loadStore(root, values);
+        const synchronized = Evaluations.synchronizeRuns(currentStore.store, board, { activeRunId: evaluationRun.id });
+        await EvalCli.persist(root, values, currentStore, synchronized);
+        if (!['completed', 'failed'].includes(result.status)) break;
+      }
+    } catch (error) {
+      try {
+        const currentStore = await EvalCli.loadStore(root, values);
+        const latestRun = currentStore.store.runs.find(item => item.id === evaluationRun.id);
+        if (latestRun && ['preparing', 'running'].includes(latestRun.status)) {
+          const currentBoard = await readBoard(root);
+          const synced = Evaluations.synchronizeRuns(currentStore.store, currentBoard);
+          const status = signal?.aborted ? 'cancelled' : 'interrupted';
+          await EvalCli.persist(root, values, currentStore, { ...synced, runs: synced.runs.map(item => item.id === evaluationRun.id ? { ...item, status, finishedAt: Date.now() } : item) });
+          board = currentBoard;
+        }
+      } catch {}
+      throw error;
+    }
+    const finalStore = await EvalCli.loadStore(root, values);
+    const finalBoard = await readBoard(root);
+    const finalRuns = Evaluations.synchronizeRuns(finalStore.store, finalBoard);
+    const finalSaved = await EvalCli.persist(root, values, finalStore, finalRuns);
+    const finalRun = finalSaved.store.runs.find(item => item.id === evaluationRun.id);
+    return { run: finalRun, storage: finalStore.mode, storageRevision: finalSaved.revision, taskBoardRevision: revision(finalBoard), cases: finalRun?.cases || [] };
+  }
 
   if (action === 'factory') {
     const [factoryAction, id] = rest;
@@ -2795,7 +2935,7 @@ async function planTeam({ goal, workspace, values = {}, provider, output, confir
     if (!values.multiAgentConfigPath) throw Error('This task template selects custom delegation roles; pass --multi-agent-config FILE so their IDs can be validated.');
     const rawConfig = await readJson(path.resolve(root, values.multiAgentConfigPath), 64 * 1024, 'Multi-agent configuration');
     const config = MultiAgentConfig.normalizeConfig(rawConfig);
-    const enabledRoleIds = new Set(config.roles.filter(role => role.enabled === true).map(role => role.id));
+    const enabledRoleIds = new Set(MultiAgentConfig.activeRoles(config).map(role => role.id));
     if (defaults.multiAgentRoles.some(role => !enabledRoleIds.has(role))) throw Error('The task template selects a delegation role that is not enabled in --multi-agent-config.');
   }
   const repository = await require('./followup-context.cjs').repositoryFacts(root, { includePullRequest: false });

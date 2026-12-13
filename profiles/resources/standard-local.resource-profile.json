@@ -1,0 +1,41 @@
+{
+  "format": "rabbithole-resource-profile/v1",
+  "id": "standard-local",
+  "name": "Standard Local Coding Resources",
+  "skills": [
+    {
+      "id": "coding-basics",
+      "description": "Safe coding",
+      "content": "# coding-basics\n\nRead repository guidance first. Inspect relevant code before editing. Make a focused change, preserve neighboring conventions, and explain behavior and verification.\n"
+    },
+    {
+      "id": "planning",
+      "description": "Plan work",
+      "content": "# planning\n\nFor multi-step work, state the goal, inspect dependencies, identify risks, and break work into verifiable steps. Revise the plan when evidence changes.\n"
+    },
+    {
+      "id": "debugging",
+      "description": "Debug systematically",
+      "content": "# debugging\n\nReproduce the observed behavior. Trace it to a cause using logs and code. Change the smallest responsible surface and verify the outcome.\n"
+    },
+    {
+      "id": "verification",
+      "description": "Verify changes",
+      "content": "# verification\n\nUse the relevant documented checks after the final change. Report exact commands and observed results. Distinguish checks run from checks merely documented, and state remaining gaps.\n"
+    }
+  ],
+  "agents": [
+    {
+      "id": "implementer",
+      "description": "Coding agent",
+      "content": "# Coding agent\n\nInspect and modify the project to implement the user’s requested change. Follow repository instructions, preserve existing work, and summarize the result.\n"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "feature",
+      "description": "Deliver a feature",
+      "content": "{\n  \"format\": \"suite-tool-workflow/v2\",\n  \"id\": \"feature\",\n  \"name\": \"Deliver a feature\",\n  \"description\": \"Deliver a feature\",\n  \"inputs\": {},\n  \"steps\": [\n    {\n      \"id\": \"requirements\",\n      \"kind\": \"agent\",\n      \"ref\": \"implementer\",\n      \"args\": {\n        \"instruction\": \"Translate request into observable behavior\"\n      },\n      \"dependsOn\": []\n    },\n    {\n      \"id\": \"design\",\n      \"kind\": \"agent\",\n      \"ref\": \"implementer\",\n      \"args\": {\n        \"instruction\": \"Inspect architecture and choose a fit\"\n      },\n      \"dependsOn\": [\n        \"requirements\"\n      ]\n    },\n    {\n      \"id\": \"implement\",\n      \"kind\": \"agent\",\n      \"ref\": \"implementer\",\n      \"args\": {\n        \"instruction\": \"Implement the feature\"\n      },\n      \"dependsOn\": [\n        \"design\"\n      ]\n    },\n    {\n      \"id\": \"verify\",\n      \"kind\": \"agent\",\n      \"ref\": \"implementer\",\n      \"args\": {\n        \"instruction\": \"Verify and document behavior\"\n      },\n      \"dependsOn\": [\n        \"implement\"\n      ]\n    }\n  ]\n}"
+    }
+  ]
+}

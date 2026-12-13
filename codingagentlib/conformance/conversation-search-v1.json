@@ -1,0 +1,55 @@
+{
+  "protocol": "codingagentlib/conversation-search-v1",
+  "source": {
+    "events": [
+      {
+        "kind": "tool_started",
+        "value": {
+          "callId": "call-search-1",
+          "tool": "run_command",
+          "args": { "command": "pytest -q", "purpose": "test harness" }
+        }
+      },
+      {
+        "kind": "tool_result",
+        "value": {
+          "callId": "call-search-1",
+          "tool": "run_command",
+          "ok": false,
+          "error": { "message": "pytest failed because the expected fixture file is missing" }
+        }
+      },
+      {
+        "kind": "tool_result",
+        "value": {
+          "callId": "call-search-secret",
+          "tool": "deployment_status",
+          "ok": true,
+          "result": { "summary": "Deployment token=ghp_abcdefghijklmnopqrstuvwxyz123456; notes updated" }
+        }
+      }
+    ],
+    "agentEvents": [
+      {
+        "id": "compacted-search-1",
+        "sequence": 4,
+        "type": "context_compacted",
+        "payload": { "summary": "Earlier work traced the rover calibration drift to the wheel encoder." }
+      }
+    ],
+    "messages": [
+      {
+        "id": "message-search-1",
+        "sequence": 1,
+        "role": "user",
+        "content": [{ "type": "text", "text": "Please inspect the neighboring widget." }]
+      }
+    ]
+  },
+  "cases": [
+    { "query": "missing fixture", "source": "event", "index": 1, "kind": "tool_result" },
+    { "query": "rover calibration", "source": "agentEvent", "index": 0, "kind": "context_compacted" },
+    { "query": "neighboring widget", "source": "message", "index": 0, "kind": "message" },
+    { "query": "deployment token", "source": "event", "index": 2, "kind": "tool_result", "redactSecret": true }
+  ]
+}

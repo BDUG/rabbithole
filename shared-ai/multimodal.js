@@ -2,34 +2,35 @@
 (function (root) {
   "use strict";
   const imageTypes = new Set([
-      "image/png",
-      "image/jpeg",
-      "image/webp",
-      "image/gif",
-    ]),
-    audioTypes = new Set(["audio/wav", "audio/mpeg"]),
-    extensions = {
-      png: "image/png",
-      jpg: "image/jpeg",
-      jpeg: "image/jpeg",
-      webp: "image/webp",
-      gif: "image/gif",
-      wav: "audio/wav",
-      mp3: "audio/mpeg",
-      pdf: "application/pdf",
-    };
-  const filename = (s) => {
-      const name = String(s || "media").replace(/[\x00-\x1f/\\]/g, "_");
-      return name === "." || name === ".." ? "media.bin" : name;
-    },
-    kind = (mime) =>
-      mime.startsWith("image/")
-        ? "image"
-        : mime.startsWith("audio/")
-          ? "audio"
-          : mime.startsWith("video/")
-            ? "video"
-            : "file";
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+  ]);
+  const audioTypes = new Set(["audio/wav", "audio/mpeg"]);
+  const extensions = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    wav: "audio/wav",
+    mp3: "audio/mpeg",
+    pdf: "application/pdf",
+  };
+  function filename(value) {
+    const name = String(value || "media").replace(/[\x00-\x1f/\\]/g, "_");
+    return name === "." || name === ".." ? "media.bin" : name;
+  }
+  function kind(mime) {
+    if (mime.startsWith("image/")) return "image";
+    if (mime.startsWith("audio/")) return "audio";
+    if (mime.startsWith("video/")) return "video";
+    return "file";
+  }
+  const errorMessage = (error) =>
+    error?.message ||
+    (error == null ? "An unknown error occurred." : String(error));
   function dataUrl(value) {
     if (typeof value !== "string") throw Error("Expected inline media data.");
     const m = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(
@@ -277,6 +278,7 @@
           preview = document.createElement("img");
           preview.src = item.dataUrl;
           preview.alt = item.name;
+          title.setAttribute("aria-hidden", "true");
           preview.loading = "lazy";
         } else if (item.kind === "audio" || item.kind === "video") {
           preview = document.createElement(item.kind);
@@ -291,11 +293,12 @@
           const b = document.createElement("button");
           b.type = "button";
           b.textContent = label;
+          b.setAttribute("aria-label", label + ": " + item.name);
           b.onclick = async () => {
             try {
               await fn();
             } catch (e) {
-              status(e.message);
+              status(label + " failed for " + item.name + ": " + errorMessage(e));
             }
           };
           actions.append(b);
@@ -310,12 +313,20 @@
         });
         button("Save to virtual disk", async () => {
           if (!root.SuiteDisk) throw Error("Virtual disk is unavailable.");
+          if (root.SuiteDiskUI?.open) {
+            await root.SuiteDiskUI.open("save", {
+              blob: blob(item),
+              name: item.name,
+            });
+            status("Choose a folder and filename in the virtual disk dialog.");
+            return;
+          }
           const path = prompt("Save media to virtual disk:", item.name);
           if (!path) return;
-          const existing = await SuiteDisk.get(path);
+          const existing = await root.SuiteDisk.get(path);
           if (existing && !confirm("Replace " + path + " on the virtual disk?"))
             return;
-          await SuiteDisk.write(path, blob(item), {
+          await root.SuiteDisk.write(path, blob(item), {
             overwrite: !!existing,
             revision: existing?.revision,
           });
@@ -432,10 +443,12 @@
     input.dataset.diskLabel = label;
     const list = document.createElement("div");
     list.id = id + "-list";
+    list.setAttribute("role", "list");
     const rows = new WeakMap();
     function createRow(f) {
       const row = document.createElement("div");
       row.className = "suite-media-attachment";
+      row.setAttribute("role", "listitem");
       const text = document.createElement("span");
       text.textContent =
         f.name +
@@ -447,7 +460,7 @@
       if (f.kind === "image" && imageTypes.has(f.mimeType)) {
         const img = document.createElement("img");
         img.src = f.dataUrl;
-        img.alt = f.name;
+        img.alt = "";
         img.loading = "lazy";
         img.decoding = "async";
         img.width = 42;
@@ -459,8 +472,12 @@
       remove.textContent = "×";
       remove.setAttribute("aria-label", "Remove " + f.name);
       remove.onclick = () => {
+        const index = items.indexOf(f);
         items = items.filter((v) => v !== f);
         refresh();
+        const remaining = list.querySelectorAll("button");
+        (remaining[Math.min(index, remaining.length - 1)] || button).focus();
+        status("Removed " + f.name + ".");
       };
       referenceControls(row, f);
       row.append(remove);
@@ -484,6 +501,11 @@
       list.setAttribute("aria-label", items.length + " attached references");
     }
     button.onclick = () => input.click();
+    const reportSelectionCanceled = () => {
+      status("File selection canceled. Existing references are unchanged.");
+      button.focus({ preventScroll: true });
+    };
+    input.addEventListener("cancel", reportSelectionCanceled);
     const loadFiles = fileLoader({
       current: () => items,
       append: (batch) => {
@@ -494,11 +516,21 @@
     input.onchange = async () => {
       const batch = [...input.files];
       input.value = "";
+      if (!batch.length) {
+        reportSelectionCanceled();
+        return;
+      }
+      status(
+        "Reading " +
+          batch.length +
+          " selected reference" +
+          (batch.length === 1 ? "…" : "s…"),
+      );
       try {
         await loadFiles(batch);
         status("References added.");
       } catch (e) {
-        status(e.message);
+        status(errorMessage(e));
       }
     };
     rootEl.append(button, input, list);

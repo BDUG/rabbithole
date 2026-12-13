@@ -36,6 +36,9 @@
   "activationEvents": [
     "onStartupFinished",
     "onCommand:codingagent.open",
+    "onCommand:codingagent.showUsageReport",
+    "onCommand:codingagent.researchDocumentation",
+    "onCommand:codingagent.scanUntrustedContent",
     "onCommand:codingagent.revealChat",
     "onCommand:codingagent.openMultiplexer",
     "onCommand:codingagent.openRagIntegrations",
@@ -52,11 +55,17 @@
     "onCommand:codingagent.disconnectTelegram",
     "onCommand:codingagent.attachFile",
     "onCommand:codingagent.attachSelection",
+    "onCommand:codingagent.exportEditorContextForCli",
+    "onCommand:codingagent.startLiveEditorContextSync",
+    "onCommand:codingagent.stopLiveEditorContextSync",
     "onView:codingagent.chatView",
     "onView:codingagent.multiplexerView",
     "onView:codingagent.ragIntegrationsView",
     "onUri",
     "onCommand:codingagent.inspectOutput",
+    "onCommand:codingagent.exportAgentTrail",
+    "onCommand:codingagent.manageAgentFleets",
+    "onCommand:codingagent.runIsolatedAgent",
     "onCommand:codingagent.openResourceManager",
     "onCommand:codingagent.openWorkflowDesigner",
     "onCommand:codingagent.openAgentProfile",
@@ -69,6 +78,30 @@
       {
         "command": "codingagent.open",
         "title": "RabbitHole: Open Chat"
+      },
+      {
+        "command": "codingagent.showUsageReport",
+        "title": "RabbitHole: Show Provider Usage"
+      },
+      {
+        "command": "codingagent.researchDocumentation",
+        "title": "RabbitHole: Look Up Documentation"
+      },
+      {
+        "command": "codingagent.resolveLangfusePrompt",
+        "title": "RabbitHole: Resolve Langfuse Prompt"
+      },
+      {
+        "command": "codingagent.resolveLangSmithPrompt",
+        "title": "RabbitHole: Resolve LangSmith Prompt"
+      },
+      {
+        "command": "codingagent.resolvePromptLayerPrompt",
+        "title": "RabbitHole: Resolve PromptLayer Prompt"
+      },
+      {
+        "command": "codingagent.scanUntrustedContent",
+        "title": "RabbitHole: Scan Untrusted Content"
       },
       {
         "command": "codingagent.revealChat",
@@ -155,6 +188,18 @@
         "title": "RabbitHole: Attach Editor Selection"
       },
       {
+        "command": "codingagent.exportEditorContextForCli",
+        "title": "RabbitHole: Export Editor Context for CLI"
+      },
+      {
+        "command": "codingagent.startLiveEditorContextSync",
+        "title": "RabbitHole: Start Live CLI Editor Context"
+      },
+      {
+        "command": "codingagent.stopLiveEditorContextSync",
+        "title": "RabbitHole: Stop Live CLI Editor Context"
+      },
+      {
         "command": "codingagent.clearKey",
         "title": "RabbitHole: Remove Stored Provider Key"
       },
@@ -190,6 +235,18 @@
       {
         "command": "codingagent.inspectOutput",
         "title": "RabbitHole: Inspect Retained Command Output"
+      },
+      {
+        "command": "codingagent.exportAgentTrail",
+        "title": "RabbitHole: Export Agent Trail"
+      },
+      {
+        "command": "codingagent.manageAgentFleets",
+        "title": "RabbitHole: Manage Agent Fleets"
+      },
+      {
+        "command": "codingagent.runIsolatedAgent",
+        "title": "RabbitHole: Run Isolated Docker Agent"
       }
     ],
     "viewsContainers": {
@@ -282,6 +339,13 @@
     "configuration": {
       "title": "RabbitHole",
       "properties": {
+        "codingagent.peerWorkspaceIds": {
+          "type": "array",
+          "default": [],
+          "scope": "machine",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$" },
+          "description": "Explicit shared-store workspace IDs that peer messaging may discover and send to. Each delivery still requires confirmation. IDs partition records; database permissions control access."
+        },
         "codingagent.endpoint": {
           "type": "string",
           "default": "http://127.0.0.1:8000/api/chat",
@@ -308,34 +372,54 @@
         },
         "codingagent.sharedStore.provider": {
           "type": "string",
-          "enum": ["qdrant", "weaviate", "opensearch", "elasticsearch"],
+          "enum": ["qdrant", "weaviate", "opensearch", "elasticsearch", "surrealdb"],
+          "enumItemLabels": ["Qdrant", "Weaviate", "OpenSearch", "Elasticsearch", "SurrealDB"],
+          "enumDescriptions": [
+            "Qdrant REST API with a collection created by RabbitHole.",
+            "Weaviate REST API with a class created by RabbitHole.",
+            "OpenSearch REST API with a lowercase index created by RabbitHole.",
+            "Elasticsearch REST API with a lowercase index created by RabbitHole.",
+            "SurrealDB HTTP API; configure its namespace and database below. RabbitHole uses the workspace_record table."
+          ],
           "default": "qdrant",
           "scope": "machine",
-          "description": "Remote shared workspace document store."
+          "description": "Remote shared workspace document store. Use the Extend Wizard to validate the connection and save its credential securely."
         },
         "codingagent.sharedStore.endpoint": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "HTTP(S) endpoint for the shared workspace database; remote endpoints require HTTPS."
+          "description": "HTTP(S) origin for the shared workspace database, without a path prefix, embedded credentials, query or fragment. Remote endpoints require HTTPS; HTTP is limited to localhost."
         },
         "codingagent.sharedStore.collection": {
           "type": "string",
           "default": "rabbithole_workspace",
           "scope": "machine",
-          "description": "Pre-provisioned database collection or index for versioned RabbitHole workspace records."
+          "description": "Database collection or index for RabbitHole records; SurrealDB always uses the schema-owned workspace_record table."
+        },
+        "codingagent.sharedStore.namespace": {
+          "type": "string",
+          "default": "main",
+          "scope": "machine",
+          "description": "SurrealDB namespace containing the shared workspace database; use the same namespace on every collaborating install."
+        },
+        "codingagent.sharedStore.database": {
+          "type": "string",
+          "default": "main",
+          "scope": "machine",
+          "description": "SurrealDB database containing versioned RabbitHole workspace records; use the same database on every collaborating install."
         },
         "codingagent.sharedStore.tenantId": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Opaque tenant identifier shared by collaborating installs."
+          "description": "Opaque tenant ID shared by collaborating installs. It partitions records but does not authorize access; use database-user permissions."
         },
         "codingagent.sharedStore.workspaceId": {
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "Opaque workspace identifier shared by collaborating installs."
+          "description": "Opaque workspace ID shared by collaborating installs. It partitions records but does not authorize access; use database-user permissions."
         },
         "codingagent.model": {
           "type": "string",
@@ -424,6 +508,44 @@
           "default": false,
           "scope": "machine",
           "description": "Allow commands from codingagent.allowedCommands in new runs (requires confirmation at run start)."
+        },
+        "codingagent.acceptanceRules": {
+          "type": "array",
+          "default": [],
+          "scope": "machine",
+          "maxItems": 100,
+          "items": { "type": "object" },
+          "description": "Declarative run completion requirements. Each rule names a tool and checks its recorded result; all rules must pass before a run can complete. Rules are stored with new sessions."
+        },
+        "codingagent.codeModeEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Expose the opt-in Code Mode tool in Build runs with command permission and allowlisted Node.js. The default local backend requires Linux Bubblewrap, blocks network access and mounts only the workspace as writable; trusted custom adapters own their isolation. Every generated code step requires separate approval."
+        },
+        "codingagent.structuredOutputEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Expose bounded, tool-free nested JSON generation in Coding Agent runs; nested model calls are capped per run."
+        },
+        "codingagent.usagePriceSchedule": {
+          "type": "object",
+          "default": {},
+          "scope": "machine",
+          "description": "Optional provider usage report rates keyed by exact model ID. Estimates use per-million input/output rates, optional cache read/creation rates and a three-letter ISO currency; enter the provider's current rates.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+              "inputPerMillion": { "type": "number", "minimum": 0, "maximum": 1000000000 },
+              "outputPerMillion": { "type": "number", "minimum": 0, "maximum": 1000000000 },
+              "cachedInputPerMillion": { "type": "number", "minimum": 0, "maximum": 1000000000 },
+              "cacheCreationInputPerMillion": { "type": "number", "minimum": 0, "maximum": 1000000000 }
+            },
+            "required": ["currency", "inputPerMillion", "outputPerMillion"]
+          }
         },
         "codingagent.allowedCommands": {
           "type": "array",
@@ -637,6 +759,28 @@
           "scope": "machine",
           "description": "Optional one-time primary-to-continuation handoff. Shadow records readiness without switching. Inactive without a continuation role. Evaluator calls can incur costs. Existing configured sessions require unchanged roles."
         },
+        "codingagent.modelCollaboration": {
+          "type": "object",
+          "default": { "mode": "off", "members": [], "maxConsultations": 2, "interval": 5 },
+          "scope": "machine",
+          "properties": {
+            "mode": { "type": "string", "enum": ["off", "adaptive", "always"], "default": "off" },
+            "maxConsultations": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2 },
+            "interval": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 5 },
+            "members": {
+              "type": "array", "maxItems": 8,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["purpose", "role"],
+                "properties": {
+                  "purpose": { "type": "string", "enum": ["planning", "review", "research", "specification", "decision", "judge", "continuation", "detector"] },
+                  "role": { "type": "string", "enum": ["solver", "critic"] }
+                }
+              }
+            }
+          },
+          "description": "Optional bounded advisory model discussion. Members refer to existing purposeModels routes; credentials remain in SecretStorage or their existing host owner. Advisor outputs cannot execute tools or grant permissions."
+        },
         "codingagent.decisionMode": {
           "type": "string",
           "enum": [
@@ -695,6 +839,24 @@
           ],
           "scope": "machine",
           "description": "Declared primary model input support; does not install model capabilities."
+        },
+        "codingagent.desktopAdapterPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to a trusted CommonJS desktop driver module. Loaded only in trusted workspaces for Build runs; every screen capture and input action requires separate approval. The module runs with the extension host's OS privileges."
+        },
+        "codingagent.workspaceBackendAdapterPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to a trusted CommonJS workspace backend module for Code Mode. Loaded only in trusted workspaces for Build runs; every generated code step requires a separate modal approval. The module runs with extension host privileges and must implement codingagentlib/workspace-backend-v1."
+        },
+        "codingagent.hostToolAdapterPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to a trusted CommonJS module exporting createHostToolAdapter({workspace}). Loaded only in trusted workspaces for single-agent Build runs; every adapter tool invocation requires separate approval. The module runs with extension host privileges."
         },
         "codingagent.handoffContinuation": {
           "type": "object",

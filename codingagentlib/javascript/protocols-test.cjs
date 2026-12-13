@@ -40,6 +40,24 @@ const { a2a, streaming, otelGenai } = require('./index.js');
   assert.equal(canceled.result.status.state, 'canceled');
   assert.throws(() => new a2a.A2AClient({ endpoint: 'http://remote.invalid/a2a', fetch: async () => ({}) }), /Invalid A2A/);
 
+  const v1Calls = [];
+  const v1 = new a2a.A2AClient({ endpoint: 'http://127.0.0.1:8000/api/a2a/v1', protocolVersion: '1.0', fetch: async (_url, init) => {
+    const frame = JSON.parse(init.body);
+    v1Calls.push({ headers: init.headers, frame });
+    const result = frame.method === 'SendMessage' ? { task: { id: 'v1-task' } } : { tasks: [], totalSize: 0, pageSize: 10, nextPageToken: null };
+    return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: v1Calls.length, result }) };
+  }});
+  await v1.listTasks({ contextId: 'ctx-1', status: 'COMPLETED', pageSize: 10, historyLength: 0 });
+  assert.equal(v1Calls[0].headers['A2A-Version'], '1.0');
+  assert.equal(v1Calls[0].frame.method, 'ListTasks');
+  assert.deepEqual(v1Calls[0].frame.params, { pageSize: 10, historyLength: 0, includeArtifacts: false, contextId: 'ctx-1', status: 'COMPLETED' });
+  assert.equal((await v1.sendTask('hello')).id, 'v1-task');
+  assert.equal(v1Calls[1].frame.method, 'SendMessage');
+  assert.equal(v1Calls[1].frame.params.message.role, 'ROLE_USER');
+  assert.deepEqual(v1Calls[1].frame.params.message.parts[0], { text: 'hello', mediaType: 'text/plain' });
+  assert.throws(() => v1.listTasks({ pageSize: 101 }), /pageSize/);
+  assert.throws(() => client.listTasks(), /requires A2A protocol/);
+
   // Streaming: SSE, AG-UI, ACPServer
   const sse = new streaming.SSEStreamBridge({ fmt: 'ag-ui', runId: 'r-1', threadId: 'th-1' });
   sse.emit({ kind: 'start' });

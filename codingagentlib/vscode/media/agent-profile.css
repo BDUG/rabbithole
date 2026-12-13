@@ -53,6 +53,8 @@ input, textarea, select {
   background: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
 }
+input[aria-invalid="true"] { border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }
+.field-hint { display: block; margin-top: 4px; color: var(--profile-muted); font-size: 11px; line-height: 1.4; }
 
 input, select { min-height: 31px; }
 textarea { min-height: 56px; resize: vertical; }
@@ -179,4 +181,5 @@ label { display: block; min-width: 0; color: var(--profile-muted); font-size: 12
 }
 
 .run-defaults-controls { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.toolbar-actions[aria-busy="true"], .profile-fields[aria-busy="true"], .editor-section[aria-busy="true"] { opacity: .65; }
 .run-defaults-controls label { display: inline-flex; align-items: flex-start; gap: 8px; color: var(--vscode-foreground); cursor: pointer; }

@@ -48,18 +48,28 @@ const DEFAULT_ROLES = [
 function defaultConfig() {
   return {
     enabled: false,
+    pods: [{ id: 'default', title: 'Default pod', enabled: true }],
     maxConcurrency: 3,
     maxModelCalls: 500,
     maxChildSteps: 60,
-    roles: DEFAULT_ROLES.map((r) => ({ ...r,allowEdits:['implementer','tester','optimizer'].includes(r.id),allowCommands:['implementer','tester','optimizer'].includes(r.id) })),
+    roles: DEFAULT_ROLES.map((r) => ({ ...r, podId: 'default', allowEdits:['implementer','tester','optimizer'].includes(r.id),allowCommands:['implementer','tester','optimizer'].includes(r.id) })),
   };
 }
 
 function normalizeConfig(raw) {
   if (!raw || typeof raw !== 'object') return defaultConfig();
+  const rawPods = Array.isArray(raw.pods) ? raw.pods.slice(0, 8) : [];
+  const pods = rawPods.length ? rawPods.map((pod, index) => ({
+    id: String(pod?.id || `pod_${index + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64),
+    title: String(pod?.title || pod?.id || `Pod ${index + 1}`).trim().slice(0, 80),
+    enabled: pod?.enabled !== false,
+  })) : [{ id: 'default', title: 'Default pod', enabled: true }];
+  const podIds = new Set();
+  for (const pod of pods) { if (!pod.id || podIds.has(pod.id)) throw Error('Pod IDs must be nonempty and unique'); podIds.add(pod.id); }
   const roles = Array.isArray(raw.roles)
     ? raw.roles.slice(0, 16).map((r, idx) => ({
         id: String(r?.id || `role_${idx + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0,64),
+        podId: String(r?.podId || pods[0].id),
         title: String(r?.title || r?.id || `Role ${idx + 1}`).trim().slice(0, 80),
         enabled: r?.enabled !== false,
         model: String(r?.model || '').trim().slice(0, 120),
@@ -67,23 +77,25 @@ function normalizeConfig(raw) {
         allowEdits: r?.allowEdits === true || (r?.allowEdits === undefined && ['implementer','tester','optimizer'].includes(r?.id)),
         allowCommands: r?.allowCommands === true || (r?.allowCommands === undefined && ['implementer','tester','optimizer'].includes(r?.id)),
       }))
-    : defaultConfig().roles;
+    : defaultConfig().roles.map(role => ({ ...role, podId: pods[0].id }));
   const maxConcurrency = Number.isInteger(raw.maxConcurrency)
     ? Math.max(1, Math.min(8, raw.maxConcurrency))
     : 3;
   const ids=new Set();for(const role of roles){if(!role.id||ids.has(role.id))throw Error('Role IDs must be nonempty and unique');ids.add(role.id);}
+  for (const role of roles) if (!podIds.has(role.podId)) throw Error(`Role ${role.id} refers to an unknown pod`);
   return {
     maxModelCalls:Number.isInteger(raw.maxModelCalls)?Math.max(1,Math.min(10000,raw.maxModelCalls)):500,
     maxChildSteps:Number.isInteger(raw.maxChildSteps)?Math.max(1,Math.min(1000,raw.maxChildSteps)):60,
     enabled: Boolean(raw.enabled),
     maxConcurrency,
+    pods,
     roles,
   };
 }
 
 function buildMultiAgentInstructions(config, { consortiaMode = false } = {}) {
   const cfg = normalizeConfig(config);
-  const active = cfg.roles.filter((r) => r.enabled);
+  const active = activeRoles(cfg);
   if (!active.length) return '';
   const lines = consortiaMode
     ? [
@@ -95,10 +107,16 @@ function buildMultiAgentInstructions(config, { consortiaMode = false } = {}) {
         'Use spawn_agents with tasks [{id,role,goal,dependsOn?,allowEdits?,allowCommands?,maxSteps?}] for concurrent subtasks. The host enforces this limit and the configured role/model/permission ceilings. Use dependencies when one task needs another task result:',
       ];
   for (const r of active) {
-    lines.push(`- [${r.id}] ${r.title}: ${r.instructions}${r.model ? ` (host-routed model: ${r.model})` : ''}`);
+    lines.push(`- [${r.id}] ${r.title} (pod: ${r.podId}): ${r.instructions}${r.model ? ` (host-routed model: ${r.model})` : ''}`);
   }
   lines.push('Synthesize sub-agent outputs, resolve conflicts, and verify the integrated result.');
   return lines.join('\n');
+}
+
+function activeRoles(config) {
+  const cfg = normalizeConfig(config);
+  const enabledPods = new Set(cfg.pods.filter(pod => pod.enabled).map(pod => pod.id));
+  return cfg.roles.filter(role => role.enabled && enabledPods.has(role.podId));
 }
 
 module.exports = {
@@ -106,4 +124,5 @@ module.exports = {
   defaultConfig,
   normalizeConfig,
   buildMultiAgentInstructions,
+  activeRoles,
 };

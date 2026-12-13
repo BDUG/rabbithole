@@ -1770,7 +1770,7 @@
         && (!view.label || (task.labels || []).some((label) => label.toLowerCase() === view.label.toLowerCase()))
         && (!view.agent || taskAgentKey(task) === view.agent)
         && (!view.role || taskDelegationRoles(task).some((role) => role.id === view.role))
-        && (!view.search || kanbanSearchText(task, taskById).includes(view.search.toLocaleLowerCase()))).length;
+        && (!view.search || kanbanSearchText(task, taskById).includes(normalizeSearchText(view.search)))).length;
       const taskCount = `${count} task${count === 1 ? '' : 's'}`;
       select.append(new Option(`${view.name} · ${taskCount}`, view.name));
       if (shortcuts) {
@@ -1790,8 +1790,8 @@
     if (focusedViewName) [...(shortcuts?.querySelectorAll('[data-saved-view-name]') || [])].find((item) => item.dataset.savedViewName === focusedViewName)?.focus();
   }
   function updateSaveKanbanViewAction() {
-    const name = $('kanban-view-name')?.value.trim().toLocaleLowerCase() || '';
-    const existing = name && kanbanSavedViews.some((view) => view.name.toLocaleLowerCase() === name);
+    const name = $('kanban-view-name')?.value.trim().toLowerCase() || '';
+    const existing = name && kanbanSavedViews.some((view) => view.name.toLowerCase() === name);
     const limitReached = !existing && kanbanSavedViews.length >= 12;
     const save = $('kanban-save-view');
     if (!save) return;
@@ -2566,6 +2566,9 @@
     if (filter === 'done') return task.status === 'completed';
     return true;
   }
+  function normalizeSearchText(value) {
+    return String(value ?? '').normalize('NFKC').toLowerCase();
+  }
   function kanbanSearchText(task, taskById) {
     const sourceTask = task.createdByTaskId ? taskById.get(task.createdByTaskId) : null;
     const messageContext = (task.messages || []).flatMap((message) => [
@@ -2573,11 +2576,11 @@
       message.kind, message.status, message.text,
     ]).concat((task.comments || []).flatMap((comment) => [comment.senderAgentName, comment.senderTitle, comment.text]));
     const delegationRoles = taskDelegationRoles(task).flatMap((role) => [role.name, role.id]);
-    return [task.title, task.goal, task.lastMessage, task.status, task.priority, task.dueDate,
+    return normalizeSearchText([task.title, task.goal, task.lastMessage, task.status, task.priority, task.dueDate,
       taskAgentName(task), taskAgentKey(task), task.createdByAgentName, task.createdByAgentKey,
       task.worktree?.branch, task.worktree?.baseBranch, task.worktree?.mergeCommit,
       sourceTask?.title, sourceTask?.goal, sourceTask ? taskAgentName(sourceTask) : '',
-      ...(task.labels || []), ...delegationRoles, ...messageContext].filter(Boolean).join(' ').toLocaleLowerCase();
+      ...(task.labels || []), ...delegationRoles, ...messageContext].filter(Boolean).join(' '));
   }
   function renderAgentRoster(tasks, agentOptions) {
     const host = $('agent-roster-list');
@@ -3202,7 +3205,7 @@
       { key: 'attention', title: 'Needs attention', matches: needsKanbanAttentionLane },
     ];
     const filter = $('kanban-filter')?.value || 'all';
-    const query = ($('kanban-search')?.value || '').trim().toLocaleLowerCase();
+    const query = normalizeSearchText($('kanban-search')?.value).trim();
     const allTasks = state.tasks.filter((task) => !task.archived);
     const quickTaskButton = $('open-task-config');
     if (quickTaskButton) quickTaskButton.hidden = allTasks.length === 0;
@@ -5250,14 +5253,14 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
       .flatMap((message) => [message.senderTitle, message.senderAgentName, message.senderWorkspaceName, message.text]);
     const roles = (task.delegatedRoles || []).flatMap((role) => [role.id, role.title]);
     const integration = task.worktreeIntegration || {};
-    return [task.title, task.goal, task.workspace, task.agentName, task.agentId, task.executor, task.status, task.priority,
+    return normalizeSearchText([task.title, task.goal, task.workspace, task.agentName, task.agentId, task.executor, task.status, task.priority,
       task.dueDate, task.trackerLink?.provider, task.trackerLink?.remoteKey, task.trackerLink?.remoteStatus, task.lastMessage, task.pendingQuestion, ...humanAttentionReasons(task), ...(task.labels || []), ...roles,
       integration.status, integration.mergeCommit, ...messages].filter((value) => typeof value === 'string')
-      .join(' ').normalize('NFKC').toLocaleLowerCase();
+      .join(' '));
   }
   function updateFleetSaveAction() {
-    const name = $('fleet-view-name')?.value.trim().toLocaleLowerCase() || '';
-    const exists = name && fleetSavedViews.some((view) => view.name.toLocaleLowerCase() === name);
+    const name = $('fleet-view-name')?.value.trim().toLowerCase() || '';
+    const exists = name && fleetSavedViews.some((view) => view.name.toLowerCase() === name);
     const limitReached = !exists && fleetSavedViews.length >= 12;
     const button = $('fleet-save-view');
     if (!button) return;
@@ -5274,7 +5277,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
     shortcuts.hidden = !fleetSavedViews.length;
     $('fleet-view-count').textContent = `${fleetSavedViews.length}/12 saved`;
     for (const view of fleetSavedViews) {
-      const query = view.search.trim().normalize('NFKC').toLocaleLowerCase();
+      const query = normalizeSearchText(view.search.trim());
       const count = (groups[view.filter] || groups.all)
         .filter((task) => !view.agent || fleetAgentKey(task) === view.agent)
         .filter((task) => !query || fleetTaskSearchText(task).includes(query)).length;
@@ -5363,7 +5366,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
       button.setAttribute('aria-pressed', String(state.fleetFilter === key));
     });
     const host = $('fleet-tasks'); host.replaceChildren();
-    const searchQuery = attentionTab ? '' : state.fleetSearch.trim().normalize('NFKC').toLocaleLowerCase();
+    const searchQuery = attentionTab ? '' : normalizeSearchText(state.fleetSearch.trim());
     $('fleet-clear-filters').hidden = attentionTab || !(state.fleetSearch || state.fleetAgentFilter || state.fleetFilter !== 'all');
     const baseTasks = attentionTab ? entries.filter(needsHumanAttention) : (groups[state.fleetFilter] || groups.all);
     const filtered = baseTasks
@@ -6163,7 +6166,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
     const name = $('fleet-view-name').value.trim();
     if (!name) { $('fleet-action-status').textContent = 'Enter a name for this Fleet view.'; $('fleet-view-name').focus(); return; }
     if (name.length > 40) { $('fleet-action-status').textContent = 'Fleet view names can be up to 40 characters.'; $('fleet-view-name').focus(); return; }
-    const existing = fleetSavedViews.findIndex((view) => view.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    const existing = fleetSavedViews.findIndex((view) => view.name.toLowerCase() === name.toLowerCase());
     if (existing < 0 && fleetSavedViews.length >= 12) { $('fleet-action-status').textContent = 'This webview already has 12 saved Fleet views. Delete one before saving another.'; return; }
     const assignedTask = state.fleetAgentFilter ? state.fleet.find((task) => fleetAgentKey(task) === state.fleetAgentFilter) : null;
     const view = { name, filter: state.fleetFilter, agent: state.fleetAgentFilter,
@@ -6573,7 +6576,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
         }
         const view = { name: portable.name, filter: portable.filter, search: portable.search, agent,
           agentName: portable.agent?.name || '', workspace: portable.agent?.workspace || '' };
-        const index = fleetSavedViews.findIndex((item) => item.name.toLocaleLowerCase() === view.name.toLocaleLowerCase());
+        const index = fleetSavedViews.findIndex((item) => item.name.toLowerCase() === view.name.toLowerCase());
         if (index >= 0) fleetSavedViews[index] = view;
         else if (fleetSavedViews.length < 12) fleetSavedViews.push(view);
         else { overLimit++; continue; }

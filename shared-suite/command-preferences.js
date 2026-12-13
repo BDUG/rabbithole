@@ -1,6 +1,8 @@
 /* Command preferences are local data; they never contain executable code. */
 (function (root) {
   "use strict";
+  const searchText = (value) =>
+    String(value ?? "").normalize("NFKC").toLocaleLowerCase();
   const unique = (value, max) => {
     if (
       !Array.isArray(value) ||
@@ -35,7 +37,7 @@
   }
   function select(commands, value, query = "", filter = "all") {
     const preferences = validate(value),
-      terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean),
+      terms = searchText(query).trim().split(/\s+/).filter(Boolean),
       pinned = new Set(preferences.pinned),
       recent = new Map(preferences.recent.map((id, index) => [id, index]));
     return commands
@@ -46,7 +48,7 @@
           (filter === "recent" && !recent.has(id))
         )
           return false;
-        const text = terms.length ? label.toLowerCase() : "";
+        const text = terms.length ? searchText(label) : "";
         return terms.every((word) => text.includes(word));
       })
       .sort((a, b) => {

@@ -3,7 +3,7 @@
 This separate, self-hosted service keeps remote Coding Agent tasks running when
 the browser and laptop disconnect. Its PWA exposes task status, active-run
 steering, human follow-up, stop, and diff review. It does not expose the suite's loopback-only `/api/agent`
-route, synchronize the VS Code board or muxiX board, merge/push a task branch, or
+route, synchronize the VS Code board or a browser task board, merge/push a task branch, or
 provide multi-user roles.
 
 ## Runtime requirements

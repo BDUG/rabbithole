@@ -76,6 +76,24 @@ test('visual workflow editor builds DAG, prevents cycles, compiles to v2 JSON an
   assert.ok(prompt.includes('(reviewer) [parallel-reviewer] Parallel Review'));
 });
 
+test('visual workflow editor imports client agent workflows with MCP references', () => {
+  const clientWorkflow = {
+    format: 'rabbithole-agent-workflow/v1', id: 'release-flow', name: 'Release flow',
+    description: 'Plan, inspect and request release metadata.', inputs: {},
+    steps: [
+      { id: 'plan', kind: 'agent', ref: 'release-planner', args: { instruction: 'Plan the release.' }, dependsOn: [] },
+      { id: 'inspect', kind: 'skill', ref: 'release-checklist', args: { revision: 3, scope: 'downstream' }, dependsOn: ['plan'] },
+      { id: 'metadata', kind: 'mcp', ref: 'release-server/create_draft', args: { title: 'Release' }, dependsOn: ['inspect'] },
+    ],
+  };
+  const graph = VisualWorkflow.fromSuiteWorkflow(clientWorkflow);
+  assert.deepEqual(graph.nodes.map(node => node.kind), ['agent', 'skill', 'tool']);
+  assert.equal(graph.nodes[2].ref, 'mcp:release-server/create_draft');
+  const saved = VisualWorkflow.toSuiteWorkflowV2(graph);
+  assert.equal(saved.steps[2].ref, 'mcp:release-server/create_draft');
+  assert.deepEqual(saved.steps[2].dependsOn, ['inspect']);
+});
+
 test('visual workflow editor validates DAG, computes parallel stages, and compiles topologically', () => {
   let wf = VisualWorkflow.fromTemplate('parallel-audit');
   assert.equal(wf.nodes.length, 3);

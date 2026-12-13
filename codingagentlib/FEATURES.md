@@ -157,7 +157,16 @@ and forcibly removes its named container when the client task finishes or fails.
 Commands follow the approved image's ENTRYPOINT contract; shell strings require
 a compatible image with `sh` available.
 
-The automatextiX workflow-command adapter uses a host-generated task entrypoint
+## Agent fleets and trails
+
+The JavaScript, Python and Rust SDKs provide bounded fleet/pod orchestration,
+portable role definitions, and verifiable hash-chained Agent Trails. Each SDK
+also offers an opt-in Docker command adapter that mounts the selected workspace
+at `/workspace`. VS Code and CLI users can manage saved fleet definitions and
+export trails. See the [fleet guide](AGENT-FLEETS.md) for APIs, limits and host
+integration details.
+
+The browser workflow-command adapter uses a host-generated task entrypoint
 after checking the executable against the server allowlist. Agent and workflow
 command routes run that entrypoint as a child of the watchdog. The direct
 `docker_run_task` route likewise uses `sh` under the watchdog for its bounded

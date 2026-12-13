@@ -265,6 +265,25 @@ async function resources(args, values) {
   const [action, ...rest] = args;
   if (action === 'session') return sessionResources(rest, values);
   const store = library(values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE);
+  if (action === 'ontology') {
+    const Ontology = require('../../javascript/ontology.js');
+    const ontology = Ontology.normalize((await store.read()).ontology);
+    const query = rest[0] || values.query;
+    return query ? Ontology.mapTerm(ontology, query) : ontology;
+  }
+  if (action === 'ontology-save') {
+    const file = rest[0];
+    requireArgs(rest, 1, 'resources ontology-save ONTOLOGY.json');
+    const payload = JSON.parse(await readFile(file, 1024 * 1024));
+    return { ontology: await store.setOntology(payload) };
+  }
+  if (action === 'mcp') {
+    const Ontology = require('../../javascript/ontology.js');
+    const { serveStdio } = require('../../javascript/ontology-mcp.js');
+    const service = Ontology.mcpService(async () => (await store.read()).ontology);
+    await serveStdio(service);
+    return { served: true };
+  }
   if (action === 'list') {
     const catalog = await store.read();
     const summarize = kind => catalog[kind].map(item => ({
@@ -277,6 +296,7 @@ async function resources(args, values) {
     return {
       path: store.filePath,
       skills: summarize('skills'), agents: summarize('agents'), workflows: summarize('workflows'),
+      ontology: { format: catalog.ontology.format, concepts: catalog.ontology.terms.length },
       disabledTools: catalog.disabledTools,
       sources: catalog.sources,
     };
@@ -349,7 +369,7 @@ async function resources(args, values) {
       return ResourceSources.prepareResourceDraft({ ...fetched, sourceUrl: fetched.url });
     }
   }
-  throw Error('Unknown resources action. Use list, read, save, remove, enable, tool-enable or sources.');
+  throw Error('Unknown resources action. Use list, read, ontology, ontology-save, mcp, save, remove, enable, tool-enable or sources.');
 }
 
 const SESSION_RESOURCE_KINDS = ['skills', 'agents', 'tools'];
@@ -574,7 +594,6 @@ function validateWorkflowResource(raw, id, scope) {
   errors.push(...report.errors);
   warnings.push(...report.warnings);
   if (!String(visual.name || '').trim()) errors.push('Workflow name is required.');
-  if ((visual.nodes || []).length > 100) errors.push('A workflow can contain at most 100 steps.');
   for (const node of visual.nodes || []) {
     if (node?.timeoutMs !== undefined && (!Number.isInteger(node.timeoutMs) || node.timeoutMs < 1 || node.timeoutMs > 600000)) errors.push(`Timeout for “${node.label || node.id}” must be 1–600000 milliseconds.`);
   }
@@ -867,7 +886,7 @@ async function workflows(args, workspace, values) {
 
 function isMutation(group, args, values) {
   const [first, second] = args;
-  if (group === 'resources') return ['save', 'remove', 'enable', 'tool-enable'].includes(first) || first === 'sources' && ['add', 'remove', 'restore-defaults'].includes(second) || first === 'session' && ['set', 'agent'].includes(second);
+  if (group === 'resources') return ['save', 'remove', 'enable', 'tool-enable', 'ontology-save'].includes(first) || first === 'sources' && ['add', 'remove', 'restore-defaults'].includes(second) || first === 'session' && ['set', 'agent'].includes(second);
   if (group === 'skills') return ['save', 'remove'].includes(first);
   if (group === 'workflows') return ['edit', 'edit-n8n', 'save', 'save-n8n', 'remove', 'publish-n8n'].includes(first);
   return false;

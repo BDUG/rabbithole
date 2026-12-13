@@ -289,9 +289,7 @@ fn validate_media(item: &Value) -> Result<()> {
 
 fn validate_v2(document: &Value, message_ids: &BTreeSet<String>) -> Result<()> {
     let v2_fields = ["workspace", "tasks", "snapshots", "branch"];
-    if document["format"] == FORMAT
-        && v2_fields.iter().any(|field| document.get(field).is_some())
-    {
+    if document["format"] == FORMAT && v2_fields.iter().any(|field| document.get(field).is_some()) {
         return Err(format!("Wisper v2 fields require format {FORMAT_V2}").into());
     }
     if document["format"] != FORMAT_V2 {
@@ -300,10 +298,15 @@ fn validate_v2(document: &Value, message_ids: &BTreeSet<String>) -> Result<()> {
     if let Some(workspace) = document.get("workspace") {
         if text(&workspace["id"]).is_none()
             || workspace["id"].as_str().unwrap_or("").len() > 200
-            || !workspace["id"].as_str().unwrap_or("").bytes().enumerate().all(|(i, b)| b.is_ascii_alphanumeric() || (i > 0 && b"._:-".contains(&b)))
-            || workspace.get("label").is_some_and(|v| {
-                !v.is_string() || v.as_str().unwrap_or("").chars().count() > 160
-            })
+            || !workspace["id"]
+                .as_str()
+                .unwrap_or("")
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| b.is_ascii_alphanumeric() || (i > 0 && b"._:-".contains(&b)))
+            || workspace
+                .get("label")
+                .is_some_and(|v| !v.is_string() || v.as_str().unwrap_or("").chars().count() > 160)
             || workspace.get("extensions").is_some_and(|v| !v.is_object())
         {
             return Err("Invalid Wisper workspace".into());
@@ -315,8 +318,23 @@ fn validate_v2(document: &Value, message_ids: &BTreeSet<String>) -> Result<()> {
         if rows.len() > 100 || !document["workspace"].is_object() {
             return Err("Wisper task snapshots require a workspace and at most 100 tasks".into());
         }
-        let task_ids = unique(rows.iter().map(|item| text(&item["id"]).unwrap_or("")), "task")?;
-        let statuses = ["proposed", "draft", "queued", "scheduled", "running", "paused", "review", "completed", "failed", "cancelled", "interrupted"];
+        let task_ids = unique(
+            rows.iter().map(|item| text(&item["id"]).unwrap_or("")),
+            "task",
+        )?;
+        let statuses = [
+            "proposed",
+            "draft",
+            "queued",
+            "scheduled",
+            "running",
+            "paused",
+            "review",
+            "completed",
+            "failed",
+            "cancelled",
+            "interrupted",
+        ];
         for task in rows {
             if text(&task["id"]).is_none()
                 || task["id"].as_str().unwrap_or("").chars().count() > 100
@@ -328,68 +346,187 @@ fn validate_v2(document: &Value, message_ids: &BTreeSet<String>) -> Result<()> {
             {
                 return Err("Invalid Wisper task".into());
             }
-            only_keys(task, &["id", "title", "goal", "status", "priority", "labels", "dueDate", "dependsOn", "agentId", "sourceMessageId", "boardRevision", "createdAt", "updatedAt", "extensions"], "task")?;
-            if task.get("priority").is_some_and(|v| !["urgent", "high", "normal", "low"].contains(&v.as_str().unwrap_or(""))) {
+            only_keys(
+                task,
+                &[
+                    "id",
+                    "title",
+                    "goal",
+                    "status",
+                    "priority",
+                    "labels",
+                    "dueDate",
+                    "dependsOn",
+                    "agentId",
+                    "sourceMessageId",
+                    "boardRevision",
+                    "createdAt",
+                    "updatedAt",
+                    "extensions",
+                ],
+                "task",
+            )?;
+            if task.get("priority").is_some_and(|v| {
+                !["urgent", "high", "normal", "low"].contains(&v.as_str().unwrap_or(""))
+            }) {
                 return Err("Invalid Wisper task priority".into());
             }
             if let Some(labels) = task.get("labels") {
                 let values = labels.as_array().ok_or("Invalid Wisper task labels")?;
-                if values.len() > 8 || values.iter().any(|v| text(v).is_none() || v.as_str().unwrap_or("").chars().count() > 32)
-                    || unique(values.iter().map(|v| v.as_str().unwrap_or("")), "task label")?.len() != values.len()
-                { return Err("Invalid Wisper task labels".into()); }
+                if values.len() > 8
+                    || values
+                        .iter()
+                        .any(|v| text(v).is_none() || v.as_str().unwrap_or("").chars().count() > 32)
+                    || unique(
+                        values.iter().map(|v| v.as_str().unwrap_or("")),
+                        "task label",
+                    )?
+                    .len()
+                        != values.len()
+                {
+                    return Err("Invalid Wisper task labels".into());
+                }
             }
             if let Some(date) = task.get("dueDate") {
                 let value = date.as_str().unwrap_or("");
-                if value.len() != 10 || value.as_bytes().get(4) != Some(&b'-') || value.as_bytes().get(7) != Some(&b'-')
-                    || !value.bytes().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
-                { return Err("Invalid Wisper task due date".into()); }
+                if value.len() != 10
+                    || value.as_bytes().get(4) != Some(&b'-')
+                    || value.as_bytes().get(7) != Some(&b'-')
+                    || !value
+                        .bytes()
+                        .enumerate()
+                        .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+                {
+                    return Err("Invalid Wisper task due date".into());
+                }
             }
             if let Some(dependencies) = task.get("dependsOn") {
-                let values = dependencies.as_array().ok_or("Invalid Wisper task dependencies")?;
-                if values.len() > 20 || values.iter().any(|v| text(v).is_none() || v.as_str().unwrap_or("").chars().count() > 100)
-                    || unique(values.iter().map(|v| v.as_str().unwrap_or("")), "task dependency")?.len() != values.len()
-                { return Err("Invalid Wisper task dependencies".into()); }
+                let values = dependencies
+                    .as_array()
+                    .ok_or("Invalid Wisper task dependencies")?;
+                if values.len() > 20
+                    || values.iter().any(|v| {
+                        text(v).is_none() || v.as_str().unwrap_or("").chars().count() > 100
+                    })
+                    || unique(
+                        values.iter().map(|v| v.as_str().unwrap_or("")),
+                        "task dependency",
+                    )?
+                    .len()
+                        != values.len()
+                {
+                    return Err("Invalid Wisper task dependencies".into());
+                }
             }
-            if task.get("agentId").is_some_and(|v| !v.is_string() || v.as_str().unwrap_or("").chars().count() > 120)
-                || task.get("sourceMessageId").is_some_and(|v| text(v).is_none() || !message_ids.contains(v.as_str().unwrap_or("")))
-                || task.get("boardRevision").is_some_and(|v| !v.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())))
-                || ["createdAt", "updatedAt"].iter().any(|key| task.get(key).is_some_and(|v| !v.as_str().is_some_and(timestamp)))
+            if task
+                .get("agentId")
+                .is_some_and(|v| !v.is_string() || v.as_str().unwrap_or("").chars().count() > 120)
+                || task.get("sourceMessageId").is_some_and(|v| {
+                    text(v).is_none() || !message_ids.contains(v.as_str().unwrap_or(""))
+                })
+                || task.get("boardRevision").is_some_and(|v| {
+                    !v.as_str()
+                        .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                })
+                || ["createdAt", "updatedAt"].iter().any(|key| {
+                    task.get(key)
+                        .is_some_and(|v| !v.as_str().is_some_and(timestamp))
+                })
                 || task.get("extensions").is_some_and(|v| !v.is_object())
-            { return Err("Invalid Wisper task metadata".into()); }
+            {
+                return Err("Invalid Wisper task metadata".into());
+            }
         }
         let _ = task_ids;
     }
     let snapshots = match document.get("snapshots") {
-        Some(value) => value.as_array().ok_or("Wisper snapshots must be an array")?.as_slice(),
+        Some(value) => value
+            .as_array()
+            .ok_or("Wisper snapshots must be an array")?
+            .as_slice(),
         None => &[],
     };
     if snapshots.len() > 100 {
         return Err("Wisper snapshots must contain at most 100 items".into());
     }
-    let snapshot_ids = unique(snapshots.iter().map(|item| text(&item["id"]).unwrap_or("")), "snapshot")?;
+    let snapshot_ids = unique(
+        snapshots.iter().map(|item| text(&item["id"]).unwrap_or("")),
+        "snapshot",
+    )?;
     for snapshot in snapshots {
         let id = text(&snapshot["id"]).unwrap_or("");
-        if id.len() < 4 || id.len() > 80 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        if id.len() < 4
+            || id.len() > 80
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
             || !["workspace", "conversation"].contains(&snapshot["kind"].as_str().unwrap_or(""))
-        { return Err("Invalid Wisper snapshot reference".into()); }
-        only_keys(snapshot, &["id", "kind", "createdAt", "fileCount", "manifestSha256", "messageSequence", "extensions"], "snapshot")?;
-        if snapshot.get("createdAt").is_some_and(|v| !v.as_str().is_some_and(timestamp))
-            || snapshot.get("fileCount").is_some_and(|v| v.as_u64().is_none_or(|n| n > 1_000_000))
-            || snapshot.get("manifestSha256").is_some_and(|v| !v.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())))
-            || snapshot.get("messageSequence").is_some_and(|v| v.as_u64().is_none_or(|n| n > MAX_SAFE_INTEGER))
+        {
+            return Err("Invalid Wisper snapshot reference".into());
+        }
+        only_keys(
+            snapshot,
+            &[
+                "id",
+                "kind",
+                "createdAt",
+                "fileCount",
+                "manifestSha256",
+                "messageSequence",
+                "extensions",
+            ],
+            "snapshot",
+        )?;
+        if snapshot
+            .get("createdAt")
+            .is_some_and(|v| !v.as_str().is_some_and(timestamp))
+            || snapshot
+                .get("fileCount")
+                .is_some_and(|v| v.as_u64().is_none_or(|n| n > 1_000_000))
+            || snapshot.get("manifestSha256").is_some_and(|v| {
+                !v.as_str()
+                    .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            })
+            || snapshot
+                .get("messageSequence")
+                .is_some_and(|v| v.as_u64().is_none_or(|n| n > MAX_SAFE_INTEGER))
             || snapshot.get("extensions").is_some_and(|v| !v.is_object())
-        { return Err("Invalid Wisper snapshot metadata".into()); }
+        {
+            return Err("Invalid Wisper snapshot metadata".into());
+        }
     }
     if let Some(branch) = document.get("branch") {
         if text(&document["parentConversationId"]).is_none()
-            || branch.get("forkedAtMessageId").is_some_and(|v| text(v).is_none())
-            || branch.get("forkedAtSequence").is_some_and(|v| v.as_u64().is_none_or(|n| n > MAX_SAFE_INTEGER))
-            || branch.get("snapshotId").is_some_and(|v| text(v).is_none() || !snapshot_ids.contains(v.as_str().unwrap_or("")))
-            || branch.get("createdAt").is_some_and(|v| !v.as_str().is_some_and(timestamp))
+            || branch
+                .get("forkedAtMessageId")
+                .is_some_and(|v| text(v).is_none())
+            || branch
+                .get("forkedAtSequence")
+                .is_some_and(|v| v.as_u64().is_none_or(|n| n > MAX_SAFE_INTEGER))
+            || branch.get("snapshotId").is_some_and(|v| {
+                text(v).is_none() || !snapshot_ids.contains(v.as_str().unwrap_or(""))
+            })
+            || branch
+                .get("createdAt")
+                .is_some_and(|v| !v.as_str().is_some_and(timestamp))
             || branch.get("extensions").is_some_and(|v| !v.is_object())
-            || !["forkedAtMessageId", "forkedAtSequence", "snapshotId"].iter().any(|key| branch.get(key).is_some())
-        { return Err("Invalid Wisper branch metadata".into()); }
-        only_keys(branch, &["forkedAtMessageId", "forkedAtSequence", "snapshotId", "createdAt", "extensions"], "branch")?;
+            || !["forkedAtMessageId", "forkedAtSequence", "snapshotId"]
+                .iter()
+                .any(|key| branch.get(key).is_some())
+        {
+            return Err("Invalid Wisper branch metadata".into());
+        }
+        only_keys(
+            branch,
+            &[
+                "forkedAtMessageId",
+                "forkedAtSequence",
+                "snapshotId",
+                "createdAt",
+                "extensions",
+            ],
+            "branch",
+        )?;
     }
     Ok(())
 }
@@ -1027,22 +1164,38 @@ pub fn from_session(session: &Value, app: Option<&str>) -> Result<Value> {
         }
     }
     let parent = session.get("branchOf").filter(|value| value.is_object());
-    let parent_id = session.get("parentConversationId").and_then(Value::as_str).filter(|value| !value.is_empty())
+    let parent_id = session
+        .get("parentConversationId")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
         .or_else(|| parent.and_then(|value| text(&value["sessionId"])));
     if let Some(parent_id) = parent_id {
         document["parentConversationId"] = json!(parent_id);
         has_v2_metadata = true;
     }
-    if let Some(snapshot_id) = session.get("workspaceSnapshotId").and_then(Value::as_str).filter(|value| !value.is_empty()) {
-        if !document["snapshots"].as_array().is_some_and(|items| items.iter().any(|item| item["id"] == snapshot_id)) {
+    if let Some(snapshot_id) = session
+        .get("workspaceSnapshotId")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+    {
+        if !document["snapshots"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item["id"] == snapshot_id))
+        {
             let mut snapshot = json!({"id":snapshot_id,"kind":"workspace"});
             if let Some(files) = session.get("manifest").and_then(Value::as_object) {
                 snapshot["fileCount"] = json!(files.len());
             }
-            if let Some(created_at) = parent.and_then(|value| value.get("createdAt")).and_then(Value::as_str).filter(|value| timestamp(value)) {
+            if let Some(created_at) = parent
+                .and_then(|value| value.get("createdAt"))
+                .and_then(Value::as_str)
+                .filter(|value| timestamp(value))
+            {
                 snapshot["createdAt"] = json!(created_at);
             }
-            if !document["snapshots"].is_array() { document["snapshots"] = json!([]); }
+            if !document["snapshots"].is_array() {
+                document["snapshots"] = json!([]);
+            }
             document["snapshots"].as_array_mut().unwrap().push(snapshot);
         }
         has_v2_metadata = true;
@@ -1050,42 +1203,77 @@ pub fn from_session(session: &Value, app: Option<&str>) -> Result<Value> {
     if document.get("branch").is_none() {
         if let Some(parent) = parent.filter(|_| parent_id.is_some()) {
             let mut branch = json!({});
-            if let Some(message_id) = parent.get("forkedAtMessageId").and_then(Value::as_str).filter(|value| !value.is_empty()) {
+            if let Some(message_id) = parent
+                .get("forkedAtMessageId")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+            {
                 branch["forkedAtMessageId"] = json!(message_id);
             }
-            if let Some(sequence) = parent.get("forkedAtSequence").and_then(Value::as_u64).filter(|value| *value <= MAX_SAFE_INTEGER) {
+            if let Some(sequence) = parent
+                .get("forkedAtSequence")
+                .and_then(Value::as_u64)
+                .filter(|value| *value <= MAX_SAFE_INTEGER)
+            {
                 branch["forkedAtSequence"] = json!(sequence);
             }
-            if let Some(snapshot_id) = session.get("workspaceSnapshotId").and_then(Value::as_str).filter(|value| !value.is_empty()) {
+            if let Some(snapshot_id) = session
+                .get("workspaceSnapshotId")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+            {
                 branch["snapshotId"] = json!(snapshot_id);
             }
-            if let Some(created_at) = parent.get("createdAt").and_then(Value::as_str).filter(|value| timestamp(value)) {
+            if let Some(created_at) = parent
+                .get("createdAt")
+                .and_then(Value::as_str)
+                .filter(|value| timestamp(value))
+            {
                 branch["createdAt"] = json!(created_at);
             }
-            if branch.as_object().is_some_and(|value| !value.is_empty()) { document["branch"] = branch; }
+            if branch.as_object().is_some_and(|value| !value.is_empty()) {
+                document["branch"] = branch;
+            }
         }
     }
-    if has_v2_metadata { document["format"] = json!(FORMAT_V2); }
+    if has_v2_metadata {
+        document["format"] = json!(FORMAT_V2);
+    }
     validate(&document)?;
     Ok(document)
 }
 
-pub fn branch_archive(document: &Value, conversation_id: &str, snapshot: &Value, exported_at: Option<&str>) -> Result<Value> {
+pub fn branch_archive(
+    document: &Value,
+    conversation_id: &str,
+    snapshot: &Value,
+    exported_at: Option<&str>,
+) -> Result<Value> {
     validate(document)?;
-    if conversation_id.is_empty() || conversation_id == text(&document["conversationId"]).unwrap_or("") {
+    if conversation_id.is_empty()
+        || conversation_id == text(&document["conversationId"]).unwrap_or("")
+    {
         return Err("A conversation branch needs a new ID".into());
     }
-    if !snapshot.is_object() { return Err("A conversation branch requires a snapshot reference".into()); }
+    if !snapshot.is_object() {
+        return Err("A conversation branch requires a snapshot reference".into());
+    }
     let mut child = document.clone();
     child["format"] = json!(FORMAT_V2);
     child["conversationId"] = json!(conversation_id);
     child["parentConversationId"] = document["conversationId"].clone();
-    let mut snapshots = document["snapshots"].as_array().cloned().unwrap_or_default();
+    let mut snapshots = document["snapshots"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     snapshots.retain(|item| item["id"] != snapshot["id"]);
     snapshots.push(snapshot.clone());
     child["snapshots"] = json!(snapshots);
     let mut branch = json!({"snapshotId":snapshot["id"]});
-    if let Some(last) = document["messages"].as_array().and_then(|messages| messages.last()) {
+    if let Some(last) = document["messages"]
+        .as_array()
+        .and_then(|messages| messages.last())
+    {
         branch["forkedAtMessageId"] = last["id"].clone();
         branch["forkedAtSequence"] = last["sequence"].clone();
     }

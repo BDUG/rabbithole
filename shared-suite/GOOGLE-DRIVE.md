@@ -1,8 +1,8 @@
 # Google Drive storage
 
-All sixteen apps can load and save content through Google Drive. Choose **Google Drive** in a normal Open/Import/Insert/Attach source chooser or as the **Destination** in an export/Project ZIP dialog. The virtual-disk window also offers a Google Drive browser.
+Browser clients can connect compatible import readers and export handlers to Google Drive. Choose **Google Drive** in a normal file-source chooser or as the **Destination** in an export/project archive dialog. The virtual-disk window also offers a Google Drive browser.
 
-The main connection uses **Google's sign-in and confirmation window**. No API key, client secret, or manually copied access token is required. Google does require a registered OAuth client ID identifying this app; the consent window cannot replace that registration.
+The main connection uses **Google's sign-in and confirmation window**. No API key, client secret, or manually copied access token is required. Google does require a registered OAuth client ID identifying the browser client; the consent window cannot replace that registration.
 
 ## Configure the installation once
 
@@ -20,14 +20,18 @@ The main connection uses **Google's sign-in and confirmation window**. No API ke
 The installation-wide file is public and must contain **only the public OAuth client ID**, never secrets or credentials. It is included in the staged desktop assets. Existing browser-specific client settings take precedence. Changes to the public file are read when a page without a saved client ID opens Drive.
 
 Alternatively, open **Google connection setup · no API key** inside the Drive dialog, enter your own client ID, and save. This stores a per-browser/origin override; it is useful for development or a different Google Cloud project. End users of a preconfigured installation do not need to paste a client ID.
+The Google account dialog also stores its sign-in method in browser storage. If
+that storage is unavailable, the dialog warns that the method or a locally
+entered client ID may reset after reload. A failed client ID save is reported,
+and the new ID is not applied until it can be saved.
 
-Direct `file://` pages and arbitrary embedded/custom Tauri origins are not supported for Google sign-in. Use the normal browser deployment on an authorized HTTP localhost or HTTPS origin; Google's secure-browser policy can reject embedded authentication.
+Direct `file://` pages and embedded browser origins are not supported for Google sign-in. Use an authorized HTTP localhost or HTTPS origin; Google's secure-browser policy can reject embedded authentication.
 
 ## Choose the access Google should confirm
 
 | Access | Scope and behavior |
 | --- | --- |
-| **Files created by or shared with this suite** | Default, including migrated configurations. Requests `drive.file`. Create folders/files, reopen app-created files, and access individual files already authorized to this app. It does not list the whole Drive. No API key is needed for these operations. |
+| **Files created by or shared with this client** | Default, including migrated configurations. Requests `drive.file`. Create folders/files, reopen client-created files, and access individual files already authorized to this client. It does not list the whole Drive. No API key is needed for these operations. |
 | **All Drive files · read and write** | Requests Google's full `drive` scope after you explicitly select it, save settings, and approve it through Google. The built-in browser can load existing accessible files/folders, traverse subfolders and save/replace files without Google Picker or an API key. |
 
 Full Drive scope also grants deletion permission at Google, although this UI has **no remote-delete action**. Google or your organization may require verification or administrator approval for this broader scope. For personal testing, configure your own OAuth project/test users. App code cannot bypass Google's consent, verification or organizational restrictions.
@@ -36,10 +40,10 @@ To change access, open setup, select the access level, save, and reconnect. The 
 
 ## Load and browse without an API key
 
-1. Use the app's normal Open/Import/Insert/Attach control and choose **Google Drive**.
+1. Use the browser client's normal file source control and choose **Google Drive**.
 2. Click **Connect with Google** and approve the requested access. If you need existing files that are not listed in file-scoped mode, select **All Drive files** in setup, save, and reconnect.
 3. Navigate folders in the built-in browser, use **Up**, and use **Load more** for additional pages. **Open Drive link / ID** opens an accessible Google Drive/Docs file or folder by its usual link or ID, without a Picker API key. A link does not itself grant access.
-4. Select a compatible file and click **Load selected**. A folder importer offers **Load this folder**, including recursively accessible files and relative paths. The app's normal validation, size limits, review, model-scope selection and Undo behavior remain in force.
+4. Select a compatible file and click **Load selected**. A folder reader offers **Load this folder**, including recursively accessible files and relative paths. The client’s normal validation, size limits, review and recovery behavior remain in force.
 
 My Drive is the default root. Shared folders/drives may require opening their link/ID and appropriate Google permissions. Unsupported URLs, file IDs, and unsafe or duplicate folder paths are rejected.
 
@@ -96,12 +100,6 @@ BASE_URL=http://127.0.0.1:8000 node shared-suite/google-drive-browser-test.cjs
 
 Tests use mocked Google authorization/Drive/Picker endpoints. They exercise API-key-free consent, scopes, existing-file loading by link, binary project ZIP creation/replacement, token expiry, all sixteen app integrations, optional Picker, and an installation-wide client ID requiring no user configuration. Live Google consent still requires your registered project and account.
 
-## Shared whiteboards in colabriX
-
-[colabriX](../webapps/colabriX/README.md) adds multi-party whiteboard editing using a native Google document as a JSON data container. Enable **Google Docs API** alongside Google Drive API in the OAuth client's project. The browser uses the same memory-only consent token. Its bounded Docs adapter reads documents and writes with `writeControl.requiredRevisionId`; it does not expose access tokens to apps or send them to the suite server.
-
-Create a board in **Collaborate**, manage editor permissions through Google's own Share window, and copy the app link to collaborators. Existing-document access requires full Drive consent or an individual file-scoped grant plus actual Google sharing permission. Boards poll every four seconds, merge object fields and retain local edits when writes fail. See the app guide for conflict handling, recovery and the 900,000-character shared-document limit. The normal Drive file Save/Replace operation is separate from this revision-checked collaboration protocol.
-
 ## Google account sign-in
 
 The desktop and Drive dialog now offer **Google account**, with the official GIS sign-in button and optional One Tap. Account sign-in and Drive file authorization are separate. Sign-in does not grant Drive scopes; signing out of the app does not revoke a Drive connection. Both flows share the public OAuth client ID. See [Google sign-in configuration](../docs/GOOGLE-SIGN-IN.md), including the optional official server verifier dependency.
@@ -118,14 +116,12 @@ The Drive browser lets you choose a destination folder and create a new file, or
 
 ### Google Docs, Sheets and Slides
 
-| App | Open from Drive | Save native Google file |
-| --- | --- | --- |
-| textiX | **Open Google Docs** | Export format **Google Docs · Drive**, then **Export** |
-| sheetiX | **Open Google Sheets** | Export format **Google Sheets · Drive**, then **Export** |
-| presentiX | **Open Google Slides** | **Save Google Slides** |
+Clients with office-format readers and exporters can use Google Drive conversion
+for Docs, Sheets and Slides. The Drive API exports those native formats as
+DOCX, XLSX or PPTX for the matching client reader. When saving, the client
+generates the office format and the Drive upload API converts it to the native
+Google format. Project archives remain project archives.
 
-Choose the document in the Drive browser, or paste its Google Docs/Sheets/Slides link with **Open Drive link / ID**. Google exports the native document as DOCX, XLSX or PPTX for the app importer. When saving, the app generates that office format and the Drive upload API converts it to the matching native Google format. You can also select that format in the Drive save dialog when exporting an office file. Project ZIP exports remain project ZIPs.
-
-Native Google files live on Drive; local and virtual-disk copies use the corresponding office formats. This is import/export, with explicit saves, rather than live Google collaborative editing. Google conversion and each editor's importer/exporter can simplify layout, formulas, animations and Google-specific features; check import warnings and keep originals for complex documents. Existing app size, sheet and slide limits still apply. Drive API and the existing Google authorization are required; these conversions do not require separate Docs/Sheets/Slides API clients.
+Native Google files live on Drive; local and virtual-disk copies use the corresponding office formats. This is import/export, with explicit saves, rather than live Google collaborative editing. Google conversion and a client's importer/exporter can simplify layout, formulas, animations and Google-specific features; check import warnings and keep originals for complex documents. Host-specific document, workbook and presentation limits still apply. Drive API and the existing Google authorization are required; these conversions do not require separate Docs/Sheets/Slides API clients.
 
 Browser round-trip checks with mocked Google APIs: `BASE_URL=http://127.0.0.1:8031 node shared-suite/google-workspace-browser-test.cjs`.

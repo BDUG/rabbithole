@@ -1,0 +1,16 @@
+{
+  "format": "rabbithole-profile-recipe/v1",
+  "id": "feature-delivery",
+  "name": "Feature Delivery",
+  "description": "Scoped feature implementation with explicit acceptance evidence and review.",
+  "profiles": {
+    "resource": "feature-delivery",
+    "workflow": "feature-delivery",
+    "agentConfiguration": "feature-delivery",
+    "runtime": "standard-local"
+  },
+  "mcpServers": [
+    "suite-code-hosting",
+    "suite-task-trackers"
+  ]
+}

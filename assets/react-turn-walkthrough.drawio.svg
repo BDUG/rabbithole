@@ -50,7 +50,7 @@
 
   <!-- Veto loop back -->
   <path d="M 200 365 L 150 365 L 150 175 L 198 175" fill="none" stroke="#D97A16" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arr-orange)"/>
-  <text x="142" y="275" text-anchor="end" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#D97A16">approve: false</text>
+  <text x="142" y="275" text-anchor="end" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8A4F12">approve: false</text>
   <text x="142" y="290" text-anchor="end" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="10" fill="#626A73">repairHint</text>
 
   <line x1="510" y1="396" x2="510" y2="426" stroke="#343B43" stroke-width="1.6" marker-end="url(#arr)"/>

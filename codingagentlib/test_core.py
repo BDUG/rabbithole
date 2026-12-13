@@ -6,6 +6,8 @@ import threading
 import unittest
 from .python.core import create_agent, MemorySessionStore, replay
 from .python.extensions import mcp_tools, expose_mcp, delegation_tool
+from .python.conversation_search import search_conversation
+from .python.stream_loop_guard import StreamLoopGuard
 
 
 def response(r, status='done', **extra):
@@ -25,6 +27,55 @@ def fill(value, request):
 
 
 class CoreTests(unittest.TestCase):
+    def test_stream_loop_guard_shared_contract_and_sync_async_gating(self):
+        fixture=json.loads((Path(__file__).parent/'conformance/stream-loop-guard-v1.json').read_text())
+        for case in fixture['cases']:
+            guard=StreamLoopGuard();finding=None
+            for chunk in case['chunks']:
+                finding=guard.push(chunk) or finding
+                if finding:break
+            finding=finding or guard.finish()
+            self.assertEqual(finding['format'] if finding else None,fixture['format'] if case['expected'] else None,case['name'])
+            if case['expected']:
+                for key,value in case['expected'].items():self.assertEqual(finding[key],value,case['name'])
+        calls=[];closed=[]
+        tool=dict(name='echo',description='Echo',permission='read',parameters=dict(type='object'),execute=lambda args,context:calls.append(args) or args)
+        repeated='we must inspect files we must inspect files we must inspect files'
+        def model(request):
+            def stream():
+                try:
+                    payload=json.dumps(response(request,'act',action=dict(tool='echo',args={}),summary=repeated))
+                    yield payload[:40];yield payload[40:]
+                finally:closed.append('sync')
+            return stream()
+        sync=create_agent(model=model,tools=[tool]);self.assertEqual(sync.run('Reject repeated streamed output')['status'],'waiting')
+        self.assertEqual(calls,[]);self.assertEqual(len(closed),3);stream_error=next(event for event in sync.snapshot()['events'] if event['kind']=='error' and event['value']['error']['code']=='stream_loop_detected');self.assertEqual(stream_error['value']['error']['details']['finding']['format'],fixture['format'])
+        async def async_model(request):
+            async def stream():
+                try:
+                    payload=json.dumps(response(request,'act',action=dict(tool='echo',args={}),summary=repeated))
+                    yield payload[:40];yield payload[40:]
+                finally:closed.append('async')
+            return stream()
+        async_agent=create_agent(model=async_model,tools=[tool]);self.assertEqual(asyncio.run(async_agent.async_run('Reject repeated async streamed output'))['status'],'waiting')
+        self.assertEqual(calls,[]);self.assertEqual(closed.count('async'),3);async_error=next(event for event in async_agent.snapshot()['events'] if event['kind']=='error' and event['value']['error']['code']=='stream_loop_detected');self.assertEqual(async_error['value']['error']['details']['finding']['format'],fixture['format'])
+
+    def test_shared_bm25_conversation_search(self):
+        fixture=json.loads((Path(__file__).parent/'conformance/conversation-search-v1.json').read_text())
+        for case in fixture['cases']:
+            with self.subTest(query=case['query']):
+                hits=search_conversation(fixture['source'],case['query'])
+                hit=next(item for item in hits if item['source']==case['source'] and item['index']==case['index'])
+                self.assertEqual(hit['kind'],case['kind'])
+                self.assertGreater(hit['score'],0)
+                if case.get('redactSecret'):
+                    self.assertNotIn('ghp_abcdefghijklmnopqrstuvwxyz123456',hit['preview'])
+                    self.assertIn('[REDACTED]',hit['preview'])
+        with self.assertRaises(ValueError):
+            search_conversation(fixture['source'],'   ')
+        with self.assertRaises(ValueError):
+            search_conversation(fixture['source'],'search',limit=101)
+
     def test_observer_failure_is_not_repaired_as_a_model_response(self):
         calls=[]
         def observer(event):

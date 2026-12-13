@@ -89,14 +89,14 @@ async function handleUri(vscode,context,uri,canApply,hooks={}){
   if(!path.isAbsolute(filename)||path.basename(filename)!=='request.json'||!path.basename(directory).startsWith('tlal-configmanager-')||dir.isSymbolicLink()||file.isSymbolicLink()||!dir.isDirectory()||!file.isFile()||file.size>LIMIT||directory!==await fs.realpath(directory))return;
   if(process.platform!=='win32'&&(dir.uid!==process.getuid()||file.uid!==process.getuid()||(dir.mode&0o077)||(file.mode&0o077)))return;
   const request=JSON.parse(await fs.readFile(filename,'utf8'));
-  if(request.version!==1||request.token!==token||!['export','import','configure'].includes(request.action))return;
+  if(request.version!==1||request.token!==token||!['export','import','configure','mcp-start'].includes(request.action))return;
   trusted=true;if(!canApply())throw Error('Stop the active agent before configuration exchange');
-  let payload;if(request.action==='export')payload=await capture(vscode,context,request.secretKeys||[],hooks);else if(request.action==='configure')payload=await configure(vscode,context,request.payload.settings);else await restore(vscode,context,request.payload,hooks);
+  let payload;if(request.action==='export')payload=await capture(vscode,context,request.secretKeys||[],hooks);else if(request.action==='configure')payload=await configure(vscode,context,request.payload.settings);else if(request.action==='mcp-start'){if(typeof hooks.startMcpServers!=='function')throw Error('Recipe MCP startup is unavailable');payload=await hooks.startMcpServers(request.payload);}else await restore(vscode,context,request.payload,hooks);
   await writePrivate(path.join(directory,'response.json'),{ok:true,token,payload});
  }catch{if(trusted)await writePrivate(path.join(directory,'response.json'),{ok:false,token}).catch(()=>{});}
 }
-function register(vscode,context,{canApply=()=>true,captureExtensionData,validateExtensionData,applyExtensionData}={}){
- const hooks={captureExtensionData,validateExtensionData,applyExtensionData};
+function register(vscode,context,{canApply=()=>true,captureExtensionData,validateExtensionData,applyExtensionData,startMcpServers}={}){
+ const hooks={captureExtensionData,validateExtensionData,applyExtensionData,startMcpServers};
  if(vscode.window.registerUriHandler)context.subscriptions.push(vscode.window.registerUriHandler({handleUri:uri=>handleUri(vscode,context,uri,canApply,hooks)}));
  // Register every newly saved origin, including keys no longer referenced by settings.
  if(context.secrets.onDidChange)context.subscriptions.push(context.secrets.onDidChange(async event=>{

@@ -89,6 +89,7 @@ pub fn names() -> &'static [&'static str] {
         "stop_process",
         "changes",
         "read_history",
+        "read_tool_output",
         "read_project_memory",
         "memory_store",
         "memory_read",
@@ -141,6 +142,7 @@ pub fn description(name: &str) -> &str {
 "changes"=>"SHA-256 differences from initial session manifest. Reports added/modified/deleted files.",
 "read_project_memory"=>"Read approved project note snapshot, not policy or verification. args: id, offset? (characters), limit? (1..8000). Cannot switch projects.",
 "read_history"=>"Read full original event pages. args: offset?, limit?.",
+"read_tool_output"=>"Read a bounded page of the redacted JSON result from a successful tool call in this session. args: callId, offset? (Unicode character offset), limit? (1..2000).",
 "memory_store"=>"Store session-local finding. args: text, title?. Requires edits.",
 "memory_read"=>"Read finding. args: id, offset?, limit?.",
 "memory_list"=>"List session-local findings. args: offset?, limit?.",
@@ -184,7 +186,7 @@ pub fn description(name: &str) -> &str {
 "start_process"=>"Start an allowlisted interactive child process with piped stdin/stdout/stderr; returns processId.",
 "write_stdin"=>"Write input (or eof) to a running interactive process and read available stdout/stderr output.",
 "stop_process"=>"Terminate an interactive child process started by start_process.",
-"discover_tools"=>"Find available tool names, descriptions, and schemas by keywords or exact names.",
+"discover_tools"=>"Stage tool discovery: listGroups=true returns purpose groups; pass a group ID or focused query to load bounded current definitions. Read-only metadata; never executes or enables tools.",
 "scratchpad"=>"Manage session-scoped key/value working scratchpad (set, get, delete, list).",
 "memory_delete"=>"Delete one session memory document by id.",
 "skill_history"=>"Inspect revision history metadata for a workspace skill.",
@@ -1345,29 +1347,10 @@ pub(crate) fn execute(
             Ok(json!({"applied": true, "files": summary}))
         }
         "discover_tools" => {
-            let query = args
-                .get("query")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_lowercase();
-            let exact: Option<Vec<&str>> = args
-                .get("names")
-                .and_then(Value::as_array)
-                .map(|arr| arr.iter().filter_map(Value::as_str).collect());
             let mut found = vec![];
             for &tool_name in names() {
                 if let Some(provider) = rag_profile_tool_provider(tool_name) {
                     if !runtime.research_config["rag"]["profiles"][provider].is_object() {
-                        continue;
-                    }
-                }
-                if let Some(ref list) = exact {
-                    if !list.contains(&tool_name) {
-                        continue;
-                    }
-                } else if !query.is_empty() {
-                    let hay = format!("{} {}", tool_name, description(tool_name)).to_lowercase();
-                    if !hay.contains(&query) {
                         continue;
                     }
                 }
@@ -1378,7 +1361,7 @@ pub(crate) fn execute(
                     "parameters": schema(tool_name)
                 }));
             }
-            rows(found, args, "tools")
+            crate::tool_discovery::search(&found, args)
         }
         "delete_script" => {
             permission(runtime, id, "allowEdits")?;
@@ -1483,6 +1466,32 @@ pub(crate) fn execute(
             args,
             "events",
         ),
+        "read_tool_output" => {
+            let call_id = text(args, "callId")?;
+            let event = runtime.sessions[id]["events"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|event| {
+                    event["kind"] == "observation"
+                        && event["value"]["id"].as_str() == Some(call_id)
+                        && event["value"]["ok"] == true
+                })
+                .ok_or("Successful tool output is unavailable in this session")?;
+            let tool = event["value"]["tool"]
+                .as_str()
+                .ok_or("Invalid tool output receipt")?;
+            let offset =
+                usize::try_from(args["offset"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX);
+            let limit = args["limit"].as_u64().unwrap_or(1500) as usize;
+            crate::tool_output_context::page_tool_output(
+                &event["value"]["result"],
+                call_id,
+                tool,
+                offset,
+                limit,
+            )
+        }
         "memory_store" => {
             permission(runtime, id, "allowEdits")?;
             let key = ident();
@@ -2286,6 +2295,9 @@ pub fn schema(name: &str) -> Value {
         "read_command_output" => {
             json!({"type":"object","required":["jobId"],"properties":{"jobId":{"type":"string"},"stream":{"type":"string","enum":["stdout","stderr"]},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":32000}}})
         }
+        "read_tool_output" => {
+            json!({"type":"object","required":["callId"],"additionalProperties":false,"properties":{"callId":{"type":"string","minLength":1,"maxLength":200},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":2000}}})
+        }
         "read_file" => {
             json!({"type":"object","required":["path"],"properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":32000}}})
         }
@@ -2320,7 +2332,7 @@ pub fn schema(name: &str) -> Value {
             json!({"type":"object","required":["processId"],"properties":{"processId":{"type":"string"}}})
         }
         "discover_tools" => {
-            json!({"type":"object","properties":{"query":{"type":"string"},"names":{"type":"array","items":{"type":"string"}},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":200}}})
+            json!({"type":"object","additionalProperties":false,"properties":{"listGroups":{"type":"boolean"},"group":{"type":"string","maxLength":40},"query":{"type":"string","maxLength":4000},"names":{"type":"array","maxItems":20,"items":{"type":"string"}},"offset":{"type":"integer","minimum":0,"maximum":1000000},"limit":{"type":"integer","minimum":1,"maximum":20}}})
         }
         "scratchpad" => {
             json!({"type":"object","properties":{"action":{"type":"string","enum":["set","get","delete","list"]},"key":{"type":"string"},"value":{},"append":{"type":"boolean"}}})

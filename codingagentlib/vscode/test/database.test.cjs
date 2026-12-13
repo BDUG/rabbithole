@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as directory:
     server.serve_forever()
 `;
 test('native VS Code worker discovers SuiteDB, enforces permissions and persists vectors/edges over HTTP',{timeout:30000},async()=>{
-  const binary=process.env.SUITEDB_TEST_WORKER||path.join(root,'codingagentlib/rust/target/debug/codingagent-worker'+(process.platform==='win32'?'.exe':''));
+  const binary=process.env.SUITEDB_TEST_WORKER||path.join(root,'codingagentlib/vscode/bin/codingagent-worker'+(process.platform==='win32'?'.exe':''));
   const workspace=await fs.mkdtemp(path.join(os.tmpdir(),'suitedb-worker-'));
   const server=spawn(process.env.PYTHON||'python3',['-u','-c',fixture],{cwd:root,stdio:['ignore','pipe','pipe']});
   let stderr='';server.stderr.on('data',chunk=>stderr+=chunk);
@@ -81,7 +81,7 @@ test('native VS Code worker discovers SuiteDB, enforces permissions and persists
 
 
 test('native database transport accepts a valid maximum-size vector search response',{timeout:60000},async()=>{
- const binary=process.env.SUITEDB_TEST_WORKER||path.join(root,'codingagentlib/rust/target/debug/codingagent-worker'+(process.platform==='win32'?'.exe':''));
+ const binary=process.env.SUITEDB_TEST_WORKER||path.join(root,'codingagentlib/vscode/bin/codingagent-worker'+(process.platform==='win32'?'.exe':''));
  const workspace=await fs.mkdtemp(path.join(os.tmpdir(),'suitedb-large-'));let worker,errors='';
  const server=spawn(process.env.PYTHON||'python3',['-u','-c',fixture,'large',workspace],{cwd:root,stdio:['ignore','pipe','pipe']});
  server.stderr.on('data',chunk=>errors+=chunk);

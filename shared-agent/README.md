@@ -8,7 +8,9 @@ See [techniques, setup and remaining gaps](TECHNIQUES.md) for compiler navigatio
 
 Start with the [step-by-step walkthrough: from user input to updated workspace content](HOW-IT-WORKS.md) for the complete flow, destination choices, takeover review and an example execution trace.
 
-Every app's AI chat has two tabs: **Chat** and **Coding agent**. Open **AI chat** and select **Coding agent** to use the runtime. Switching tabs preserves chat drafts, coding goals and sessions; a running agent continues while you view Chat. Closing the chat hides the window; reopen Coding agent to inspect or stop the run. This mode runs an iterative Sense → Plan → Act → Observe → Verify loop against a real codebase on the machine hosting the suite server. Ordinary document chat remains available.
+A browser client can host **Chat** and **Coding agent** views side by side. Switching views can preserve chat drafts, coding goals and sessions while a run continues. The coding-agent view runs an iterative Sense → Plan → Act → Observe → Verify loop against a real codebase on the machine hosting the server. Ordinary document chat remains available.
+When `shared-agent/ui.js` is loaded as an external script, it loads `agent.css`
+beside itself and the media and input-conversion stylesheets from `../shared-ai/`.
 
 ## Start locally
 
@@ -22,7 +24,7 @@ python3 server/server.py \
   --agent-allow-command git
 ```
 
-Open `http://localhost:8000/webapps/codeiX/` (or another suite app). Configure a model through the desktop AI provider settings. Select the Coding agent tab, check its workspace and allowed executables, enter a goal, select edit/command permissions and start. For example: “Inspect this project, fix the incorrect addition function, create a reusable verification script and run it before and after the fix.”
+Open the browser client served from the configured static root. Configure a model through the relay's `/relay` page. In the Coding agent view, check the workspace and allowed executables, enter a goal, select edit/command permissions and start. For example: “Inspect this project, fix the incorrect addition function, create a reusable verification script and run it before and after the fix.”
 
 Normal server startup enables the repository workspace and installed Python, Node.js, npm and Git commands. Use `--agent-workspace` to select another directory. Repeated `--agent-allow-command` flags replace the default executable list. Use `--agent-no-commands` for file tools only, or `--disable-agent` to disable the runtime entirely. The runtime API requires the hosting server's own local HTTP origin and a request header; remote-hosted frontends cannot execute local commands through it. The AI provider relay can be configured separately.
 
@@ -34,7 +36,7 @@ Tools list/search/read files, create/edit/delete text files, maintain working sc
 
 The step budget pauses rather than discarding progress. Continue, stop, answer a question, send follow-up instructions or load an existing session. Stop cancels the client loop and active command process group. Restarted server sessions load paused. Session audit logs, scripts, recovery copies and full command output persist beneath `<workspace>/.suite-agent/sessions/`; exclude this private directory from version control. Command output previews are paged, with full retained logs accessible through Read full command output. Download run log exports the session record and agent protocol.
 
-File-tool edits are immediately applied to disk. Restore file-tool backup recovers the original file or removes a newly created file. Command side effects have no automatic rollback. codeiX offers Apply changed files to current project and a separate Review changed files flow to synchronize workspace edits into its browser project. These actions do not defer or undo earlier disk edits. Native document changes can also be applied directly as described below.
+File-tool edits are immediately applied to disk. Restore file-tool backup recovers the original file or removes a newly created file. Command side effects have no automatic rollback. A code-editor client may offer separate Apply and Review actions to synchronize workspace changes into its browser project. These actions do not defer or undo earlier disk edits. Native document changes can also be applied directly as described below.
 
 ## Execution boundary
 
@@ -226,21 +228,19 @@ The panel reports request/result page progress for the current planning step. **
 
 Both tabs share one resizable shell and saved size for each app. Drag the **top-left corner** to resize a floating window in both dimensions or the **left-edge handle** to adjust width. Focus a handle and use arrow keys; Shift uses larger increments. **Expand / Restore** and **Reset size** are available in the header. Sizes are clamped to the current viewport so the controls stay reachable on mobile.
 
-In codeiX, the left-edge handle resizes the docked column. **Float** enables two-dimensional resizing; **Dock** returns it to the editor layout. Resizing and switching tabs preserve the active conversation and agent run.
-
 Verification: `node shared-agent/context-test.cjs`, `node shared-agent/context-paging-browser-test.cjs`, `node shared-agent/window-browser-test.cjs`, and `python3 -m unittest server.agent_context_test server.agent_checks_test server.agent_runtime_test server.agent_memory_test server.agent_skills_test`. The browser tests exercise chunked original-document archiving, reference retrieval, multi-page Unicode results, cancellation before an incomplete write, request/result downloads, and resizing on desktop/mobile.
 
 ### Direct application and result downloads
 
-**Apply directly to current project** is enabled for new runs. It requires **Include app context** and file edits. The agent uses `read_current_project` to refresh the open document and `apply_project` to submit a validated update. Native apps use their own document validators and application path; codeiX accepts file changes or a complete project. Browser documents are separate from the relay workspace. A session from another app cannot edit the current app; start a new run there.
+**Apply directly to current project** is enabled for new runs. It requires **Include app context** and file edits. The agent uses `read_current_project` to refresh the open document and `apply_project` to submit a validated update. Each host client supplies its own document validator and application path. Browser documents are separate from the relay workspace. A session is scoped to the client and project context in which it was started.
 
-Updates reject stale snapshots and intervening user edits. **Undo project edit** restores the previous document if no newer edits have occurred. Recorded call IDs and application receipts prevent replay after a lost response. These observations report browser-editor application, not independent server verification. Commands still operate in the relay workspace. In codeiX, **Apply changed files to current project** explicitly copies workspace changes into the editor, with Undo; **Review changed files** remains available.
+Updates reject stale snapshots and intervening user edits. **Undo project edit** restores the previous document if no newer edits have occurred. Recorded call IDs and application receipts prevent replay after a lost response. These observations report browser-editor application, not independent server verification. Commands still operate in the relay workspace. A code-editor client may also provide explicit workspace-file synchronization and review actions.
 
-**Download result ZIP** refreshes the current browser snapshot, including after completion. `project/<app>.json` contains that document; codeiX additionally includes `project/files/` source files. `changes/` contains relay workspace changes. Downloads respect the suite export destination. Missing optional recovery originals or skill revisions produce manifest warnings instead of failing the entire package. Invalid server responses produce an actionable error rather than a corrupt ZIP. Update and restart `server/server.py` when using the new browser bridge endpoints.
+**Download result ZIP** refreshes the current browser snapshot, including after completion. `project/<client-document>.json` contains that document; a code-editor client may also include project source files. `changes/` contains relay workspace changes. Downloads respect the configured export destination. Missing optional recovery originals or skill revisions produce manifest warnings instead of failing the entire package. Invalid server responses produce an actionable error rather than a corrupt ZIP. Update and restart `server/server.py` when using the browser bridge endpoints.
 
 ### Automatic response repair
 
-Chat (including codeiX) automatically makes up to two repair requests when JSON, proposal identifiers or native document validation fail. Each repair includes the original request and schemas, rejected output and exact validation error. Chat proposals still require review before application. The coding-agent loop supplies explicit repair metadata and retains rejected output in session feedback, including after reload; its existing three-invalid-plan stop remains in place. Repairs use the normal paging transport and Stop control. Transport/provider failures are not retried as response repairs.
+Shared AI chat can make up to two repair requests when JSON, proposal identifiers or native document validation fail. Each repair includes the original request and schemas, rejected output and exact validation error. Chat proposals still require review before application. The coding-agent loop supplies explicit repair metadata and retains rejected output in session feedback, including after reload; its existing three-invalid-plan stop remains in place. Repairs use the normal paging transport and Stop control. Transport/provider failures are not retried as response repairs.
 
 A repair never bypasses permissions, stale-edit guards, schema validation or completion evidence checks. Persistent failures remain visible and leave the document unchanged. Questions and valid text answers do not trigger repair merely because they contain no edit. Rejected outputs may contain project data and are retained in the run log/package; review before sharing.
 
@@ -266,15 +266,17 @@ Suggested **Next steps** in native app chat have **Use as follow-up** buttons. T
 
 ### Task presets, questions and structured handoffs
 
-Open **Task presets and handoff** in the coding-agent tools. Built-in investigation, implementation, review, refactoring and continuation presets append editable instructions to the goal. **Save goal as preset** stores a named custom preset in this browser, shared across suite apps. A saved preset with the same name is replaced. Export/import saved presets as `suite-agent-presets/v1` JSON from local or virtual disk; imports merge by name and replace matching saved names. Built-ins cannot be deleted. Presets never change run permissions, call a model or execute tools. Saved prompts and exports can contain your task text; edit them before reuse.
+Open **Task presets and handoff** in the coding-agent tools. Built-in investigation, implementation, review, refactoring and continuation presets append editable instructions to the goal. **Save goal as preset** stores a named custom preset in this browser, shared across suite apps. Replacing a same-named preset asks for confirmation. Export/import saved presets as `suite-agent-presets/v1` JSON from local or virtual disk; imports merge by name and ask before replacing matching saved names. Deleting a saved preset also asks for confirmation; built-ins cannot be deleted. Presets never change run permissions, call a model or execute tools. Saved prompts and exports can contain your task text; edit them before reuse.
+
+The **Agent** selector applies a saved permission and context profile to the next run. Open **Agents** in the agent library to create or edit profiles, add optional role/instruction guidance, or export the saved list. **Import JSON (replace profiles)** validates the exported profile array and asks before replacing the browser's saved list; imports are blocked while a run or context refresh is active. Unsaved editor changes are not included in exports. **Insert profile guidance** adds the selected role and instructions to the editable goal without sending them.
 
 An unanswered agent question appears beside the goal even after loading a session. **Apply default resolution** (or **Break cycle & change approach** when a repeating action cycle is detected) drafts an evidence-based resolution with one click to break repeating loops or unblock denied actions without guessing. **Draft an answer** preserves your typed instructions, pre-filling the question and recommended resolution for manual adjustment. Review it and explicitly send/resume. A recorded follow-up clears the pending question; the existing paused-run behavior remains unchanged.
 
-**Download handoff Markdown/JSON** reads the current session and exports its goal, follow-ups, task statuses, pending question, observation-derived recommendation, command exit results and historical failures. The JSON format is `suite-agent-handoff/v1`. Completion verification statements are labeled model-reported. Failures are historical and may have been resolved; task completion is not independent certification. Exports are point-in-time snapshots and do not stop an active run. They exclude raw source, full command logs and provider configuration; use **Download result ZIP** for full artifacts. Review the current project and evidence before continuing work elsewhere.
+**Download handoff Markdown/JSON** reads the current session and exports its goal, follow-ups, task statuses, pending question, observation-derived recommendation, command outcomes (including timeouts and cancellations without an exit code) and historical failures. The JSON format is `suite-agent-handoff/v1`. Completion verification statements are labeled model-reported. Failures are historical and may have been resolved; task completion is not independent certification. Exports are point-in-time snapshots and do not stop an active run. They exclude raw source, full command logs and provider configuration; use **Download result ZIP** for full artifacts. Review the current project and evidence before continuing work elsewhere.
 
 ### Import and reconcile a handoff
 
-**Import handoff** in Task presets and handoff accepts `suite-agent-handoff/v1` JSON from local or virtual disk. It validates source identifiers, task statuses and unique IDs, command-result types and text fields before changing the reference preview. Invalid imports preserve the previous reference and goal. The preview identifies source and current app/workspace; cross-app handoffs are allowed as historical reference. Loading never switches the workspace, loads the source session, changes permissions, injects observations or applies archived edits.
+**Import handoff** in Task presets and handoff accepts `suite-agent-handoff/v1` JSON from local or virtual disk. It validates source identifiers, task statuses and unique IDs, command-result types (including a missing exit code only when timeout or cancellation is recorded) and text fields before changing the reference preview. Invalid imports preserve the previous reference and goal. The preview identifies source and current app/workspace; cross-app handoffs are allowed as historical reference. Loading never switches the workspace, loads the source session, changes permissions, injects observations or applies archived edits.
 
 **Draft continuation from handoff** appends an editable request with normalized historical data to your existing goal. It instructs the agent to inspect the current project, resolve target ambiguity and reverify prior results. Nothing is sent until you explicitly start, resume or send instructions. Unknown fields and executable arguments in imported metadata are discarded. Imported results do not satisfy current-run verification requirements.
 
@@ -332,6 +334,8 @@ The workflow manager also offers **Revision history** (paged), **Compare revisio
 **Fill input defaults** preserves values already entered. **Validate & check permissions** checks the draft schema, input types/defaults, edit/command permissions, and static executable names without running steps or changing files. A passing report is not a dry run: dynamic arguments, file paths, expected hashes, installed programs and actual outcomes remain runtime checks. The corresponding agent tools are `workflow_history`, `workflow_compare`, and `workflow_preflight`. Paused execution entries offer **Draft continuation**, which asks the agent to inspect saved results and continue that execution rather than replay completed steps.
 
 Skills, reusable workflows and local tools now live in a separate resizable management window opened from **Agent tools** in the coding-agent header. Its tabs support arrow-key navigation, Escape closes the window, and editing preserves the main chat/run state. Local tools include session working scripts and the allowlisted manual terminal. Workflow reuse drafts close the manager and return focus to the goal field. Workspace change review is in **Agent tools → Files & results**; final apply/merge buttons are highlighted, with the existing validation and Undo behavior unchanged.
+
+**Agent workflow designer** opens a separate visual workflow designer. It can compose Agent roles, pinned Skills, native Tools and MCP server/tool references, then place a design prompt in the unsent goal field for the Coding Agent to refine. The user reviews and sends that prompt. Agent/MCP compositions are stored as local drafts or exported as resource profiles for Configurator recipes; they are not executable `suite-tool-workflow` records. The export contains no MCP connection credentials. See the [Client workflow designer guide](../shared-suite/skill-flow/README.md).
 
 
 ### Reliable coding-agent paging and partial recovery
@@ -415,7 +419,7 @@ the current ledger. `node shared-agent/brief-test.cjs` covers its contract.
 The run’s `reviewProjectEdits` policy persists in its saved session and survives
 resume. Reviewed applications recheck the latest instructions, session state and
 current document before changing it. Receipt recovery does not replay an applied
-edit. Explicit codeiX workspace-file synchronization follows the same policy.
+edit. Explicit workspace-file synchronization follows the same policy.
 Review mode applies to each takeover into the open project; it does not defer
 or undo runtime filesystem edits or command effects. Required structural/schema
 checks and acceptance rules are never disabled by this choice.
@@ -480,7 +484,7 @@ Checks: `python3 -m unittest server.agent_review_test` and `node shared-agent/in
 
 ## Optional request / response log
 
-Expand **Request / response log** (inside the coding agent's Live trace panel, or below the shelliX conversation), then enable **Record agent requests and responses** before running. Download the JSON log at any time; **Clear log** discards it, including pending captures. Turning recording off retains captured entries and lets pending captures finish. Reloading discards the in-memory log and resets recording to off.
+Expand **Request / response log** inside the coding agent's Live trace panel, then enable **Record agent requests and responses** before running. Download the JSON log at any time; **Clear log** discards it, including pending captures. Turning recording off retains captured entries and lets pending captures finish. Reloading discards the in-memory log and resets recording to off.
 
 The log records agent browser HTTP requests/replies and agent-runtime requests/results, with session IDs, timestamps, durations, HTTP status, sanitized headers and transport errors. Invalid JSON and failed replies are retained for diagnosis. Binary downloads record metadata rather than file bytes. The shared coding agent captures each actual request/result page. When recording is enabled, `/api/chat` requests opt into relay/provider tracing: the response includes `httpTrace` with the actual augmented provider request and raw provider response, including errors and invalid JSON. Update/restart the relay to use this capability. Captures begin when enabled; earlier exchanges are not reconstructed. There is no automatic upload or browser-storage persistence.
 
@@ -617,6 +621,6 @@ Python-runtime sessions now serialize guarded file mutations so competing edits 
 
 The main panel keeps the goal, attachment picker/chips, permission summary, applicable run controls and current status visible. **Input options**, **Live trace** and **Filter activity** start folded. No empty task checklist is shown; a real checklist appears when the agent supplies tasks. Technical tool receipts show a short outcome and an **Inspect** disclosure with the complete underlying data. Questions and recovery notices remain directly accessible.
 
-Use **Agent tools → Run setup** for workspace/runtime details, saved sessions and run history, focus mode, permissions, verification and execution checkpoints. **Files & results** contains intermediate-file browsing, the run-file inspector and exports. Selected attachments remain visible outside advanced input settings. codeiX opens directly into its coding agent, with no redundant Chat-mode selector.
+Use **Agent tools → Run setup** for workspace/runtime details, saved sessions and run history, focus mode, permissions, verification and execution checkpoints. **Files & results** contains intermediate-file browsing, the run-file inspector and exports. Selected attachments remain visible outside advanced input settings.
 
 These layout changes do not enable commands or start a run. Source inspection, permissions, approval flows, acceptance checks, interruption, trace capture and complete raw payload inspection keep their existing behavior.

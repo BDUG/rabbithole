@@ -28,12 +28,11 @@ class ResourceManagerViewProvider {
           .catch(error => this.post({ kind: 'error', text: String(error?.message || error) }));
         return;
       }
-      Promise.resolve(this.onMessage(message)).then(result => {
-        this.post({ kind: 'actionComplete', command: message?.command, category: message?.category, id: message?.id, url: message?.url, candidateId: message?.candidateId, search: message?.search, append: message?.append === true, result });
-        if (!['discoverResourceSource', 'fetchResourceCandidate'].includes(message?.command)) return this.refresh();
-        return undefined;
+      Promise.resolve(this.onMessage(message)).then(async result => {
+        if (!['discoverResourceSource', 'fetchResourceCandidate'].includes(message?.command)) await this.refresh();
+        this.post({ kind: 'actionComplete', command: message?.command, category: message?.category, id: message?.id, name: message?.name, source: message?.source, enabled: message?.enabled, url: message?.url, candidateId: message?.candidateId, search: message?.search, append: message?.append === true, result });
       }).catch(error => {
-        this.post({ kind: 'error', command: message?.command, text: String(error?.message || error) });
+        this.post({ kind: 'error', command: message?.command, id: message?.id, text: String(error?.message || error) });
       });
     });
     view.onDidDispose(() => {
@@ -59,15 +58,15 @@ class ResourceManagerViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${media('resource-manager.css')}"><title>Agent Resources</title></head>
 <body>
-<nav id="view-tabs" class="view-tabs" role="tablist" aria-label="Agent Resources sections">
-  <button id="view-tab-resources" type="button" role="tab" aria-controls="resource-manager-panel" aria-selected="true" tabindex="0" data-view-section="resources">Resources</button>
-  <button id="view-tab-workflow" type="button" role="tab" aria-selected="false" tabindex="-1" data-view-section="workflow">Workflow Designer</button>
+<nav id="view-tabs" class="view-tabs" aria-label="Agent Resources sections">
+  <button id="view-tab-resources" type="button" aria-current="page" data-view-section="resources">Resources</button>
+  <button id="view-tab-workflow" type="button" data-view-section="workflow">Workflow Designer</button>
 </nav>
-<div id="resource-manager-panel" role="tabpanel" aria-labelledby="view-tab-resources" tabindex="0">
+<div id="resource-manager-panel">
 <main id="resource-manager">
   <header class="top">
     <div><div class="eyebrow">RABBIT HOLE · RESOURCES</div><h1>Agent resources</h1><p>Manage local resources, fetch public references and discover MCP servers.</p></div>
-    <div class="header-actions"><button id="open-global-file" class="quiet" type="button">Open global file</button><button id="refresh" class="icon-button" type="button" title="Refresh resources" aria-label="Refresh resources">↻</button></div>
+    <div class="header-actions"><button id="load-resource-profile" type="button">Load resource profile…</button><button id="save-resource-profile" type="button">Save resource profile…</button><button id="open-global-file" class="quiet" type="button">Open global file</button><button id="refresh" class="icon-button" type="button" title="Refresh resources" aria-label="Refresh resources">↻</button></div>
   </header>
   <p id="status" class="status" role="status" aria-live="polite">Loading resources…</p>
   <section class="profile-builder" aria-labelledby="profile-builder-title">
@@ -80,12 +79,17 @@ class ResourceManagerViewProvider {
     </form>
     <p id="profile-chat-status" class="profile-chat-status" role="status" aria-live="polite">Uses the configured Research &amp; RAG model with no tools. The generated profile is not saved until you review it.</p>
   </section>
+  <section class="ontology-editor" aria-labelledby="ontology-title">
+    <div class="ontology-heading"><div><h2 id="ontology-title">Agent ontology and term mapping</h2><p>Map preferred terms and aliases to stable concepts. Switch between a mind map and a compact list.</p></div><div class="ontology-actions"><select id="ontology-mode" aria-label="Ontology view mode"><option value="mindmap">Mind map</option><option value="list">List</option></select><button id="ontology-add" type="button">Add concept</button><button id="ontology-save" class="primary" type="button">Save ontology</button></div></div>
+    <div id="ontology-canvas" class="ontology-canvas" role="group" aria-label="Ontology concepts"></div>
+    <form id="ontology-term-form" class="ontology-term-form" hidden><label>Concept ID<input id="ontology-id" maxlength="100" required></label><label>Preferred term<input id="ontology-preferred" maxlength="160" required></label><label>Parent concept<select id="ontology-parent"><option value="">Top level</option></select></label><label>Aliases, comma separated<input id="ontology-aliases" maxlength="2000"></label><label>Definition<textarea id="ontology-definition" maxlength="2000" rows="2"></textarea></label><div><button id="ontology-apply" type="submit" class="primary">Apply concept</button><button id="ontology-cancel" type="button">Cancel</button><button id="ontology-delete" type="button" class="quiet">Delete</button></div></form>
+  </section>
   <nav id="tabs" class="tabs" role="tablist" aria-label="Resource categories">
     <button id="tab-all" type="button" role="tab" aria-controls="items" data-tab="all" aria-selected="true" tabindex="0">All</button>
-    <button id="tab-skills" type="button" role="tab" aria-controls="items" data-tab="skills" aria-selected="false" tabindex="-1">Skills</button>
-    <button id="tab-agents" type="button" role="tab" aria-controls="items" data-tab="agents" aria-selected="false" tabindex="-1">Agents</button>
-    <button id="tab-workflows" type="button" role="tab" aria-controls="items" data-tab="workflows" aria-selected="false" tabindex="-1">Workflows</button>
-    <button id="tab-mcp" type="button" role="tab" aria-controls="discovery" data-tab="mcp" aria-selected="false" tabindex="-1">MCP servers</button>
+    <button id="tab-skills" type="button" role="tab" aria-controls="items discovery" data-tab="skills" aria-selected="false" tabindex="-1">Skills</button>
+    <button id="tab-agents" type="button" role="tab" aria-controls="items discovery" data-tab="agents" aria-selected="false" tabindex="-1">Agents</button>
+    <button id="tab-workflows" type="button" role="tab" aria-controls="items discovery" data-tab="workflows" aria-selected="false" tabindex="-1">Workflows</button>
+    <button id="tab-mcp" type="button" role="tab" aria-controls="mcp-connections discovery" data-tab="mcp" aria-selected="false" tabindex="-1">MCP servers</button>
     <button id="tab-sources" type="button" role="tab" aria-controls="source-items" data-tab="sources" aria-selected="false" tabindex="-1">Sources</button>
     <button id="tab-tools" type="button" role="tab" aria-controls="items" data-tab="tools" aria-selected="false" tabindex="-1">Tools</button>
   </nav>
@@ -104,6 +108,8 @@ class ResourceManagerViewProvider {
       <button id="open-designer" type="button" hidden>Open visual designer</button>
     </div>
   </section>
+  <p id="filter-count" class="muted" hidden></p>
+  <p id="filter-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
   <section id="source-form-section" class="source-form-section" hidden aria-label="Add a source repository or file">
     <form id="source-form" class="source-form">
       <label>Category<select id="source-category"><option value="skills">Skills</option><option value="agents">Agents</option><option value="workflows">Workflows</option><option value="mcp">MCP servers</option></select></label>
@@ -114,10 +120,10 @@ class ResourceManagerViewProvider {
     <p class="muted">Skills, agents and workflows must come from GitHub repositories or direct resource files. Website pages are not imported as resources. MCP discovery can use public HTTPS APIs.</p>
   </section>
   <p id="scope-note" class="scope-note"></p>
-  <section id="mcp-connections" class="discovery" aria-label="Connected MCP servers" hidden></section>
-  <section id="discovery" class="discovery" aria-live="polite" hidden></section>
-  <section id="source-items" class="source-items" hidden></section>
-  <section id="items" class="items" role="tabpanel" tabindex="0" aria-labelledby="tab-skills" aria-live="polite"></section>
+  <section id="mcp-connections" class="discovery" role="tabpanel" tabindex="0" aria-labelledby="tab-mcp" hidden></section>
+  <section id="discovery" class="discovery" role="tabpanel" tabindex="0" aria-labelledby="tab-all" aria-live="polite" hidden></section>
+  <section id="source-items" class="source-items" role="tabpanel" tabindex="0" aria-labelledby="tab-sources" hidden></section>
+  <section id="items" class="items" role="tabpanel" tabindex="0" aria-labelledby="tab-all" aria-live="polite"></section>
 </main>
 </div><script nonce="${nonce}" src="${media('resource-manager.js')}"></script></body></html>`;
   }

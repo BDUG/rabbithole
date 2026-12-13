@@ -1,0 +1,110 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "bug-fix",
+  "name": "Bug Fix Agent",
+  "description": "Reproduce, diagnose, fix, and verify a reported defect.",
+  "ontology": {
+    "terms": []
+  },
+  "workflow": {
+    "name": "Bug fix",
+    "description": "Reproduce, diagnose, fix, and verify a reported defect.",
+    "stages": [
+      {
+        "id": "reproduce",
+        "name": "Reproduce",
+        "intent": "Compare expected and actual behavior using a repeatable case.",
+        "completionEvidence": "The defect reproduces or the missing evidence is stated."
+      },
+      {
+        "id": "diagnose",
+        "name": "Diagnose",
+        "intent": "Trace the failure through relevant implementation and tests.",
+        "completionEvidence": "A specific responsible cause is supported by code or runtime evidence."
+      },
+      {
+        "id": "fix",
+        "name": "Fix",
+        "intent": "Correct the responsible cause with a focused change.",
+        "completionEvidence": "The change addresses the cause without unrelated edits."
+      },
+      {
+        "id": "verify",
+        "name": "Verify",
+        "intent": "Repeat the original case and check nearby behavior.",
+        "completionEvidence": "Observed results and remaining gaps are recorded."
+      }
+    ],
+    "transitions": [
+      {
+        "from": "reproduce",
+        "to": "diagnose",
+        "when": "the preceding stage completion evidence is recorded"
+      },
+      {
+        "from": "diagnose",
+        "to": "fix",
+        "when": "the preceding stage completion evidence is recorded"
+      },
+      {
+        "from": "fix",
+        "to": "verify",
+        "when": "the preceding stage completion evidence is recorded"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "id": "rule-1",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Preserve the original failure case as the primary acceptance check.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    },
+    {
+      "id": "rule-2",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "Do not change unrelated behavior to make the reproduction pass.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    },
+    {
+      "id": "rule-3",
+      "strength": "must",
+      "scope": "all work",
+      "rule": "If the report cannot be reproduced, distinguish a hypothesis from a confirmed cause.",
+      "rationale": "Keep work bounded, reviewable, and evidence-based."
+    }
+  ],
+  "resources": {
+    "skills": [
+      "bug-reproduction",
+      "root-cause-fix",
+      "regression-check"
+    ],
+    "agents": [
+      "bug-triager",
+      "bug-fixer",
+      "bug-reviewer"
+    ],
+    "workflows": [
+      "bug-fix"
+    ],
+    "tools": [
+      "list_files",
+      "read_file",
+      "search_text",
+      "git_diff",
+      "write_file",
+      "apply_edits",
+      "run_command"
+    ]
+  },
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "worktreeManagement": {
+    "backend": "local"
+  }
+}

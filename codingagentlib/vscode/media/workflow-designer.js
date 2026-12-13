@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   const kinds = ['agent', 'skill', 'tool', 'reviewer'];
   const failureModes = ['stop', 'continue', 'retry'];
+  const MAX_WORKFLOW_STEPS = 100;
   const templates = {
     'implement-verify-review': {
       id: 'implement-verify-review', name: 'Implement, verify and review',
@@ -36,14 +37,13 @@
   let dirty = false;
   let inputError = '';
   let pendingSelection = null;
+  let loadPending = false;
   let savePending = false;
-  let statusText = 'Loading workflow resources…';
-  let statusError = false;
+  let deletePending = false;
+  let publishPending = false;
 
   function post(command, fields = {}) { vscode.postMessage({ command, ...fields }); }
   function setStatus(text, error = false) {
-    statusText = text;
-    statusError = error;
     $('status').textContent = text;
     $('status').classList.toggle('is-error', error);
   }
@@ -79,7 +79,7 @@
   }
   function graphN8nWorkflow(value) {
     checkPlainJson(value);
-    if (!Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > 100 || !value.connections || typeof value.connections !== 'object' || Array.isArray(value.connections)) throw Error('An n8n workflow needs a nodes array and a connections object.');
+    if (!Array.isArray(value.nodes) || value.nodes.length < 1 || value.nodes.length > MAX_WORKFLOW_STEPS || !value.connections || typeof value.connections !== 'object' || Array.isArray(value.connections)) throw Error(`An n8n workflow needs a nodes array of at most ${MAX_WORKFLOW_STEPS} steps and a connections object.`);
     const names = new Set(), nodeIds = new Set();
     for (const [index, node] of value.nodes.entries()) {
       if (!node || typeof node !== 'object' || Array.isArray(node) || typeof node.name !== 'string' || !node.name.trim() || node.name.length > 120 || typeof node.type !== 'string' || !node.type.trim() || node.type.length > 200 || !node.parameters || typeof node.parameters !== 'object' || Array.isArray(node.parameters)) throw Error(`n8n node ${index + 1} needs a name, type and parameters object.`);
@@ -88,8 +88,7 @@
       if (node.id !== undefined) { if (typeof node.id !== 'string' || !node.id || nodeIds.has(node.id)) throw Error(`n8n node ${index + 1} has an invalid or duplicate ID.`); nodeIds.add(node.id); }
       if (node.position !== undefined && (!Array.isArray(node.position) || node.position.length !== 2 || node.position.some(item => typeof item !== 'number' || !Number.isFinite(item)))) throw Error(`n8n node “${node.name}” has an invalid position.`);
     }
-    const idsByName = new Map(value.nodes.map((node, index) => [node.name, String(node.id || `n8n-node-${index + 1}`)]));
-    const nodes = value.nodes.map((node, index) => ({
+    const nodes = value.nodes.map(node => ({
       id: String(node.id || nextN8nNodeId()), kind: 'tool', ref: node.type,
       label: node.name, args: clone(node.parameters), dependsOn: [],
       _engineData: Object.fromEntries(Object.entries(node).filter(([key]) => !['type', 'parameters'].includes(key))),
@@ -249,7 +248,12 @@
     selectedNodeId = '';
     dirty = true;
     inputError = '';
+    savePending = false;
+    loadPending = false;
+    deletePending = false;
+    publishPending = false;
     editorView = 'table';
+    updateSaveLock();
     $('designer').hidden = false;
     syncFields();
     setStatus('New workflow draft. Add steps and save it to the global library.');
@@ -264,7 +268,8 @@
       ], remoteId: '', engineMetadata: { settings: {} },
       engineConnections: {}, connectionsDirty: false,
     };
-    origin = null; selectedNodeId = triggerId; dirty = true; inputError = ''; savePending = false; editorView = 'table';
+    origin = null; selectedNodeId = triggerId; dirty = true; inputError = ''; loadPending = false; savePending = false; deletePending = false; publishPending = false; editorView = 'table';
+    updateSaveLock();
     $('designer').hidden = false;
     syncFields();
     setStatus('New n8n workflow draft. Edit in the table or graph, then save locally or publish an inactive draft to n8n.');
@@ -276,7 +281,11 @@
     selectedNodeId = workflow.nodes[0]?.id || '';
     dirty = false;
     inputError = '';
+    loadPending = false;
     savePending = false;
+    deletePending = false;
+    publishPending = false;
+    updateSaveLock();
     $('designer').hidden = false;
     syncFields();
     setStatus(`Loaded “${workflow.name}”. Definitions are saved as inert resources; loading never runs a workflow.`);
@@ -322,17 +331,31 @@
     $('view-table').setAttribute('aria-pressed', String(editorView === 'table'));
     $('view-graph').setAttribute('aria-pressed', String(editorView === 'graph'));
   }
+  function selectNode(id) {
+    selectedNodeId = id;
+    for (const row of document.querySelectorAll('#workflow-rows tr[data-node-id]')) {
+      const selected = row.dataset.nodeId === id;
+      row.classList.toggle('is-selected', selected);
+      row.querySelector('.row-select')?.setAttribute('aria-pressed', String(selected));
+    }
+    for (const button of document.querySelectorAll('#graph-nodes .graph-node[data-node-id]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.nodeId === id));
+    }
+    renderInspector();
+    renderValidation();
+  }
   function renderTable() {
     const body = $('workflow-rows');
     if (!body) return;
     body.replaceChildren();
     for (const [index, node] of (workflow?.nodes || []).entries()) {
       const row = document.createElement('tr');
+      row.dataset.nodeId = node.id;
       row.classList.toggle('is-selected', node.id === selectedNodeId);
-      row.addEventListener('click', event => { if (event.target.closest('input,select,button')) return; selectedNodeId = node.id; renderTable(); renderGraph(); renderInspector(); });
+      row.addEventListener('click', event => { if (event.target.closest('input,select,button')) return; selectNode(node.id); });
       const selectCell = document.createElement('td');
       const select = document.createElement('button'); select.type = 'button'; select.className = 'row-select'; select.textContent = `Step ${index + 1}`; select.setAttribute('aria-pressed', String(node.id === selectedNodeId));
-      select.onclick = () => { selectedNodeId = node.id; renderTable(); renderGraph(); renderInspector(); };
+      select.onclick = () => selectNode(node.id);
       selectCell.append(select);
       const idCell = document.createElement('td');
       const id = document.createElement('input'); id.value = node.id; id.maxLength = 100; id.readOnly = workflow.engine === 'n8n'; id.setAttribute('aria-label', `ID for step ${index + 1}`);
@@ -342,15 +365,23 @@
         if (workflow.nodes.some(item => item !== node && item.id === nextId)) { id.value = node.id; setStatus(`Step ID “${nextId}” already exists.`, true); return; }
         const previousId = node.id;
         node.id = nextId;
-        workflow.nodes = workflow.nodes.map(item => ({ ...item, dependsOn: (item.dependsOn || []).map(dep => dep === previousId ? nextId : dep) }));
+        for (const item of workflow.nodes) {
+          item.dependsOn = (item.dependsOn || []).map(dep => dep === previousId ? nextId : dep);
+        }
         if (selectedNodeId === previousId) selectedNodeId = nextId;
-        setDirty(); renderTable(); renderGraph(); renderInspector();
+        id.value = nextId;
+        row.dataset.nodeId = nextId;
+        for (const input of document.querySelectorAll('#workflow-rows input[aria-label^="Dependencies for step"]')) {
+          const item = workflow.nodes.find(candidate => candidate.id === input.closest('tr')?.dataset.nodeId);
+          if (item) input.value = (item.dependsOn || []).join(', ');
+        }
+        setDirty(); renderGraph(); renderInspector();
       });
       idCell.append(id);
       const labelCell = document.createElement('td');
       const label = document.createElement('input'); label.value = node.label || ''; label.maxLength = 120; label.setAttribute('aria-label', `Label for step ${index + 1}`);
       label.addEventListener('input', () => { node.label = label.value; setDirty(); });
-      label.addEventListener('change', () => { renderTable(); renderGraph(); renderInspector(); }); labelCell.append(label);
+      label.addEventListener('change', () => { renderGraph(); renderInspector(); }); labelCell.append(label);
       const kindCell = document.createElement('td');
       if (workflow.engine === 'n8n') {
         const type = document.createElement('input'); type.value = node.ref || ''; type.maxLength = 200; type.setAttribute('aria-label', `n8n node type for step ${index + 1}`);
@@ -376,7 +407,8 @@
         const next = [...new Set(deps.value.split(',').map(value => value.trim()).filter(Boolean))];
         node.dependsOn = next;
         if (workflow.engine === 'n8n') workflow.connectionsDirty = true;
-        setDirty(); renderTable(); renderGraph(); renderInspector();
+        deps.value = next.join(', ');
+        setDirty(); renderGraph(); renderInspector();
       }); depsCell.append(deps);
       row.append(selectCell, idCell, labelCell, kindCell, refCell, depsCell);
       body.append(row);
@@ -394,7 +426,7 @@
     if (!idPattern.test(String(workflow.id || ''))) errors.push(origin?.source === 'workspace' ? 'Project workflow IDs must use 1–100 letters, numbers, underscores or hyphens.' : 'Workflow ID must use 1–100 letters, numbers, dots, underscores or hyphens.');
     if (!String(workflow.name || '').trim()) errors.push('Workflow name is required.');
     if (inputError) errors.push(inputError);
-    if (workflow.nodes.length > 100) errors.push('A workflow can contain at most 100 steps.');
+    if (workflow.nodes.length > MAX_WORKFLOW_STEPS) errors.push(`A workflow can contain at most ${MAX_WORKFLOW_STEPS} steps.`);
     const ids = new Set();
     for (const node of workflow.nodes) {
       if (!node || typeof node !== 'object' || !String(node.id || '').trim()) { errors.push('Every step needs an ID.'); continue; }
@@ -455,9 +487,26 @@
     const current = report();
     const error = current.errors[0];
     const warning = current.warnings[0];
-    target.textContent = error || warning || (dirty ? 'Unsaved changes.' : 'Workflow is valid.');
+    const errorCount = current.errors.length;
+    target.textContent = errorCount > 1
+      ? `${errorCount} validation issues. First: ${error}`
+      : error || warning || (dirty ? 'Unsaved changes.' : 'Workflow is valid.');
     target.classList.toggle('is-error', !!error);
     target.classList.toggle('is-warn', !error && !!warning);
+    const errorDetails = $('validation-details');
+    const errorList = $('validation-errors');
+    errorDetails.hidden = errorCount < 2;
+    if (errorCount >= 2) {
+      $('validation-details-summary').textContent = `Show all ${errorCount} validation issues`;
+      errorList.replaceChildren(...current.errors.map(message => {
+        const item = document.createElement('li');
+        item.textContent = message;
+        return item;
+      }));
+    } else {
+      errorDetails.open = false;
+      errorList.replaceChildren();
+    }
     $('save-workflow').disabled = savePending || !!error || !workflow?.nodes?.length;
     $('draft-workflow').disabled = !!error || !workflow?.nodes?.length || workflow?.engine === 'n8n';
     $('export-workflow').disabled = !!error || !workflow?.nodes?.length;
@@ -465,6 +514,22 @@
     $('run-relay-workflow').disabled = !!error || !!relayIssue || !workflow?.nodes?.length || workflow?.engine === 'n8n';
     $('run-relay-workflow').title = relayIssue || 'Run supported native tool steps through the local relay after explicit permission review.';
     $('publish-n8n-workflow').disabled = !!error || !workflow?.nodes?.length || workflow?.engine !== 'n8n';
+    const atStepLimit = (workflow?.nodes?.length || 0) >= MAX_WORKFLOW_STEPS;
+    const stepCount = `${workflow?.nodes?.length || 0}/${MAX_WORKFLOW_STEPS} steps`;
+    if ($('step-count').textContent !== stepCount) $('step-count').textContent = stepCount;
+    $('add-node').disabled = atStepLimit;
+    $('add-node').title = atStepLimit ? `Workflows can contain at most ${MAX_WORKFLOW_STEPS} steps.` : 'Add a step to this workflow.';
+    $('duplicate-node').disabled = atStepLimit || !selectedNodeId;
+    $('duplicate-node').title = atStepLimit ? `Workflows can contain at most ${MAX_WORKFLOW_STEPS} steps.` : 'Duplicate the selected step.';
+  }
+  function updateSaveLock() {
+    const locked = loadPending || savePending || deletePending || publishPending;
+    $('designer').inert = locked;
+    $('workflow-actions').inert = locked;
+    $('designer').setAttribute('aria-busy', String(locked));
+    $('workflow-actions').setAttribute('aria-busy', String(locked));
+    $('save-workflow').textContent = savePending ? 'Saving…' : publishPending ? 'Publishing…' : origin?.source === 'workspace' ? 'Save project workflow' : 'Save globally';
+    $('publish-n8n-workflow').textContent = publishPending ? 'Publishing…' : 'Publish to n8n';
   }
   function relayCapabilityError() {
     if (!workflow || workflow.engine === 'n8n') return 'Select a native Suite workflow.';
@@ -478,8 +543,9 @@
     const nodes = workflow?.nodes || [];
     const valid = report();
     const depth = new Map();
-    const byId = new Map(nodes.map(node => [node.id, node]));
-    for (const layer of valid.layers) for (const id of layer) depth.set(id, valid.layers.indexOf(layer));
+    for (const [layerIndex, layer] of valid.layers.entries()) {
+      for (const id of layer) depth.set(id, layerIndex);
+    }
     for (const node of nodes) if (!depth.has(node.id)) depth.set(node.id, 0);
     const grouped = new Map();
     for (const node of nodes) {
@@ -491,7 +557,7 @@
     for (const [column, group] of grouped) group.forEach((node, row) => positions.set(node.id, { x: 34 + column * 250, y: 30 + row * 116 }));
     const columns = Math.max(1, ...[...grouped.keys()].map(value => value + 1));
     const rows = Math.max(1, ...[...grouped.values()].map(group => group.length));
-    return { byId, positions, width: Math.max(760, 68 + columns * 250), height: Math.max(340, 60 + rows * 116) };
+    return { positions, width: Math.max(760, 68 + columns * 250), height: Math.max(340, 60 + rows * 116) };
   }
   function renderGraph() {
     const host = $('graph-nodes');
@@ -531,13 +597,14 @@
       const pos = view.positions.get(node.id);
       const card = document.createElement('button');
       card.type = 'button'; card.className = 'graph-node'; card.style.left = `${pos.x}px`; card.style.top = `${pos.y}px`;
+      card.dataset.nodeId = node.id;
       card.setAttribute('aria-pressed', String(node.id === selectedNodeId));
       card.setAttribute('aria-label', `${node.kind} step ${node.label || node.id}, target ${node.ref || 'unset'}, ${node.dependsOn?.length || 0} prerequisites`);
       const kind = document.createElement('span'); kind.className = 'node-kind'; kind.textContent = workflow.engine === 'n8n' ? 'n8n' : node.kind;
       const label = document.createElement('span'); label.className = 'node-label'; label.textContent = node.label || node.id;
       const ref = document.createElement('span'); ref.className = 'node-ref'; ref.textContent = node.ref || 'Choose a target';
       card.append(kind, label, ref);
-      card.addEventListener('click', () => { selectedNodeId = node.id; renderGraph(); renderInspector(); });
+      card.addEventListener('click', () => selectNode(node.id));
       host.append(card);
     }
   }
@@ -573,7 +640,7 @@
     dependencies.disabled = n8n && complexN8nConnections();
     $('dependencies-help').textContent = n8n && complexN8nConnections()
       ? 'This workflow has branched or typed n8n outputs. Its original connections stay intact; dependency editing is disabled to avoid flattening them.'
-      : 'Choose zero or more prerequisite steps. Parallel steps can share the same prerequisite.';
+      : 'Choose prerequisite steps; use Ctrl-click or Command-click on macOS to select more than one. Leave empty to let the step run without prerequisites.';
   }
   function updateNode(patch, { graph = true, inspector = true } = {}) {
     if (!workflow || !selectedNodeId) return;
@@ -591,6 +658,7 @@
   }
   function addNode(kind, ref, fields = {}) {
     if (!workflow) newWorkflow();
+    if (workflow.nodes.length >= MAX_WORKFLOW_STEPS) { setStatus(`Workflows can contain at most ${MAX_WORKFLOW_STEPS} steps.`, true); return; }
     const target = String(ref || '').trim();
     if (!target) { setStatus('Choose or enter a target before adding a step.', true); $('new-node-ref').focus(); return; }
     const prior = workflow.nodes.at(-1);
@@ -608,23 +676,47 @@
   function itemForKey(key) { return records.find(item => workflowKey(item) === key); }
   function requestLoad(item) {
     if (!item) return;
+    if (loadPending || deletePending) return;
+    if (savePending || publishPending) {
+      pendingSelection = {
+        id: item.id,
+        source: item.source,
+        path: item.path,
+        ...(typeof item.content === 'string' ? { content: item.content } : {}),
+        ...(item.contentOnly ? { contentOnly: true } : {}),
+        ...(item.source === 'global' ? { globalId: item.id } : {}),
+      };
+      setStatus(`This workflow will open when the current ${publishPending ? 'publish' : 'save'} finishes.`);
+      return;
+    }
     if (dirty && !globalThis.confirm('Discard unsaved workflow changes?')) { renderWorkflowPicker(); return; }
     $('workflow-picker').value = workflowKey(item);
+    loadPending = true;
+    updateSaveLock();
     setStatus(`Loading “${item.title || item.id}”…`);
-    if (item.source === 'global') post('loadVisualWorkflow', { id: item.id, globalId: item.id, expectedHash: item.expectedHash });
+    if (item.contentOnly) post('loadVisualWorkflow', { id: item.id, source: item.source, content: item.content });
+    else if (item.source === 'global') post('loadVisualWorkflow', { id: item.id, globalId: item.id, expectedHash: item.expectedHash });
     else if (item.source === 'workspace' && item.path) post('loadVisualWorkflow', { id: item.id, path: item.path, expectedHash: item.expectedHash });
     else post('loadVisualWorkflow', { id: item.id, source: item.source, content: item.content });
+  }
+  function openPendingSelection() {
+    if (!pendingSelection) return;
+    const selection = pendingSelection;
+    pendingSelection = null;
+    const match = records.find(item =>
+      selection.globalId && item.source === 'global' && item.id === selection.globalId
+      || selection.path && item.path === selection.path
+      || selection.id && item.id === selection.id && (!selection.source || item.source === selection.source));
+    if (match) requestLoad(match);
+    else if (selection.content) requestLoad({ ...selection, contentOnly: true });
+    else setStatus('That workflow is no longer available. Refresh the resource list and choose it again.', true);
   }
   function acceptState(nextState) {
     state = nextState || {};
     records = workflowRecordsFrom(state);
     renderTargets(); renderWorkflowPicker();
     if (pendingSelection) {
-      const selection = pendingSelection; pendingSelection = null;
-      const match = records.find(item => selection.globalId && item.source === 'global' && item.id === selection.globalId || selection.path && item.path === selection.path || selection.id && item.id === selection.id && (!selection.source || item.source === selection.source));
-      if (match) requestLoad(match);
-      else if (selection.content) post('loadVisualWorkflow', { id: selection.id, source: selection.source, content: selection.content });
-      else setStatus('That workflow is no longer available. Refresh the resource list and choose it again.', true);
+      openPendingSelection();
     } else if (!workflow && records.length) setStatus(`${records.length} saved workflow${records.length === 1 ? '' : 's'} available. Choose one or create a new workflow.`);
     else if (!records.length && !workflow) setStatus('No saved workflows yet. Create a workflow or open one from Agent Resources.');
   }
@@ -636,7 +728,7 @@
       try {
         const url = URL.createObjectURL(new Blob([JSON.stringify(n8nJson(), null, 2) + '\n'], { type: 'application/json' }));
         const link = document.createElement('a'); link.href = url; link.download = `${workflow.id || 'n8n-workflow'}.json`; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
         setStatus('Exported native n8n workflow JSON. Export does not publish or execute it.');
       } catch (error) { setStatus(error.message, true); }
       return;
@@ -653,11 +745,11 @@
     const output = { format: 'suite-tool-workflow/v2', id: workflow.id, name: workflow.name, description: workflow.description || '', inputs: workflow.inputs || {}, steps };
     const url = URL.createObjectURL(new Blob([JSON.stringify(output, null, 2) + '\n'], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = `${workflow.id || 'workflow'}.json`; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
     setStatus('Exported native suite-tool-workflow/v2 JSON.');
   }
   function save() {
-    if (!workflow || savePending) return;
+    if (!workflow || loadPending || savePending || deletePending || publishPending) return;
     const validation = report();
     if (validation.errors.length) { setStatus(validation.errors[0], true); return; }
     let clean;
@@ -666,7 +758,9 @@
         ? n8nJson({ resource: true })
         : { ...workflow, nodes: workflow.nodes.map(({ _rawArgs, _argsError, ...node }) => node) };
     } catch (error) { setStatus(error.message, true); return; }
-    savePending = true; renderValidation(); $('save-workflow').textContent = 'Saving…';
+    savePending = true;
+    updateSaveLock();
+    renderValidation();
     post('saveVisualWorkflow', { workflow: clean, ...(origin?.source === 'workspace' ? { path: origin.path, expectedHash: origin.expectedHash } : { globalId: origin?.source === 'global' ? origin.globalId : null, expectedHash: origin?.source === 'global' ? origin.expectedHash : null }) });
   }
 
@@ -675,9 +769,13 @@
     post('selectResourceSection', { section });
   });
   $('view-tabs').addEventListener('keydown', event => {
-    const active = document.querySelector('#view-tabs [aria-selected="true"]')?.dataset.viewSection || 'workflow';
+    const active = document.querySelector('#view-tabs [aria-current="page"]')?.dataset.viewSection || 'workflow';
     const index = viewSections.indexOf(active);
-    const next = event.key === 'ArrowRight' ? (index + 1) % viewSections.length : event.key === 'ArrowLeft' ? (index + viewSections.length - 1) % viewSections.length : -1;
+    const next = event.key === 'ArrowRight' ? (index + 1) % viewSections.length
+      : event.key === 'ArrowLeft' ? (index + viewSections.length - 1) % viewSections.length
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? viewSections.length - 1
+      : -1;
     if (next < 0) return;
     event.preventDefault();
     const section = viewSections[next];
@@ -722,6 +820,7 @@
   $('node-condition').addEventListener('input', event => updateNode({ condition: event.target.value }, { graph: false, inspector: false }));
   $('duplicate-node').addEventListener('click', () => {
     const source = workflow?.nodes?.find(node => node.id === selectedNodeId); if (!source) return;
+    if (workflow.nodes.length >= MAX_WORKFLOW_STEPS) { setStatus(`Workflows can contain at most ${MAX_WORKFLOW_STEPS} steps.`, true); return; }
     const copy = { ...clone(source), id: nextNodeId(), label: `${source.label || source.ref} (copy)`, dependsOn: [...(source.dependsOn || [])] };
     workflow.nodes.push(copy); selectedNodeId = copy.id; setDirty(); renderTable(); renderGraph(); renderInspector();
   });
@@ -738,19 +837,45 @@
     post('runRelayWorkflow', { workflow: { ...workflow, nodes: workflow.nodes.map(({ _rawArgs, _argsError, ...node }) => node) } });
   });
   $('publish-n8n-workflow').addEventListener('click', () => {
+    if (loadPending || publishPending || savePending || deletePending) return;
     if (workflow?.engine !== 'n8n') { setStatus('Select an n8n workflow first.', true); return; }
     const validation = report();
     if (validation.errors.length) { setStatus(validation.errors[0], true); return; }
     try {
+      publishPending = true;
+      updateSaveLock();
+      setStatus('Publishing workflow to n8n…');
       post('publishN8nWorkflow', {
         workflow: n8nJson({ resource: true }),
         origin: origin?.source === 'workspace' ? { source: 'workspace', path: origin.path, expectedHash: origin.expectedHash } : origin?.source === 'global' ? { source: 'global', globalId: origin.globalId, expectedHash: origin.expectedHash } : null,
       });
-    } catch (error) { setStatus(error.message, true); }
+    } catch (error) {
+      publishPending = false;
+      updateSaveLock();
+      setStatus(error.message, true);
+    }
   });
-  $('draft-workflow').addEventListener('click', () => { const validation = report(); if (validation.errors.length) { setStatus(validation.errors[0], true); return; } post('draftVisualWorkflow', { workflow: { ...workflow, nodes: workflow.nodes.map(({ _rawArgs, _argsError, ...node }) => node) } }); });
+  $('draft-workflow').addEventListener('click', () => {
+    const validation = report();
+    if (validation.errors.length) {
+      setStatus(validation.errors[0], true);
+      return;
+    }
+    const workflowForDraft = {
+      ...workflow,
+      nodes: workflow.nodes.map(({ _rawArgs, _argsError, ...node }) => node),
+    };
+    post('draftVisualWorkflow', { workflow: workflowForDraft });
+  });
   $('delete-workflow').addEventListener('click', () => {
-    if (!origin || !workflow) return;
+    if (!origin || !workflow || loadPending || savePending || deletePending || publishPending) return;
+    if (dirty && !globalThis.confirm(`Delete the saved workflow and discard your unsaved changes to “${workflow.name}”?`)) {
+      setStatus('Delete canceled. Your unsaved workflow changes are still open.');
+      return;
+    }
+    deletePending = true;
+    updateSaveLock();
+    setStatus(`Deleting “${workflow.name}”…`);
     post('deleteVisualWorkflow', { id: workflow.id, ...(origin.source === 'global' ? { globalId: origin.globalId, expectedHash: origin.expectedHash } : { path: origin.path, expectedHash: origin.expectedHash }) });
   });
   $('import-workflow').addEventListener('change', async event => {
@@ -779,18 +904,35 @@
     }
     if (message.kind === 'visualWorkflowLoaded' && message.workflow) {
       try { applyWorkflow(message.workflow, { source: message.source || 'workspace', path: message.path || null, globalId: message.globalId || null, expectedHash: message.expectedHash || null }); }
-      catch (error) { setStatus(error.message, true); }
+      catch (error) {
+        loadPending = false;
+        updateSaveLock();
+        renderWorkflowPicker();
+        setStatus(error.message, true);
+      }
       return;
     }
     if (message.kind === 'visualWorkflowSaved' && message.workflow) {
       try { applyWorkflow(message.workflow, { source: message.source || 'global', path: message.path || null, globalId: message.globalId || null, expectedHash: message.expectedHash || null }); setStatus(`Saved “${workflow.name}”. It is now available in the shared Agent Resources workflow library.`); }
-      catch (error) { setStatus(error.message, true); }
+      catch (error) {
+        savePending = false;
+        updateSaveLock();
+        renderValidation();
+        setStatus(error.message, true);
+      }
       return;
     }
     if (message.kind === 'visualWorkflowDeleted') {
       origin = null; dirty = false; newWorkflow(); setStatus('Workflow deleted. The editor is ready for another workflow.'); return;
     }
     if (message.kind === 'actionComplete' && message.command === 'draftVisualWorkflow') { setStatus('Prompt draft added to RabbitHole. Review it in the composer before starting a run.'); return; }
+    if (message.kind === 'actionComplete' && message.command === 'deleteVisualWorkflow') {
+      deletePending = false;
+      updateSaveLock();
+      if (message.result?.cancelled) setStatus('Workflow deletion canceled.');
+      else if (message.result?.deleted === false) setStatus('Workflow was not deleted. Refresh the library and try again.', true);
+      return;
+    }
     if (message.kind === 'actionComplete' && message.command === 'runRelayWorkflow') {
       const result = message.result || {};
       if (result.cancelled) { setStatus('Relay workflow run cancelled before execution.'); return; }
@@ -798,6 +940,8 @@
       return;
     }
     if (message.kind === 'actionComplete' && message.command === 'publishN8nWorkflow') {
+      publishPending = false;
+      updateSaveLock();
       const result = message.result || {};
       if (result.cancelled) { setStatus('n8n publish cancelled. No workflow was sent.'); return; }
       if (result.remoteId && workflow?.engine === 'n8n') {
@@ -810,8 +954,28 @@
       return;
     }
     if (message.kind === 'error') {
-      if (message.command === 'saveVisualWorkflow') { savePending = false; renderValidation(); }
+      if (message.command === 'loadVisualWorkflow') {
+        loadPending = false;
+        updateSaveLock();
+        renderWorkflowPicker();
+      }
+      if (message.command === 'deleteVisualWorkflow') {
+        deletePending = false;
+        updateSaveLock();
+      }
+      if (message.command === 'publishN8nWorkflow') {
+        publishPending = false;
+        updateSaveLock();
+      }
+      if (message.command === 'saveVisualWorkflow') {
+        savePending = false;
+        updateSaveLock();
+        renderValidation();
+      }
       setStatus(message.text || 'Workflow action failed.', true);
+      if (message.command === 'publishN8nWorkflow' || message.command === 'saveVisualWorkflow') {
+        openPendingSelection();
+      }
       return;
     }
   });

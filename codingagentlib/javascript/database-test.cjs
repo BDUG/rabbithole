@@ -26,7 +26,10 @@ const {DatabaseClient}=require('./database.js');
   for(const app of registry.window.SuiteApps){
     assert.ok(fs.readFileSync(path.join(root,'webapps',app.id,'index.html'),'utf8').includes('../codingagentlib/javascript/database.js'),app.id+' must load the database client');
   }
-  assert.match(fs.readFileSync(path.join(root,'shared-agent/ui.js'),'utf8'),/const PLAN_READS=new Set\(\['database_query'/);
+  assert.match(
+    fs.readFileSync(path.join(root, 'shared-agent/ui.js'), 'utf8'),
+    /const PLAN_ONLY_TOOLS = new Set\(\[\s*'database_query'/,
+  );
   console.log('SuiteDB app entry wiring: '+registry.window.SuiteApps.length+' registered apps');
   console.log('SuiteDB JavaScript: transport, HTTP errors, browser and export checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

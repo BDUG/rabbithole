@@ -1,6 +1,6 @@
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("../assets/fonts/Inter-Latin.woff2") format("woff2")}
 /* TLAL OS interface tokens. User documents, previews and canvas artwork retain their colors. */
-:root{--tlal-maroon:#8b1e3f;--tlal-orange:#d97a16;--tlal-blue:#3f6f98;--tlal-graphite:#343b43;--tlal-secondary:#626a73;--tlal-muted:#8b9299;--tlal-border:#d9dde1;--tlal-surface:#f5f6f7;--tlal-background:#fafafa;--tlal-white:#fff;--tlal-space-1:4px;--tlal-space-2:8px;--tlal-space-3:12px;--tlal-space-4:16px;--tlal-space-6:24px;--tlal-space-8:32px;--tlal-space-12:48px;--tlal-space-16:64px;--tlal-space-24:96px;--tlal-font:Inter,"Helvetica Neue",Arial,sans-serif;--line:var(--tlal-border);--purple:var(--tlal-maroon);--accent:var(--tlal-maroon);--muted:var(--tlal-secondary);color-scheme:light;font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif;color:var(--tlal-graphite);background:var(--tlal-background);font-variant-numeric:tabular-nums}
+:root{--tlal-maroon:#8b1e3f;--tlal-orange:#d97a16;--tlal-blue:#3f6f98;--tlal-graphite:#343b43;--tlal-secondary:#626a73;--tlal-muted:var(--tlal-secondary);--tlal-border:#d9dde1;--tlal-surface:#f5f6f7;--tlal-background:#fafafa;--tlal-white:#fff;--tlal-space-1:4px;--tlal-space-2:8px;--tlal-space-3:12px;--tlal-space-4:16px;--tlal-space-6:24px;--tlal-space-8:32px;--tlal-space-12:48px;--tlal-space-16:64px;--tlal-space-24:96px;--tlal-font:Inter,"Helvetica Neue",Arial,sans-serif;--line:var(--tlal-border);--purple:var(--tlal-maroon);--accent:var(--tlal-maroon);--muted:var(--tlal-secondary);color-scheme:light;font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif;color:var(--tlal-graphite);background:var(--tlal-background);font-variant-numeric:tabular-nums}
 body{font-family:var(--tlal-font);color:var(--tlal-graphite);background:var(--tlal-background);line-height:1.6}
 body :is(button,input,select,textarea){font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif}
 body button{border-color:var(--tlal-border);border-radius:8px;line-height:1.35;transition:background-color .12s,border-color .12s}
@@ -65,7 +65,6 @@ body .project-heading :is(h1,h1 span){color:var(--tlal-graphite)}body .project-h
 body .project-heading p{color:var(--tlal-secondary)}body .rail{background:var(--tlal-surface);border-color:var(--tlal-border)}
 body .modeling-setting{gap:8px;padding:8px;color:var(--tlal-secondary)}body .modeling-setting select{color:var(--tlal-graphite);border-color:var(--tlal-border)}
 @media(max-width:600px){body :is(#suite-disk-dialog,#suite-load-source,#suite-workspace,#ag-library-dialog,.sai-dialog){padding:16px}body .desktop-main{padding:24px 16px 80px}body .desktop-app{padding:16px;min-height:200px}body .desktop-disk-card{padding:24px}body #suite-tools{max-width:calc(100vw - 16px);flex-wrap:wrap}.desktop-main h1{font-size:36px}}
-@media(prefers-reduced-motion:reduce){body :is(button,.desktop-app,.sai-panel,dialog){transition:none;scroll-behavior:auto}}
 body :is(header,.toolbar,.panel-title,.panel-head,.tabs,.sai-panel,#suite-agent,#ag-library-dialog,.pg-panel,#suite-workspace,#suite-disk-dialog){font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif}
 body :is(.brand span,.logo span){color:var(--tlal-maroon)}
 body :is(.inspect-type,.hint,.subtitle,.status,.stats,.canvas-label,.canvas-subtitle,.ag-note,.sai-empty,.chat-empty,.sw-subtitle){color:var(--tlal-secondary)}
@@ -92,7 +91,7 @@ body :is(header,.toolbar,.sai-head,.ag-head,.sw-head) :is(button,label,select){f
 body :is(.brand small,.eyebrow,.desktop-eyebrow,.panel-name,.section-label){text-transform:none;letter-spacing:.04em}
 body :is(.sai-form,.sai-context,.ag-head,.sw-head,.sd-head){gap:8px}
 body :is(.sai-messages,.sai-files,.sw-panel,.ag-panel){font-variant-numeric:tabular-nums}
-@media(prefers-reduced-motion:reduce){body :is(.sai-launch,.pg-panel,.ag-event,progress){animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){html,html *,html *::before,html *::after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
 
 body :is(header,aside,.panel-title,.panel-head,.sai-panel,#suite-workspace,#suite-agent,#suite-skills) :is(h1,h2,h3){font-weight:600;line-height:1.25}
 
@@ -110,13 +109,27 @@ body :where(aside,dialog,.server-projects,#suite-agent,.sai-panel) summary{curso
 body :where(aside,dialog,.server-projects,#suite-agent,.sai-panel) summary::marker{color:var(--tlal-maroon)}
 .suite-skip-link{position:fixed;top:8px;left:8px;z-index:2147483647;transform:translateY(calc(-100% - 16px));padding:10px 16px;border-radius:8px;background:var(--tlal-maroon);color:white;font:600 14px var(--tlal-font);text-decoration:none;box-shadow:0 4px 12px #343b4330}
 .suite-skip-link:focus{transform:none;outline:2px solid var(--tlal-focus-ring);outline-offset:3px;color:white}
+html[dir="rtl"] .suite-skip-link{left:auto;right:8px}
 @media(max-width:600px){body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,#suite-tools,.server-projects) :is(button,select){min-height:40px}body dialog{padding:16px}body :where(.sd-toolbar,.sp-actions,.sw-actions){flex-wrap:wrap;gap:8px}}
-@media(pointer:coarse){body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,#suite-tools,.server-projects) button{min-height:44px}}
+@media(pointer:coarse){
+ body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,#suite-tools,.server-projects) :is(button,input[type=button],input[type=submit],select){min-height:44px}
+ body :where(aside,dialog,.server-projects,#suite-agent,.sai-panel) summary{min-height:44px;padding-block:12px}
+ body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,.server-projects) input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([type=button]):not([type=submit])){min-height:44px}
+ body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,.server-projects) input[type=file]{min-height:44px}
+ body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,.server-projects) :is(input[type=checkbox],input[type=radio]){width:24px;height:24px}
+ body :where(header,.toolbar,aside,dialog,.sai-panel,#suite-agent,.server-projects) :is(input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset])),select,textarea){font-size:16px!important}
+ body #suite-upload-error button{min-height:44px}
+ body #suite-tools a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+ body #suite-tools select{min-width:44px;min-height:44px}
+ body #suite-tools .tlal-language-select{min-height:44px}
+ body dialog .dialog-top button,body dialog button[data-close],body button[aria-label],body button[title]{min-width:44px;min-height:44px}
+}
 @media(forced-colors:active){body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid Highlight}body :where(header,.toolbar,aside,dialog,#suite-agent,#suite-tools) :disabled{opacity:1;color:GrayText}}
 body #suite-shortcuts{width:min(560px,calc(100vw - 24px));padding:24px}#suite-shortcuts .sd-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}#suite-shortcuts h2{margin:0}#suite-shortcuts dt{font-weight:600;color:var(--tlal-maroon);margin-top:12px}#suite-shortcuts dd{margin:2px 0 8px;color:var(--tlal-secondary)}
 body #suite-upload-error{width:min(520px,calc(100vw - 24px));padding:24px}#suite-upload-error h2{color:var(--tlal-maroon)}#suite-upload-error p{overflow-wrap:anywhere}#suite-upload-error button{min-height:40px}
 .tlal-language-control{display:inline-flex;align-items:center;gap:5px;margin-left:4px;font:inherit}
 .tlal-language-label{font-size:11px;white-space:nowrap}
+.tlal-language-storage-status{max-width:200px;color:var(--tlal-secondary);font-size:10px;line-height:1.25;white-space:normal}
 #suite-tools .tlal-language-select,.tlal-language-select{max-width:145px;min-height:30px;padding:5px 7px;border:1px solid var(--tlal-border);border-radius:7px;background:var(--tlal-white);color:var(--tlal-graphite);font:inherit}
 .desktop-header-links .tlal-language-control{margin-left:8px;color:var(--tlal-graphite)}
 html[dir="rtl"] body{direction:rtl}
@@ -131,9 +144,3 @@ body:has(#suite-tools) :is(main > aside,main > nav,.inspector,.library,.properti
 body #suite-tools{bottom:max(12px,env(safe-area-inset-bottom,0px))}
 body .sai-launch{right:max(22px,env(safe-area-inset-right,0px));bottom:calc(42px + env(safe-area-inset-bottom,0px))}
 @media(max-width:600px){body #suite-tools{left:max(6px,env(safe-area-inset-left,0px));bottom:max(6px,env(safe-area-inset-bottom,0px))}body .sai-launch{right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(42px,calc(var(--suite-tools-clearance,64px) + 12px)) + env(safe-area-inset-bottom,0px))}}
-
-@media(pointer:coarse){
- body #suite-tools a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
- body #suite-tools select{min-width:44px;min-height:44px}
-  body dialog .dialog-top button,body dialog button[data-close],body button[aria-label],body button[title]{min-width:44px;min-height:44px}
-}

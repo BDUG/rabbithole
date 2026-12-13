@@ -1,7 +1,13 @@
 //! Optional host-owned model routing; one bounded provider call per turn.
-use crate::{core::Model, Result};
+use crate::{
+    core::{Model, ModelAttribution},
+    Result,
+};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+};
 
 pub fn phase(request: &Value) -> &'static str {
     if request["step"] == 1 {
@@ -89,7 +95,33 @@ impl ModelMosaic {
     pub fn inspect(&self) -> Value {
         json!({"format":"codingagentlib/model-mosaic-v1","calls":self.calls,"maxCalls":self.max_calls,"routes":self.routes,"history":self.history})
     }
+    pub fn attribution_for(&self, request: &Value) -> Option<Value> {
+        self.history
+            .iter()
+            .rev()
+            .find(|event| {
+                event["sessionId"] == request["sessionId"] && event["step"] == request["step"]
+            })
+            .map(|event| json!({"model":event["model"],"route":event["role"]}))
+    }
     pub fn into_model(mut self) -> Model {
         Box::new(move |r, c| self.call(r, c))
+    }
+    pub fn into_model_with_attribution(self) -> (Model, ModelAttribution) {
+        let shared = Arc::new(Mutex::new(self));
+        let model_state = Arc::clone(&shared);
+        let model: Model = Box::new(move |request, cancel| {
+            let mut state = model_state
+                .lock()
+                .map_err(|_| "Model mosaic lock is poisoned")?;
+            state.call(request, cancel)
+        });
+        let attribution: ModelAttribution = Box::new(move |request| {
+            shared
+                .lock()
+                .ok()
+                .and_then(|state| state.attribution_for(request))
+        });
+        (model, attribution)
     }
 }

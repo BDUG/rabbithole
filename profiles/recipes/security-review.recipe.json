@@ -1,0 +1,15 @@
+{
+  "format": "rabbithole-profile-recipe/v1",
+  "id": "security-review",
+  "name": "Security Review",
+  "description": "Review a bounded code surface for trust boundaries, exploit paths, and actionable fixes.",
+  "profiles": {
+    "resource": "security-review",
+    "workflow": "security-review",
+    "agentConfiguration": "security-review",
+    "runtime": "standard-local"
+  },
+  "mcpServers": [
+    "suite-code-hosting"
+  ]
+}

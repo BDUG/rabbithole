@@ -1,0 +1,12 @@
+{
+  "format": "rabbithole-profile-recipe/v1",
+  "id": "standard-local",
+  "name": "Standard Local Coding Agent",
+  "description": "Local coding setup with full edit and command allowances.",
+  "profiles": {
+    "resource": "standard-local",
+    "workflow": "feature",
+    "agentConfiguration": "standard-local",
+    "runtime": "standard-local"
+  }
+}

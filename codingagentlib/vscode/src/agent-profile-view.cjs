@@ -21,8 +21,9 @@ class AgentProfileViewProvider {
     const listener = view.webview.onDidReceiveMessage(message => {
       Promise.resolve(this.onMessage(message)).then(result => {
         this.post({ kind: 'actionComplete', command: message?.command, result });
-        if (!['captureConfiguration', 'acceptGeneratedProfileDraft'].includes(message?.command)) return this.refresh();
-        return undefined;
+        if (['captureConfiguration', 'applyConfiguration', 'acceptGeneratedProfileDraft'].includes(message?.command)) return;
+        if (['saveProfile', 'loadProfile'].includes(message?.command) && result?.cancelled) return;
+        return this.refresh();
       }).catch(error => {
         this.post({ kind: 'error', command: message?.command, text: String(error?.message || error) });
       });
@@ -94,7 +95,7 @@ class AgentProfileViewProvider {
     <label>Workflow name<input id="workflow-name" maxlength="120"></label>
     <label>Workflow purpose<textarea id="workflow-description" rows="2" maxlength="2000"></textarea></label>
     <div id="stages" class="cards"></div>
-    <div class="section-heading subheading"><div><h3>Transitions</h3><p>Describe when the agent may move between stages.</p></div><button id="add-transition" type="button">Add transition</button></div>
+    <div class="section-heading subheading"><div><h3>Transitions</h3><p id="transition-help" aria-live="polite">Describe when the agent may move between stages.</p></div><button id="add-transition" type="button" aria-describedby="transition-help">Add transition</button></div>
     <div id="transitions" class="cards"></div>
   </section>
   <section class="editor-section">

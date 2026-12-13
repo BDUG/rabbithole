@@ -25,8 +25,9 @@ def targets(runtime,session,extra=()):
         if row.get('kind') in {'workspace','script'} and isinstance(row.get('path'),str):result.add((row['kind'],row['path']))
     return sorted(result)
 
-def capture(runtime,session,extra=()):
-    paths=targets(runtime,session,extra);files=[];warnings=[]
+def capture(runtime,session,extra=(),only_extra=False):
+    paths=sorted({(row['kind'],row['path']) for row in extra if row.get('kind') in {'workspace','script'} and isinstance(row.get('path'),str)}) if only_extra else targets(runtime,session,extra)
+    files=[];warnings=[]
     if len(paths)>MAX_FILES:warnings.append({'reason':'input_count_limit','total':len(paths),'limit':MAX_FILES})
     for kind,path in paths[:MAX_FILES]:
         try:
@@ -60,10 +61,42 @@ def record(runtime,session,before,result):
     session['verificationBinding']=copy.deepcopy(binding)
     result['verificationBinding']={'inputDigest':binding['inputDigest'],'inputs':after['files'],'stable':binding['stable'],'complete':after['complete'],'boundFiles':len(after['files']),'changedDuringCommand':changed,'warnings':before['warnings']+after['warnings'],'note':NOTE}
 
+def stale_reads(runtime,session):
+    actions={};expected={}
+    for event in session.get('events',[]):
+        value=event.get('value',{})
+        if event.get('kind')=='action':
+            actions[value.get('id')]=value
+            continue
+        if event.get('kind')!='observation' or value.get('ok') is not True:continue
+        action=actions.get(value.get('id'),{});tool=action.get('tool');args=action.get('args',{})
+        if tool in {'write_file','replace_text','apply_edits','delete_file','restore_file'} and isinstance(args.get('path'),str):
+            expected.pop(('workspace',args['path']),None)
+            continue
+        if tool in {'write_script','delete_script'} and isinstance(args.get('path'),str):
+            expected.pop(('script',args['path']),None)
+            continue
+        rows=[]
+        if tool in {'read_file','read_script'} and isinstance(args.get('path'),str):
+            rows=[{'kind':'script' if tool=='read_script' else 'workspace','path':args['path'],'hash':(value.get('result') or {}).get('hash')}]
+        elif tool=='read_files':
+            rows=[{'kind':'workspace','path':row.get('path'),'hash':row.get('hash')} for row in (value.get('result') or {}).get('files',[]) if isinstance(row,dict)]
+        for row in rows:
+            if isinstance(row.get('path'),str) and isinstance(row.get('hash'),str):
+                key=(row['kind'],row['path']);expected.pop(key,None)
+                if len(expected)>=MAX_FILES:expected.pop(next(iter(expected)))
+                expected[key]=row['hash']
+    if not expected:return []
+    current=capture(runtime,session,[{'kind':kind,'path':path} for kind,path in sorted(expected)],only_extra=True)
+    actual={(row['kind'],row['path']):row['hash'] for row in current['files']}
+    return [{'kind':kind,'path':path,'expectedHash':digest,'actualHash':actual.get((kind,path),'unavailable')}
+            for (kind,path),digest in sorted(expected.items()) if actual.get((kind,path))!=digest][:MAX_FILES]
+
 def freshness(runtime,session):
+    stale=stale_reads(runtime,session)
     binding=session.get('verificationBinding')
-    if not binding:return {'format':'codingagentlib/verification-freshness/v1','status':'none','passed':False,'trackedFiles':0,'changed':[],'note':NOTE}
+    if not binding:return {'format':'codingagentlib/verification-freshness/v1','status':'none','passed':False,'trackedFiles':0,'changed':[],'staleReads':stale,'note':NOTE}
     current=capture(runtime,session,binding['files']);changed=changes(binding,current)
     status='failed' if not binding['successful'] else 'unavailable' if not binding['complete'] or not current['complete'] else 'stale' if not binding['stable'] or changed else 'current' if binding['files'] else 'unbound'
     return {'format':'codingagentlib/verification-freshness/v1','status':status,'passed':status in {'current','unbound'},'jobId':binding['jobId'],
-            'inputDigest':binding.get('inputDigest'),'trackedFiles':len(binding['files']),'changed':changed or binding['changedDuringCommand'],'warnings':current['warnings'],'note':NOTE}
+            'inputDigest':binding.get('inputDigest'),'trackedFiles':len(binding['files']),'changed':changed or binding['changedDuringCommand'],'warnings':current['warnings'],'staleReads':stale,'note':NOTE}

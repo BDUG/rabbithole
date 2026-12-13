@@ -1,6 +1,6 @@
 # Spec-Driven Development (SDD)
 
-This directory tracks formal specifications, acceptance criteria, and live verification status for the TLAL OS suite, its 20 local-first apps, the Coding Agent, and the Python / JavaScript / Rust SDKs.
+This directory tracks formal specifications, acceptance criteria, and verification history for the TLAL OS platform components maintained in this repository. Historical records may include checks for browser clients that are no longer part of this checkout.
 
 ## Workflow
 
@@ -11,11 +11,9 @@ This directory tracks formal specifications, acceptance criteria, and live verif
 
 ## Index
 
-### Suite and app contracts
+### Shared modules and server contracts
 
-- [SUITE-SPEC.md](SUITE-SPEC.md) — Suite-wide architecture, security, UX, and app contract invariants across all 20 apps.
-- [CNCFIX-SPEC.md](CNCFIX-SPEC.md) — `cncfiX` CNCF Landscape Diagram Builder specification.
-- [FLOW-DESIGNER-SPEC.md](FLOW-DESIGNER-SPEC.md) — Visual workflow editing, task configuration, execution boundaries and production acceptance for automatextiX.
+- [SUITE-SPEC.md](SUITE-SPEC.md) — Architecture, security and integration invariants for the shared browser modules and local services.
 - [CONFIGMANAGER-SPEC.md](CONFIGMANAGER-SPEC.md) — Private configuration ZIPs, credential/browser/editor exchange, restore invariants and maintenance gates.
 - [DATABASE-SPEC.md](DATABASE-SPEC.md) — SuiteDB document/vector/graph contracts and qualification.
 - [REMOTE-WORKSPACE-STORE-SPEC.md](REMOTE-WORKSPACE-STORE-SPEC.md) — RabbitHole and Agent Multiplexer shared database storage, provider schema, migration, and multi-install collaboration.
@@ -26,6 +24,7 @@ This directory tracks formal specifications, acceptance criteria, and live verif
 ### Coding Agent and integrations
 
 - [CODING-AGENT-SPEC.md](CODING-AGENT-SPEC.md) — Coding Agent runtime, `ReactAgent`, `uv` Python environments, `ScriptLibrary`, `MemoryManager`, `StructMem`/`egGENT`/`A-MEM`/`MAGMA`/`GAM`, conversation compression, and SDKs.
+- [AGENT-FLEETS-SPEC.md](AGENT-FLEETS-SPEC.md) — Agent fleet/pod lifecycle, optional Docker isolation and Agent Trail contracts and qualification gaps.
 - [AGENTIC-EVALS-SPEC.md](AGENTIC-EVALS-SPEC.md) — Workspace-authored agentic evaluation suites and task-backed runs in the VS Code Agent Multiplexer.
 - [AGENT-PROFILE-SPEC.md](AGENT-PROFILE-SPEC.md) — Portable ontology, semantic workflow, constraints, optional settings snapshot, task worktree storage preference, and VS Code profile editor contract for the agent harness.
 - [VSCODE-CLI-SPEC.md](VSCODE-CLI-SPEC.md) — Headless RabbitHole CLI architecture, permission invariants, parity areas and acceptance criteria.
@@ -127,16 +126,14 @@ This directory tracks formal specifications, acceptance criteria, and live verif
 - [evidence/acp-interop-qualification-2026-12-11-source-bound-v8.json](evidence/acp-interop-qualification-2026-12-11-source-bound-v8.json) — Current official ACP 2.14.0 checks passed against JavaScript and Python stdio adapters.
 - The pinned official MCP/A2A/ACP interoperability suite passed all 6 tests locally on Linux x64; these reports do not qualify hosted CI, public OAuth or other platforms.
 - [evidence/mcp-http-interop-qualification-2026-12-11-source-bound-v2.json](evidence/mcp-http-interop-qualification-2026-12-11-source-bound-v2.json) — Historical session-based Streamable HTTP check, superseded by v8.
-- [APP-FORMAT-MATRIX.md](APP-FORMAT-MATRIX.md) — Advertised app formats and open per-format import/edit/export/reopen qualification.
-- [evidence/app-format-qualification-2026-12-11-rerun.json](evidence/app-format-qualification-2026-12-11-rerun.json) — Current-source, source-stable Linux x64 Chromium report; all 29 checks across 20 apps and Project ZIP passed.
-- [evidence/app-format-qualification-2026-12-11.json](evidence/app-format-qualification-2026-12-11.json) — Earlier source-stable Linux x64 app-format report; superseded by the current-source rerun.
 - [CODING-AGENT-COMPLETION-AUDIT.md](CODING-AGENT-COMPLETION-AUDIT.md) — Requirement-by-requirement evidence and remaining production qualification.
 - [CODING-AGENT-GAPS.md](CODING-AGENT-GAPS.md) — Source-backed feature assessment, acceptance requirements and implementation ledger.
-- [APPS-STATUS-REPORT.md](APPS-STATUS-REPORT.md) — Current implementation and test-verification status report for all 20 apps, server, and SDKs.
+- [APPS-STATUS-REPORT.md](APPS-STATUS-REPORT.md) — Historical verification ledger. Older results refer to browser client source that is no longer part of this checkout.
 - [AGENT-MULTIPLEXER-UX-ROADMAP.md](AGENT-MULTIPLEXER-UX-ROADMAP.md) — Product principles, reference-derived capability map, prioritized UX/MCP plan, acceptance gates, and current qualification gaps for the VS Code Agent Multiplexer.
 
 ### Related documentation
 
 - [TLAL OS Documentation Book](../docs/BOOK.md) — Guided entry point to maintained guides, SDK references, and specifications.
+- [Logical architecture](../docs/ARCHITECTURE.md) — Overview of the platform modules, hosts, local services and storage boundaries.
 - [Coding Agent & SDK Handbook](../docs/coding-agent-book/HANDBOOK.md) — Practical cookbooks for Python, JavaScript/TypeScript, Rust, and the CLI.
 

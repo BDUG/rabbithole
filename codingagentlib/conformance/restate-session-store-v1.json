@@ -1,0 +1,57 @@
+{
+  "format": "codingagentlib/restate-session-store-v1",
+  "stepName": {
+    "format": "<prefix>.<zero-padded sequence>.<operation>",
+    "sequenceStart": 0,
+    "sequenceWidth": 8,
+    "operations": ["acquire", "release", "load", "save"],
+    "replayRequirement": "The same handler path must produce the same ordered names and payloads across retries and replay."
+  },
+  "snapshot": {
+    "type": "finite JSON object",
+    "maximumBytes": 1048576,
+    "maximumConfigurableBytes": 1048576,
+    "minimumConfigurableBytes": 1024
+  },
+  "callbacks": {
+    "acquire": {
+      "request": ["tenant", "sessionId", "owner", "operationId"],
+      "response": "boolean",
+      "operationId": ["format", "acquire", "tenant", "sessionId", "owner"]
+    },
+    "release": {
+      "request": ["tenant", "sessionId", "owner", "operationId"],
+      "response": "ignored",
+      "operationId": ["format", "release", "tenant", "sessionId", "owner"]
+    },
+    "load": {
+      "request": ["tenant", "sessionId"],
+      "response": "finite JSON object or null"
+    },
+    "save": {
+      "request": ["tenant", "sessionId", "snapshot", "expectedRevision", "operationId"],
+      "response": "expectedRevision + 1",
+      "operationId": ["format", "save", "tenant", "sessionId", "decimal expectedRevision"]
+    }
+  },
+  "revision": {
+    "range": [0, 9007199254740990],
+    "semantics": "The storage callback atomically compares expectedRevision and persists the next revision. Stable operation IDs let callbacks deduplicate uncertain effects."
+  },
+  "operationIdEncoding": "Compact JSON array with non-ASCII UTF-16 code units escaped as lower-case four-digit Unicode escapes.",
+  "vectors": [
+    {
+      "kind": "acquire",
+      "tenant": "team-α",
+      "sessionId": "session-1",
+      "discriminator": "worker",
+      "operationId": "[\"codingagentlib/restate-session-store-v1\",\"acquire\",\"team-\\u03b1\",\"session-1\",\"worker\"]"
+    }
+  ],
+  "hostResponsibilities": [
+    "Supply a Restate Context/ObjectContext with named run steps.",
+    "Implement durable storage and atomic revision checks in callbacks.",
+    "Keep model, network, filesystem and tool side effects inside durable steps.",
+    "Preserve step-producing control flow across deployed handler versions."
+  ]
+}

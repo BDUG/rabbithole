@@ -2,10 +2,13 @@
 const assert=require('node:assert/strict');
 const {createAgent,MemorySessionStore,replay}=require('./core.js');
 const {mcpTools,exposeMcp,delegationTool}=require('./extensions.js');
+const {StreamLoopGuard}=require('./stream-loop-guard.js');
 const vectors=require('../conformance/core-v1.json');
+const streamLoopVectors=require('../conformance/stream-loop-guard-v1.json');
 const response=(r,status='done',extra={})=>({sessionId:r.sessionId,step:r.step,plan:'Inspect evidence',status,action:null,summary:'Observed',...extra});
 function fill(value,r) {if(value==='$session')return r.sessionId;if(value==='$step')return r.step;if(Array.isArray(value))return value.map(v=>fill(v,r));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,fill(v,r)]));return value;}
 (async()=>{
+  for(const vector of streamLoopVectors.cases){const guard=new StreamLoopGuard();let finding=null;for(const chunk of vector.chunks){finding=guard.push(chunk)||finding;if(finding)break;}finding=finding||guard.finish();if(vector.expected){assert.equal(finding.format,streamLoopVectors.format,vector.name);for(const key of ['periodTokens','repetitions','pattern'])assert.deepEqual(finding[key],vector.expected[key],vector.name);}else assert.equal(finding,null,vector.name);}
   for(const vector of vectors.cases) {
     let index=0,calls=0;const controller=new AbortController();
     const agent=createAgent({model:r=>{if(vector.cancel)controller.abort();return fill(vector.responses[index++],r);},tools:[{name:'echo',description:'Echo',permission:vector.permission||'read',parameters:vector.parameters||{type:'object'},execute:args=>{calls++;return args;}}],policy:{complete:()=>!vector.denyComplete},budgets:vector.budgets});
@@ -114,6 +117,15 @@ function fill(value,r) {if(value==='$session')return r.sessionId;if(value==='$st
     await assert.rejects(()=>invalid.run('Reject invalid loop detection'),undefined,invalidCase.name);
     assert.equal(modelCalls,0,invalidCase.name);
   }
+  const searchFixture=require('../conformance/conversation-search-v1.json');
+  const {searchConversation}=require('./conversation-search.js');
+  for(const vector of searchFixture.cases){
+    const hits=searchConversation(searchFixture.source,vector.query),hit=hits.find(item=>item.source===vector.source&&item.index===vector.index);
+    assert.ok(hit,vector.query);assert.equal(hit.kind,vector.kind,vector.query);assert.ok(hit.score>0,vector.query);
+    if(vector.redactSecret){assert.doesNotMatch(hit.preview,/ghp_abcdefghijklmnopqrstuvwxyz123456/);assert.match(hit.preview,/\[REDACTED\]/);}
+  }
+  assert.throws(()=>searchConversation(searchFixture.source,'   '),/query/);
+  assert.throws(()=>searchConversation(searchFixture.source,'search',{limit:101}),/limit/);
   let calls=0;
   const {EmbeddedAgent}=require('./embedded.js'),{fromEmbedded}=require('./adapters.js');
   const embedded=new EmbeddedAgent({context:{project:'host'}}).addTool('legacy',(_,ctx)=>{assert.equal(ctx.context.project,'host');return {read:true};});
@@ -129,6 +141,8 @@ function fill(value,r) {if(value==='$session')return r.sessionId;if(value==='$st
   assert.equal((await brokenStream.run('Never execute partial action')).status,'waiting');assert.equal(calls,1);
   const goodStream=createAgent({model:async function*(r){const text=JSON.stringify(response(r));yield text.slice(0,10);yield text.slice(10);}});
   assert.equal((await goodStream.run('Buffer full response')).status,'complete');
+  const loopStream=createAgent({model:async function*(r){yield JSON.stringify(response(r,'act',{action:{tool:'echo',args:{}},summary:'we must inspect files we must inspect files we must inspect files'}));},tools:[tool]});
+  assert.equal((await loopStream.run('Reject repeated streamed response')).status,'waiting');assert.equal(calls,1);const streamLoopError=loopStream.snapshot().events.find(event=>event.kind==='error'&&event.value.error.code==='stream_loop_detected');assert.ok(streamLoopError);assert.equal(streamLoopError.value.error.details.finding.format,'codingagentlib/stream-loop-guard/v1');
   const store=new MemorySessionStore();let unblock;const gate=new Promise(resolve=>unblock=resolve);
   let attempts=0;
   const observerFailure=createAgent({model:r=>{attempts++;return response(r);},onEvent:e=>{if(e.kind==='model_response')throw Error('Observer failed');}});

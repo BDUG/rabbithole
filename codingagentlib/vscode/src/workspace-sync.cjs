@@ -9,6 +9,8 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_FILES = 100000;
 const IGNORED_ROOTS = new Set(['.git', '.codingagentlib', '.codingagentlib-rust']);
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
+const canonicalJson = value => JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item)
+  ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
 
 function safeRelative(value) {
   if (typeof value !== 'string' || !value || value.includes('\\') || value.includes(':') || value.includes('\0')) throw Error('Invalid workspace file path.');
@@ -45,6 +47,7 @@ class WorkspaceSync {
     this.onStatus = onStatus;
     const storeScope = this.store?.config ? JSON.stringify([
       this.store.config.provider, this.store.config.endpoint, this.store.config.collection,
+      ...(this.store.config.provider === 'surrealdb' ? [this.store.config.namespace, this.store.config.database] : []),
       this.store.config.tenantId, this.store.config.workspaceId,
     ]) : 'local';
     this.stateKey = 'codingagent.sharedStore.files:' + digest([this.root, stateId, storeScope].join('\0'));
@@ -256,7 +259,7 @@ class WorkspaceSync {
         payload: markerPayload };
       await this.store.append(marker);
       const readBack = await this.store.get('workspace_change_set', changeSetId, changeSetId);
-      if (readBack.length !== 1 || JSON.stringify(readBack[0].payload) !== JSON.stringify(marker.payload)) throw Error('Shared file change-set commit did not read back exactly; no local files were changed.');
+      if (readBack.length !== 1 || canonicalJson(readBack[0].payload) !== canonicalJson(marker.payload)) throw Error('Shared file change-set commit did not read back exactly; no local files were changed.');
       const preparedRevisions = [];
       for (let index = 0; index < prepared.length; index++) {
         const item = prepared[index], revision = revisions[index].revision; let after = [];

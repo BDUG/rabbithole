@@ -25,8 +25,8 @@ isolated VS Code profile; empty views show the first-run state.
 | Configure external actions | [MCP, browser and Telegram](#14-mcp-browser-and-telegram) | [Agent Resources / MCP](media/playbook/agent-resources.png) · [CLI](media/playbook/cli-quickstart.png) |
 | Compare workspace task prompts against checks | [Agent evaluations](#15-agent-evaluations) | [Evals suite](media/playbook/agent-evaluations.png) |
 
-For every runnable SDK and extension example, follow the [examples playbook](https://github.com/BDUG/jitapps/blob/main/codingagentlib/EXAMPLES-PLAYBOOK.md).
-The longer [extension reference](https://github.com/BDUG/jitapps/blob/main/codingagentlib/vscode/README.md) documents all settings, flags,
+For every runnable SDK and extension example, follow the [examples playbook](https://github.com/BDUG/rabbithole/blob/main/codingagentlib/EXAMPLES-PLAYBOOK.md).
+The longer [extension reference](https://github.com/BDUG/rabbithole/blob/main/codingagentlib/vscode/README.md) documents all settings, flags,
 resource formats, limits and implementation boundaries.
 
 ## 1. Install and first run
@@ -56,7 +56,7 @@ resource formats, limits and implementation boundaries.
 
 The suite server's `/relay` page configures the relay's active model. The VS Code
 provider wizard configures the extension's route; those are separate settings.
-See [get started](https://github.com/BDUG/jitapps/blob/main/docs/VSCODEGETSTARTED.md) for web providers, local
+See [get started](https://github.com/BDUG/rabbithole/blob/main/docs/VSCODEGETSTARTED.md) for web providers, local
 inference and relay setup.
 
 ## 2. Plan, build and review
@@ -113,7 +113,12 @@ either case. Resuming a saved session uses its saved mode and permissions.
    package observed files, command output,
    verification receipts and logs. Review the archive before sharing; it can
    contain project source and command output.
-6. Use **Pause** or **RabbitHole: Pause After Current Action** to stop after
+6. To retain a compact lifecycle trace, run **RabbitHole: Export Agent Trail**.
+   It saves hashed session-event metadata and omits prompts and tool payloads.
+   Verify CLI exports with `rabbithole trail verify FILE`.
+7. For an image that contains a local agent executable, run **RabbitHole: Run Isolated Docker Agent**. Choose a digest-pinned local image and executable;
+   the container has no network and can change files under the mounted workspace.
+8. Use **Pause** or **RabbitHole: Pause After Current Action** to stop after
    the active built-in action. Use **Stop** or **RabbitHole: Stop Current Run**
    to interrupt. After restart, load the saved session and inspect it before
    resuming; uncertain actions are not automatically replayed.
@@ -227,7 +232,11 @@ either case. Resuming a saved session uses its saved mode and permissions.
 6. Use **Fleet** for cross-project task activity and **Attention** for
    questions, reviews and decisions. These views summarize existing boards;
    they do not merge project work.
-7. Use **Info**, **Projects** and **Config** to inspect team settings and task
+7. Run **RabbitHole: Manage Agent Fleets** to create, import, export, activate
+   or remove reusable pod and role definitions for the workspace or global
+   catalog. Review each role's tools and permission ceilings before enabling
+   it for delegated work.
+8. Use **Info**, **Projects** and **Config** to inspect team settings and task
    sources. Keep external tracker sync and publishing as explicit actions.
 
 ![Multiplexer Fleet](media/playbook/agent-multiplexer-fleet.png)
@@ -372,8 +381,8 @@ OpenAI-compatible endpoint.
 
 The deterministic offline demo is fixture-controlled and offline. It shows the
 orchestration shape but is not live-provider, live-GitHub or production-release
-qualification. See the [software factory spec](https://github.com/BDUG/jitapps/blob/main/specs/SOFTWARE-FACTORY-SPEC.md)
-and the [source-bound evidence index](https://github.com/BDUG/jitapps/blob/main/specs/README.md).
+qualification. See the [software factory spec](https://github.com/BDUG/rabbithole/blob/main/specs/SOFTWARE-FACTORY-SPEC.md)
+and the [source-bound evidence index](https://github.com/BDUG/rabbithole/blob/main/specs/README.md).
 
 ## 13. Shared database
 
@@ -407,7 +416,7 @@ and the [source-bound evidence index](https://github.com/BDUG/jitapps/blob/main/
    conflicts, and confirm the local copy. The database records remain retained.
 
 The implementation has current-host coordination evidence; multi-install
-production qualification remains open. See the [shared-store specification](https://github.com/BDUG/jitapps/blob/main/specs/REMOTE-WORKSPACE-STORE-SPEC.md)
+production qualification remains open. See the [shared-store specification](https://github.com/BDUG/rabbithole/blob/main/specs/REMOTE-WORKSPACE-STORE-SPEC.md)
 before using it for concurrent production writes.
 
 ## 14. MCP, browser and Telegram
@@ -502,9 +511,9 @@ before using it for concurrent production writes.
   resolve conflicts before applying hunks or merging.
 - Shared database conflict: compare revisions and use the explicit conflict
   resolver; do not overwrite a newer record based on a stale screen.
-- Need more detail: see the [extension reference](https://github.com/BDUG/jitapps/blob/main/codingagentlib/vscode/README.md), the
-  [CLI specification](https://github.com/BDUG/jitapps/blob/main/specs/VSCODE-CLI-SPEC.md) and the
-  [observed qualification report](https://github.com/BDUG/jitapps/blob/main/specs/APPS-STATUS-REPORT.md).
+- Need more detail: see the [extension reference](https://github.com/BDUG/rabbithole/blob/main/codingagentlib/vscode/README.md), the
+  [CLI specification](https://github.com/BDUG/rabbithole/blob/main/specs/VSCODE-CLI-SPEC.md) and the
+  [observed qualification report](https://github.com/BDUG/rabbithole/blob/main/specs/APPS-STATUS-REPORT.md).
 
 ## Refresh the screenshots
 

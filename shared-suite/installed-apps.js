@@ -1,16 +1,276 @@
 /* Origin-local project app packages. Standard SuiteApps are immutable and never stored here. */
-(function(root){'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),validId=id=>typeof id==='string'&&/^custom-[a-f0-9-]{36}$/.test(id),key='suite-project-apps-v1';let opening;
-function db(){if(!opening)opening=new Promise((resolve,reject)=>{const r=indexedDB.open(key,1);r.onupgradeneeded=()=>r.result.createObjectStore('apps',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>{opening=null;reject(r.error);};});return opening;}
-function validate(r){if(!r||!validId(r.id)||r.source!=='codeiX'||typeof r.name!=='string'||!r.name.trim()||r.name.length>150||typeof r.description!=='string'||r.description.length>3000||typeof r.entry!=='string'||typeof r.html!=='string'||r.html.length>4000000||!r.project||JSON.stringify(r.project).length>4000000||typeof r.network!=='boolean')throw Error('Invalid installed project app.');if(typeof r.logo!=='string'||r.logo.length>1500000||r.logo&&!/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(r.logo))throw Error('Use an embedded raster logo.');return {id:r.id,source:r.source,name:r.name.trim(),description:r.description,entry:r.entry,html:r.html,project:copy(r.project),logo:r.logo,network:r.network};}
-async function list(){const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction('apps').objectStore('apps').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-async function get(id){if(!validId(id))throw Error('Standard apps cannot be changed or removed.');return (await list()).find(r=>r.id===id)||null;}
-function notify(){root.dispatchEvent(new Event('suite-project-apps-change'));try{const c=new BroadcastChannel(key);c.postMessage('changed');c.close();}catch{}}
-async function mutate(id,revision,record){if(!validId(id))throw Error('Standard apps cannot be changed or removed.');const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('apps','readwrite'),store=tx.objectStore('apps'),r=store.get(id);let error,result;r.onsuccess=()=>{try{const old=r.result;if((old?.revision||0)!==revision)throw Error('This app changed in another window. Reopen its settings.');if(!record){if(!old)throw Error('App no longer exists.');store.delete(id);}else{result={...validate(record),revision:revision+1,updated:Date.now()};store.put(result);}}catch(e){error=e;tx.abort();}};tx.oncomplete=()=>{notify();resolve(result);};tx.onabort=()=>reject(error||tx.error||Error('App storage failed.'));tx.onerror=()=>{};});}
-const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function policy(network=false){return `default-src 'none'; script-src 'unsafe-inline'${network?' https:':''}; style-src 'unsafe-inline'${network?' https:':''}; img-src data: blob:${network?' https:':''}; font-src data:${network?' https:':''}; connect-src ${network?'https:':"'none'"}; media-src data: blob:${network?' https:':''}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'`;}
-function documentHTML(html,network=false){const doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('base,meta[http-equiv="Content-Security-Policy" i]').forEach(n=>n.remove());return '<!doctype html><meta http-equiv="Content-Security-Policy" content="'+escape(policy(network))+'"><meta name="referrer" content="no-referrer">'+doc.documentElement.outerHTML;}
-function build(source,project,entry){if(source!=='codeiX')throw Error('Unsupported project type.');const p=root.CodeixProject.validate(project),files=new Map(p.files.map(f=>[f.path,f.content]));if(!/\.html?$/i.test(entry)||!files.has(entry))throw Error('Choose an existing HTML entry file.');const doc=new DOMParser().parseFromString(files.get(entry),'text/html'),base=new URL(entry,'https://project.invalid/');function local(path,from=base){const u=new URL(path,from);if(u.origin!==base.origin)throw Error('Bundle external scripts/styles into this project before adding it.');const name=decodeURIComponent(u.pathname.slice(1));if(!files.has(name))throw Error('Missing local asset: '+name);return files.get(name);}
-const svgData=text=>'data:image/svg+xml;base64,'+btoa(Array.from(new TextEncoder().encode(text),n=>String.fromCharCode(n)).join(''));function asset(path,from=base){if(/^(?:data:|https?:|#)/i.test(path))return path;const u=new URL(path,from);if(!/\.svg$/i.test(u.pathname))throw Error('Embed binary images as data URLs, or use local SVG assets.');return svgData(local(path,from));}function cssAssets(text,from=base){return text.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi,(all,quote,path)=>'url("'+asset(path.trim(),from)+'")');}for(const image of doc.querySelectorAll('img[src],input[type=image][src]'))image.setAttribute('src',asset(image.getAttribute('src')));for(const node of doc.querySelectorAll('[srcset]'))throw Error('Bundle responsive srcset images as embedded assets before installing.');for(const node of doc.querySelectorAll('style'))node.textContent=cssAssets(node.textContent);for(const node of doc.querySelectorAll('[style]'))node.setAttribute('style',cssAssets(node.getAttribute('style')));if(doc.querySelector('script[type="module"]'))throw Error('Bundle module-based projects into static HTML and classic JavaScript before adding them.');for(const node of doc.querySelectorAll('script[src]')){const text=local(node.getAttribute('src'));node.removeAttribute('src');node.removeAttribute('integrity');node.removeAttribute('defer');node.removeAttribute('async');node.textContent=text.replace(/<\/script/gi,'<\\/script');}for(const link of doc.querySelectorAll('link[rel="stylesheet"]')){let text=cssAssets(local(link.getAttribute('href')),new URL(link.getAttribute('href'),base));if(/@import\b/i.test(text))throw Error('Bundle CSS @import dependencies before adding the app.');const style=doc.createElement('style');style.textContent=text.replace(/<\/style/gi,'<\\/style');link.replaceWith(style);}return '<!doctype html>'+doc.documentElement.outerHTML;}
-try{const c=new BroadcastChannel(key);c.onmessage=()=>root.dispatchEvent(new Event('suite-project-apps-change'));}catch{}
-root.SuiteInstalledApps={list,get,validate,save:(record,revision=0)=>mutate(record.id,revision,record),remove:(id,revision)=>mutate(id,revision,null),build,documentHTML,escape};
+(function (root) {
+  "use strict";
+
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+  const key = "suite-project-apps-v1";
+  const nameOrder = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const validId = (id) =>
+    typeof id === "string" && /^custom-[a-f0-9-]{36}$/.test(id);
+  let opening;
+
+  function db() {
+    if (!opening) {
+      opening = new Promise((resolve, reject) => {
+        const request = indexedDB.open(key, 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore("apps", { keyPath: "id" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => {
+          opening = null;
+          reject(request.error);
+        };
+      });
+    }
+    return opening;
+  }
+
+  function validate(record) {
+    if (
+      !record ||
+      !validId(record.id) ||
+      record.source !== "codeiX" ||
+      typeof record.name !== "string" ||
+      !record.name.trim() ||
+      Array.from(record.name).length > 150 ||
+      typeof record.description !== "string" ||
+      Array.from(record.description).length > 3000 ||
+      typeof record.entry !== "string" ||
+      typeof record.html !== "string" ||
+      record.html.length > 4000000 ||
+      !record.project ||
+      JSON.stringify(record.project).length > 4000000 ||
+      typeof record.network !== "boolean"
+    ) {
+      throw Error("Invalid installed project app.");
+    }
+    if (
+      typeof record.logo !== "string" ||
+      record.logo.length > 1500000 ||
+      (record.logo &&
+        !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(record.logo))
+    ) {
+      throw Error("Use an embedded raster logo.");
+    }
+
+    return {
+      id: record.id,
+      source: record.source,
+      name: record.name.trim(),
+      description: record.description,
+      entry: record.entry,
+      html: record.html,
+      project: copy(record.project),
+      logo: record.logo,
+      network: record.network,
+    };
+  }
+
+  async function list() {
+    const database = await db();
+    return new Promise((resolve, reject) => {
+      const request = database.transaction("apps").objectStore("apps").getAll();
+      request.onsuccess = () =>
+        resolve(
+          request.result.sort((left, right) =>
+            nameOrder.compare(String(left.name ?? ""), String(right.name ?? "")),
+          ),
+        );
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function get(id) {
+    if (!validId(id)) throw Error("Standard apps cannot be changed or removed.");
+    return (await list()).find((record) => record.id === id) || null;
+  }
+
+  function notify() {
+    root.dispatchEvent(new Event("suite-project-apps-change"));
+    try {
+      const channel = new BroadcastChannel(key);
+      channel.postMessage("changed");
+      channel.close();
+    } catch {}
+  }
+
+  async function mutate(id, revision, record) {
+    if (!validId(id)) throw Error("Standard apps cannot be changed or removed.");
+    const database = await db();
+
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction("apps", "readwrite");
+      const store = transaction.objectStore("apps");
+      const request = store.get(id);
+      let failure;
+      let result;
+
+      request.onsuccess = () => {
+        try {
+          const previous = request.result;
+          if ((previous?.revision || 0) !== revision) {
+            throw Error("This app changed in another window. Reopen its settings.");
+          }
+
+          if (!record) {
+            if (!previous) throw Error("App no longer exists.");
+            store.delete(id);
+          } else {
+            result = {
+              ...validate(record),
+              revision: revision + 1,
+              updated: Date.now(),
+            };
+            store.put(result);
+          }
+        } catch (error) {
+          failure = error;
+          transaction.abort();
+        }
+      };
+
+      transaction.oncomplete = () => {
+        notify();
+        resolve(result);
+      };
+      transaction.onabort = () => {
+        reject(failure || transaction.error || Error("App storage failed."));
+      };
+      transaction.onerror = () => {};
+    });
+  }
+
+  function escape(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character]);
+  }
+
+  function policy(network = false) {
+    return `default-src 'none'; script-src 'unsafe-inline'${network ? " https:" : ""}; style-src 'unsafe-inline'${network ? " https:" : ""}; img-src data: blob:${network ? " https:" : ""}; font-src data:${network ? " https:" : ""}; connect-src ${network ? "https:" : "'none'"}; media-src data: blob:${network ? " https:" : ""}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'`;
+  }
+
+  function documentHTML(html, network = false) {
+    const document = new DOMParser().parseFromString(html, "text/html");
+    document
+      .querySelectorAll('base,meta[http-equiv="Content-Security-Policy" i]')
+      .forEach((node) => node.remove());
+
+    return (
+      '<!doctype html><meta http-equiv="Content-Security-Policy" content="' +
+      escape(policy(network)) +
+      '"><meta name="referrer" content="no-referrer">' +
+      document.documentElement.outerHTML
+    );
+  }
+
+  function build(source, project, entry) {
+    if (source !== "codeiX") throw Error("Unsupported project type.");
+
+    const normalized = root.CodeixProject.validate(project);
+    const files = new Map(normalized.files.map((file) => [file.path, file.content]));
+    if (!/\.html?$/i.test(entry) || !files.has(entry)) {
+      throw Error("Choose an existing HTML entry file.");
+    }
+
+    const document = new DOMParser().parseFromString(files.get(entry), "text/html");
+    const base = new URL(entry, "https://project.invalid/");
+
+    function local(path, from = base) {
+      const url = new URL(path, from);
+      if (url.origin !== base.origin) {
+        throw Error("Bundle external scripts/styles into this project before adding it.");
+      }
+      const name = decodeURIComponent(url.pathname.slice(1));
+      if (!files.has(name)) throw Error("Missing local asset: " + name);
+      return files.get(name);
+    }
+
+    function svgData(text) {
+      const bytes = new TextEncoder().encode(text);
+      const binary = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+      return "data:image/svg+xml;base64," + binary;
+    }
+
+    function asset(path, from = base) {
+      if (/^(?:data:|https?:|#)/i.test(path)) return path;
+      const url = new URL(path, from);
+      if (!/\.svg$/i.test(url.pathname)) {
+        throw Error("Embed binary images as data URLs, or use local SVG assets.");
+      }
+      return svgData(local(path, from));
+    }
+
+    function cssAssets(text, from = base) {
+      return text.replace(
+        /url\(\s*(['"]?)([^)'\"]+)\1\s*\)/gi,
+        (match, quote, path) => 'url("' + asset(path.trim(), from) + '")',
+      );
+    }
+
+    for (const image of document.querySelectorAll("img[src],input[type=image][src]")) {
+      image.setAttribute("src", asset(image.getAttribute("src")));
+    }
+    if (document.querySelector("[srcset]")) {
+      throw Error("Bundle responsive srcset images as embedded assets before installing.");
+    }
+
+    for (const style of document.querySelectorAll("style")) {
+      style.textContent = cssAssets(style.textContent);
+    }
+    for (const node of document.querySelectorAll("[style]")) {
+      node.setAttribute("style", cssAssets(node.getAttribute("style")));
+    }
+
+    if (document.querySelector('script[type="module"]')) {
+      throw Error("Bundle module-based projects into static HTML and classic JavaScript before adding them.");
+    }
+    for (const script of document.querySelectorAll("script[src]")) {
+      const text = local(script.getAttribute("src"));
+      script.removeAttribute("src");
+      script.removeAttribute("integrity");
+      script.removeAttribute("defer");
+      script.removeAttribute("async");
+      script.textContent = text.replace(/<\/script/gi, "<\\/script");
+    }
+
+    for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+      const path = link.getAttribute("href");
+      const stylesheet = cssAssets(local(path), new URL(path, base));
+      if (/@import\b/i.test(stylesheet)) {
+        throw Error("Bundle CSS @import dependencies before adding the app.");
+      }
+      const style = document.createElement("style");
+      style.textContent = stylesheet.replace(/<\/style/gi, "<\\/style");
+      link.replaceWith(style);
+    }
+
+    return "<!doctype html>" + document.documentElement.outerHTML;
+  }
+
+  try {
+    const channel = new BroadcastChannel(key);
+    channel.onmessage = () => {
+      root.dispatchEvent(new Event("suite-project-apps-change"));
+    };
+  } catch {}
+
+  root.SuiteInstalledApps = {
+    list,
+    get,
+    validate,
+    save: (record, revision = 0) => mutate(record.id, revision, record),
+    remove: (id, revision) => mutate(id, revision, null),
+    build,
+    documentHTML,
+    escape,
+  };
 })(window);

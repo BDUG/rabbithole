@@ -33,6 +33,39 @@ fn a2a_server_and_client() {
 }
 
 #[test]
+fn a2a_v1_bounded_task_listing_contract() {
+    let mut client = A2AClient::new("https://example.test/a2a/v1", |_url, frame| {
+        assert_eq!(frame["method"], "ListTasks");
+        assert_eq!(frame["params"]["pageSize"], 10);
+        assert_eq!(frame["params"]["historyLength"], 0);
+        assert_eq!(frame["params"]["contextId"], "ctx-1");
+        Ok(json!({
+            "jsonrpc":"2.0",
+            "id":frame["id"],
+            "result":{"tasks":[],"totalSize":0,"pageSize":10,"nextPageToken":null}
+        }))
+    }).unwrap().with_protocol_version("1.0").unwrap();
+    let result = client
+        .list_tasks(Some("ctx-1"), Some("COMPLETED"), 10, None, 0, false, None)
+        .unwrap();
+    assert_eq!(result["totalSize"], 0);
+    let mut sender = A2AClient::new("https://example.test/a2a/v1", |_url, frame| {
+        assert_eq!(frame["method"], "SendMessage");
+        assert_eq!(frame["params"]["message"]["role"], "ROLE_USER");
+        assert_eq!(frame["params"]["message"]["parts"][0]["mediaType"], "text/plain");
+        Ok(json!({
+            "jsonrpc":"2.0",
+            "id":frame["id"],
+            "result":{"task":{"id":"v1-task"}}
+        }))
+    }).unwrap().with_protocol_version("1.0").unwrap();
+    assert_eq!(sender.send_task("hello", None, None).unwrap()["id"], "v1-task");
+    assert!(client.list_tasks(None, None, 101, None, 0, false, None).is_err());
+    assert!(A2AClient::new("https://example.test/a2a", |_, _| Ok(json!({}))).unwrap()
+        .list_tasks(None, None, 10, None, 20, false, None).unwrap_err().contains("requires A2A"));
+}
+
+#[test]
 fn streaming_and_acp() {
     let mut bridge = SSEStreamBridge::new("ag-ui", "r-1", "th-1").unwrap();
     bridge.emit(&json!({ "kind": "start" }));

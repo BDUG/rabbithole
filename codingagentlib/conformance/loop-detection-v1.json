@@ -108,12 +108,42 @@
         "loopInstruction": true,
         "executed": ["nudge-1", "nudge-2"]
       }
+    },
+    {
+      "name": "identical model actions detect a repeated-response loop",
+      "tools": ["echo"],
+      "loopDetection": {
+        "action": "nudge",
+        "window": 4,
+        "repeatedCallThreshold": null,
+        "repeatedResultThreshold": null,
+        "alternatingCallsThreshold": null,
+        "repeatedResponseThreshold": 2
+      },
+      "actions": [
+        {"callId": "response-1", "tool": "echo", "args": {"query": "same"}},
+        {"callId": "response-2", "tool": "echo", "args": {"query": "same"}},
+        {"status": "done"}
+      ],
+      "expected": {
+        "status": "complete",
+        "loopEvent": {
+          "pattern": "repeated_response",
+          "tools": [],
+          "count": 2,
+          "window": 2
+        },
+        "modelRequests": 3,
+        "loopInstruction": true,
+        "executed": ["response-1", "response-2"]
+      }
     }
   ],
   "invalid": [
     {"name": "unsupported action", "loopDetection": {"action": "ignore"}},
     {"name": "too-small window", "loopDetection": {"window": 1}},
     {"name": "threshold larger than window", "loopDetection": {"window": 2, "repeatedCallThreshold": 3}},
+    {"name": "response threshold larger than window", "loopDetection": {"window": 2, "repeatedResponseThreshold": 3}},
     {"name": "alternating cycles exceed window", "loopDetection": {"window": 3, "alternatingCallsThreshold": 2}},
     {"name": "unsupported option", "loopDetection": {"unknown": true}}
   ]

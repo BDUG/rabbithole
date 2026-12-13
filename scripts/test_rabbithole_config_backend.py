@@ -26,6 +26,41 @@ class WizardTest(unittest.TestCase):
     def call(self, action, **values):
         return tool.handle(dict(self.request, action=action, **values))
 
+    def test_recipe_mcp_ids_are_restricted_to_host_defined_servers(self):
+        value = {'format':tool.RECIPE_FORMAT,'id':'recipe-test','name':'Recipe','description':'',
+                 'profiles':{'resource':'resource-test','workflow':'workflow-test',
+                             'agentConfiguration':'agent-test','runtime':'runtime-test'},
+                 'mcpServers':['suite-code-hosting','suite-task-trackers']}
+        self.assertEqual(tool.validate_recipe(value)['mcpServers'],value['mcpServers'])
+        for invalid in (['arbitrary-command'],['suite-code-hosting','suite-code-hosting'],['suite-task-trackers','custom']):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError,'host-defined'):
+                tool.validate_recipe({**value,'mcpServers':invalid})
+
+    def test_recipe_mcp_start_routes_allowlisted_ids_through_editor_bridge(self):
+        recipe = {'id':'recipe-test','mcpServers':['suite-code-hosting'],
+                  'profiles':{'resource':'resource-test','workflow':'workflow-test',
+                              'agentConfiguration':'agent-test','runtime':'runtime-test'}}
+        directory = Path(self.temp.name)
+        with patch.object(tool,'load_profile_library',return_value={'recipes':[recipe]}), \
+             patch.object(tool.legacy.cm,'editor_exchange',return_value={'status':'ready','servers':[{'id':'suite-code-hosting','name':'Code Hosting'}]}) as exchange:
+            result = self.call('recipe-mcp-start',profileId='recipe-test',editorUser=str(directory/'User'),editorProfile='Work',code='code-fixture')
+        self.assertIn('Code Hosting',result['message'])
+        args,user,payload=exchange.call_args.args
+        self.assertEqual(args.code,'code-fixture');self.assertEqual(args.vscode_profile,'Work')
+        self.assertEqual(user,directory/'User')
+        self.assertEqual(payload['serverIds'],['suite-code-hosting'])
+        self.assertEqual(payload['projectRoot'],str(tool.legacy.ROOT))
+        self.assertEqual(exchange.call_args.kwargs['action'],'mcp-start')
+
+    def test_recipe_mcp_build_guidance_uses_fixed_server_manifests(self):
+        recipe={'id':'recipe-test','mcpServers':['suite-task-trackers'],
+                'profiles':{'resource':'resource-test','workflow':'workflow-test',
+                            'agentConfiguration':'agent-test','runtime':'runtime-test'}}
+        with patch.object(tool,'load_profile_library',return_value={'recipes':[recipe]}), \
+             patch.object(tool.legacy.cm,'editor_exchange',return_value={'status':'build-required','missing':[{'id':'suite-task-trackers','manifest':'../../arbitrary/Cargo.toml'}]}):
+            with self.assertRaisesRegex(ValueError,r'--manifest-path mcp-server/tracker/Cargo.toml'):
+                self.call('recipe-mcp-start',profileId='recipe-test',editorUser=str(Path(self.temp.name)/'User'))
+
     def test_archive_rho_inspect_uses_existing_configmanager(self):
         archive = Path(self.temp.name)/'backup.rho'
         archive.write_bytes(b'fixture')
@@ -54,8 +89,25 @@ class WizardTest(unittest.TestCase):
         self.assertIn('--overwrite', run.call_args.args[0])
 
     def test_archive_rejects_non_archive_suffix(self):
-        with self.assertRaisesRegex(ValueError, r'\.zip or \.rho'):
+        with self.assertRaisesRegex(ValueError, r'\.zip, \.rho, or \.age'):
             self.call('archive', archiveAction='inspect', archivePath=str(Path(self.temp.name)/'backup.tar'))
+
+    def test_archive_age_recipient_and_identity_are_forwarded_without_key_material(self):
+        archive=Path(self.temp.name)/'backup.age'
+        completed=Mock(returncode=0,stdout='{"encrypted":true}',stderr='')
+        with patch.object(tool.subprocess,'run',return_value=completed) as run:
+            self.call('archive',archiveAction='collect',archivePath=str(archive),workspace=self.temp.name,
+                      ageRecipient='age1public-recipient')
+        command=run.call_args.args[0]
+        self.assertIn('--age-recipient',command)
+        self.assertIn('age1public-recipient',command)
+        identity=Path(self.temp.name)/'private-identity.txt'
+        with patch.object(tool.subprocess,'run',return_value=completed) as run:
+            self.call('archive',archiveAction='inspect',archivePath=str(archive),workspace=self.temp.name,
+                      ageIdentity=str(identity))
+        command=run.call_args.args[0]
+        self.assertIn('--age-identity',command)
+        self.assertIn(str(identity),command)
 
     def test_managed_status_and_stop_refuse_unowned_pid(self):
         with patch.object(tool, 'STATE_DIR', Path(self.temp.name)/'state'):
@@ -94,9 +146,24 @@ HTTPServer(('127.0.0.1',18883),H).serve_forever()
                 self.assertEqual(record['pid'],12345)
                 with patch.object(tool,'owned_process',return_value=True), patch.object(tool,'_health',return_value={'chatRelay':True}):
                     self.assertEqual(tool.managed_service('status','relay',request,self.config,self.config.with_name('model-hosting.json'))['status'],'running')
-                with patch.object(tool,'owned_process',return_value=True), patch.object(tool,'_group_alive',side_effect=[True,False,False]), patch.object(tool.os,'killpg'):
+                with patch.object(tool,'owned_process',return_value=True), \
+                     patch.object(tool,'_group_alive',side_effect=[True,False,False]), \
+                     patch.object(tool.os,'killpg',create=True) as killpg, \
+                     patch.object(tool.subprocess,'run') as run:
                     stopped = tool.managed_service('stop','relay',request,self.config,self.config.with_name('model-hosting.json'))
                 self.assertEqual(stopped['status'],'stopped')
+                if os.name == 'nt':
+                    run.assert_called_once()
+                    self.assertIn('taskkill',run.call_args.args[0][0].lower())
+                else:
+                    killpg.assert_called_once()
+                    with patch.object(tool.os,'name','nt'), \
+                         patch.object(tool,'owned_process',return_value=True), \
+                         patch.object(tool,'_group_alive',side_effect=[True,False,False]), \
+                         patch.object(tool.subprocess,'run') as windows_run:
+                        self.assertEqual(tool.stop_owned(record),'stopped')
+                    windows_run.assert_called_once()
+                    self.assertIn('taskkill',windows_run.call_args.args[0][0].lower())
                 deadline=time.time()+2
                 popen.assert_called_once()
 
@@ -327,3 +394,69 @@ HTTPServer(('127.0.0.1',18883),H).serve_forever()
         with self.assertRaisesRegex(ValueError,'HTTP 307'):
             self.call('test-provider')
         self.assertEqual(len(received),1)
+
+
+class RecipeWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / 'profiles'
+        self.root.mkdir()
+        self.patch_profile_dir = patch.object(tool, 'PROFILE_DIR', self.root)
+        self.patch_profile_dir.start()
+        self.addCleanup(self.patch_profile_dir.stop)
+        for directory in ('resources', 'agent-configurations', 'recipes'):
+            (self.root / directory).mkdir()
+        self.resource = {
+            'format': tool.RESOURCE_PROFILE_FORMAT, 'id': 'example', 'name': 'Example',
+            'skills': [], 'agents': [], 'workflows': [
+                {'id': 'feature.v1', 'description': 'Feature delivery', 'content': '{"steps":[]}'}
+            ],
+        }
+        self.agent = {
+            'format': tool.AGENT_CONFIGURATION_PROFILE_FORMAT, 'id': 'agent', 'name': 'Agent',
+            'resources': {'skills': [], 'workflows': [], 'agents': [], 'tools': []},
+            'runDefaults': {}, 'worktreeManagement': {'backend': 'inherit'},
+        }
+        self.runtime = {
+            'format': tool.PROFILE_FORMAT, 'id': 'runtime', 'name': 'Runtime', 'description': '',
+            'programs': [], 'services': [],
+        }
+        self.write(self.root / 'resources' / 'example.resource-profile.json', self.resource)
+        self.write(self.root / 'agent-configurations' / 'agent.agent-profile.json', self.agent)
+        self.write(self.root / 'runtime.json', self.runtime)
+
+    @staticmethod
+    def write(path, value):
+        path.write_text(json.dumps(value), encoding='utf-8')
+
+    def recipe(self, workflow='feature.v1'):
+        return {
+            'format': tool.RECIPE_FORMAT, 'id': 'recipe', 'name': 'Recipe', 'description': '',
+            'profiles': {
+                'resource': 'example', 'workflow': workflow,
+                'agentConfiguration': 'agent', 'runtime': 'runtime',
+            },
+        }
+
+    def test_recipe_resolves_workflow_inside_selected_resource(self):
+        saved = tool.save_recipe(self.recipe())
+        self.assertEqual(saved['profiles']['workflow'], 'feature.v1')
+        listed = tool.load_profile_library()
+        self.assertEqual(listed['recipes'][0]['profiles']['workflow'], 'feature.v1')
+
+    def test_recipe_rejects_workflow_missing_from_selected_resource(self):
+        with self.assertRaisesRegex(ValueError, 'missing profile'):
+            tool.save_recipe(self.recipe('other-workflow'))
+
+    def test_recipe_requires_explicit_workflow_reference(self):
+        recipe = self.recipe()
+        del recipe['profiles']['workflow']
+        with self.assertRaisesRegex(ValueError, 'resource, workflow'):
+            tool.validate_recipe(recipe)
+
+    def test_resource_update_cannot_remove_workflow_selected_by_recipe(self):
+        tool.save_recipe(self.recipe())
+        updated = dict(self.resource, workflows=[])
+        with self.assertRaisesRegex(ValueError, 'before removing its selected workflow'):
+            tool.save_managed_profile('resource', updated)

@@ -54,12 +54,14 @@
     v.recent = [key, ...v.recent.filter((id) => id !== key)].slice(0, 20);
     return parse(JSON.stringify(v));
   }
+  const searchText = (value) =>
+    String(value ?? "").normalize("NFKC").toLocaleLowerCase();
   function select(
     entries,
     prefs,
     { query = "", view = "all", kind = "" } = {},
   ) {
-    const words = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
+    const words = searchText(query).trim().split(/\s+/).filter(Boolean),
       pin = new Set(prefs.pinned),
       recent = new Map(prefs.recent.map((key, i) => [key, i]));
     const result = entries.filter((e) => {
@@ -70,15 +72,15 @@
       )
         return false;
       if (!words.length) return true;
-      const text = [
-        e.name,
-        e.description,
-        e.kind,
-        (e.tags || []).join(" "),
-        e.origin || "",
-      ]
-        .join(" ")
-        .toLocaleLowerCase();
+      const text = searchText(
+        [
+          e.name,
+          e.description,
+          e.kind,
+          (e.tags || []).join(" "),
+          e.origin || "",
+        ].join(" "),
+      );
       return words.every((word) => text.includes(word));
     });
     if (view === "recent")

@@ -1,0 +1,52 @@
+{
+  "format": "rabbithole-agent-profile/v1",
+  "id": "team-surrealdb",
+  "name": "Team SurrealDB Coding Agent",
+  "description": "Coding agent harness configuration; resource IDs refer to the matching bundled resource profile.",
+  "ontology": {
+    "terms": []
+  },
+  "workflow": {
+    "name": "",
+    "description": "",
+    "stages": [],
+    "transitions": []
+  },
+  "constraints": [],
+  "resources": {
+    "skills": [
+      "coding-basics",
+      "planning",
+      "debugging",
+      "verification",
+      "security-review",
+      "documentation",
+      "code-review",
+      "team-coordination"
+    ],
+    "agents": [
+      "implementer",
+      "reviewer",
+      "tester",
+      "documenter"
+    ],
+    "workflows": [
+      "inspect-plan",
+      "implement",
+      "verify",
+      "bug-fix",
+      "feature",
+      "security",
+      "docs",
+      "release-review"
+    ],
+    "tools": []
+  },
+  "runDefaults": {
+    "allowEdits": true,
+    "allowCommands": true
+  },
+  "worktreeManagement": {
+    "backend": "database"
+  }
+}

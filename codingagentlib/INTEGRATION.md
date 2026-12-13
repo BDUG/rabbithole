@@ -157,7 +157,7 @@ Start with the same command above. Click a listed file to prepare `read path`, t
 
 ## Dynamic host integration framework
 
-`ContextRegistry`, live context providers, dynamic tool availability and the existing event/approval hooks form a host integration framework in JavaScript, Python and native Rust. Use it to build an editor/agent UI with changing projects, selections, schemas, diagnostics, domain records or retrieved references. It is opt-in: static `context` and existing APIs still work. This adds an SDK integration surface; it does not replace the existing codeiX browser/relay implementation.
+`ContextRegistry`, live context providers, dynamic tool availability and the existing event/approval hooks form a host integration framework in JavaScript, Python and native Rust. Use it to build an editor/agent UI with changing projects, selections, schemas, diagnostics, domain records or retrieved references. It is opt-in: static `context` and existing APIs still work. This adds an SDK integration surface alongside browser and relay integrations.
 
 | Extension point | JavaScript | Python | Rust |
 | --- | --- | --- | --- |
@@ -165,10 +165,11 @@ Start with the same command above. Click a listed file to prepare `read path`, t
 | Source registration | `.add(id, provide, {description, schema})` | `.add(id, provide, description=..., schema=...)` | `.add(id, description, schema, provider)?` |
 | Discovery/removal | `.list()`, `.remove(id)` | `.list()`, `.remove(id)` | `.list()`, `.remove(id)?` |
 | Bind live context | `new EmbeddedAgent({contextProvider: registry.provider()})` | `EmbeddedAgent(context_provider=registry.provider())` | `agent.context_provider(move \|state,cancel\| registry.resolve(state,cancel))` |
-| Dynamic capabilities | constructor `toolAvailable(tool, context, state)` | constructor `tool_available(tool, context, state)` | `.tool_available(\|tool,context,state\| Ok(bool))` |
+| Dynamic capability availability | constructor `toolAvailable(tool, context, state)` | constructor `tool_available(tool, context, state)` | `.tool_available(\|tool,context,state\| Ok(bool))` |
+| Idle-only registration/revocation in generic core | `registerTool`, `revokeTool`, `listTools` | `register_tool`, `revoke_tool`, `list_tools` | `register_tool`, `revoke_tool`, `list_tools` |
 | Exact turn context in tools | `turn.context` | `turn['context']` | `ToolContext.context` |
 
-Each source callback receives the current session snapshot (including goal, integer step and observed events) and the cancellation signal/handle. It returns **`{revision: string, data: JSON}`**. Sources can select relevant records based on the current goal and observations; hosts own filtering, retrieval, budgets and exclusion policies. JavaScript supports async providers; Python/Rust use synchronous callbacks. No I/O, model calls or subprocesses are built into the registry.
+Each source callback receives the current session snapshot (including goal, integer step and observed events) and the cancellation signal/handle. It returns **`{revision: string, data: JSON}`**. Sources can select relevant records based on the current goal and observations; hosts own filtering, retrieval, budgets and exclusion policies. JavaScript supports async providers; Python/Rust use synchronous callbacks. Generic core tool registration validates the versioned tool definition and schema while idle; it does not persist callbacks or grant permissions. No I/O, model calls or subprocesses are built into the registry.
 
 Before **every** model turn, including invalid-plan retries and resumed conversations, the registry resolves its sources into:
 
@@ -223,7 +224,7 @@ cargo run --manifest-path codingagentlib/rust/Cargo.toml --example dynamic_conte
 On restoring a saved agent session, re-register source/tool callbacks and bind the current host environment. Source data and functions are not persisted as executable configuration in agent snapshots. Resumed turns resolve current context again; permissions still require explicit restoration grants.
 ## Progressive tool definitions
 
-The JavaScript suite loop accepts toolDiscovery:true (default false). The toolRouting.select helper uses the current host catalogue to advertise essential and relevant definitions. LocalRuntime exposes the same option:
+The JavaScript suite loop accepts `toolDiscovery:true` (default false). The `toolRouting.select` helper uses the current host catalogue to advertise essential and relevant definitions. `LocalRuntime` and generic JavaScript `CoreAgent` expose the same option; generic CoreAgent installs a read-only `discover_tools` callback unless the host supplied one. Python `CoreAgent` accepts `tool_discovery=True` (default false), adds the same callback over the live available catalog, and routes only current definitions in both sync and async loops. Rust `CoreOptions.tool_discovery = true` enables the matching built-in catalog search and bounded routing in generic `CoreAgent`. Actions are validated against the selected set. The Python workspace `Agent` progressively advertises up to 32 definitions automatically for large catalogs and validates submitted native actions against its pending turn. The native Rust workspace runtime does this by default for large catalogs. The VS Code controller applies the same bounded selector after execution-mode and host-tool injection, so large MCP/extension registries are pruned too. `discover_host_tools` searches current injected host definitions and returns bounded schemas for a subsequent turn; it does not grant access. Successful discoveries are prioritized on that next turn, while native pending-turn validation and host dispatch authorization still apply:
 
     const {LocalRuntime} = require('./codingagentlib/javascript');
     const runtime = new LocalRuntime({workspace: projectDirectory, commands: ['python3']});
@@ -231,9 +232,44 @@ The JavaScript suite loop accepts toolDiscovery:true (default false). The toolRo
       await runtime.run({goal: 'Inspect this codebase', model: myModelTransport, toolDiscovery: true});
     } finally { await runtime.close(); }
 
-The Python workspace runtime provides audited, read-only discover_tools. Arguments are query (optional text), names (up to 20 exact names), offset and limit (1–20, default 12). Its codingagentlib/tool-discovery-v1 result includes descriptors, totalMatches, nextOffset, done and unavailableNames. Descriptions grant no execution permission.
+Staged tool discovery uses `codingagentlib/tool-discovery-v1` in JavaScript `toolDiscovery.search(catalog, args)`, Python `search_tools(catalog, args)` (also exposed by the workspace runtime's audited `discover_tools` tool), and Rust `tool_discovery::search(&catalog, &args)`. First call with `{listGroups:true}` to get group IDs, labels and counts; then pass `{group:'workspace'}` (or another returned ID) to fetch bounded definitions. A tool can set `purposeGroup` or `group`; otherwise the SDK classifies familiar names into purpose groups and uses `other` for unmatched names. Each definition result carries the resolved `purposeGroup`. `query` and exact `names` can be used at any stage instead. Queries are at most 4000 characters; exact-name lists accept at most 20 names. Page offsets range from 0 to 1,000,000; pages default to 12 items and have a maximum limit of 20. Definition results contain `totalMatches`, `nextOffset`, `done` and `unavailableNames`. Discovery returns descriptive metadata only. It never grants permissions, enables a tool, or invokes one; advertise returned definitions only after rechecking them against the current host registry, and retain host authorization at execution time.
 
-The JavaScript package exports toolRouting; browser scripts expose SuiteAgentTools. Custom browser hosts load javascript/tool-routing.js before javascript/loop.js. Only the JavaScript suite loop and LocalRuntime automatically prune schemas. Python's direct Agent and native Rust/EmbeddedAgent loops retain their existing catalogues unless the host supplies routing. Embedded hosts can compose this with dynamic context and availability policies. See the [suite behavior and limitations](../shared-agent/README.md#progressive-tool-discovery).
+## Streamed response loop guard
+
+The generic JavaScript/Python/Rust SDK cores apply `stream-loop-guard/v1` while buffering streamed structured model responses. The public `StreamLoopGuard` helpers accept text chunks incrementally and report a repeated token cycle after bounded repetition thresholds. The generic cores reject the response before JSON parsing, model-output review and action dispatch, emit a `stream_loop_detected` error, and continue through their existing invalid-response budget. Plain object or non-streamed responses are unaffected. Hosts that stream output outside these generic buffers can use JavaScript `streamLoopGuard.StreamLoopGuard`, Python `StreamLoopGuard` or Rust `stream_loop_guard::StreamLoopGuard` directly; the host remains responsible for transport cancellation and resource cleanup.
+
+No additional runtime dependency is needed. A host streaming its own transport should stop that transport when the helper returns a finding:
+
+```js
+const {streamLoopGuard} = require('./codingagentlib/javascript');
+const guard = new streamLoopGuard.StreamLoopGuard();
+for await (const chunk of modelStream) {
+  const finding = guard.push(chunk);
+  if (finding) {
+    await transport.abort(); // host-owned transport cancellation
+    throw new Error('Repeated streamed content detected');
+  }
+  renderChunk(chunk);
+}
+```
+
+Call `guard.finish()` after normal end-of-stream to flush a final token that did not have a trailing separator.
+
+## Bounded tool-output context
+
+The generic core's `toolOutputContext` / `tool_output_context` / Rust
+`CoreOptions` setting applies only to the model request's event copy. The full
+tool-result event remains in the session store and host event callback. It is
+opt-in and sets a per-result UTF-8 byte limit. Oversized results are redacted,
+serialized and replaced in the request with a short preview, byte count, SHA-256
+and an optional host reference. A configured spill callback receives only the
+redacted serialized bytes. Hosts must supply a reader tool for spill references;
+that tool must enforce current permissions and session/tenant ownership on each
+read. The SDK has no implicit filesystem, database or remote storage access.
+Without a spill callback, content beyond the preview is unavailable to the
+model, even though it remains in the saved receipt.
+
+The JavaScript package exports `toolRouting` and `toolDiscovery`; browser scripts expose `SuiteAgentTools` and `SuiteAgentToolDiscovery`. Custom browser hosts load `javascript/tool-discovery.js` before their tool handler. The JavaScript suite loop, LocalRuntime and generic `CoreAgent` support opt-in progressive schema pruning; generic CoreAgent adds a read-only discovery callback unless the host supplied one. The native Rust workspace runtime selects up to 32 definitions by default on large catalogs; generic Rust `CoreAgent` can opt in with `CoreOptions.tool_discovery`. Python and Rust generic/workspace selectors use the same 26-name essential set and 32-definition target as JavaScript. They prioritize definitions returned by successful discovery and the six most recent tool events, then retain controls for active workflows before ranking remaining tools against the goal. Scoring examines at most 64 unique terms and 12,000 serialized characters per definition. Metadata reports full and advertised schema character counts and whether essential or retained tools exceed the target. Each runtime restricts actions to definitions selected for the current turn. VS Code and CLI also prune injected host tools; `discover_host_tools` uses the staged catalog contract for purpose groups, focused queries, exact names and paged definitions, while capping the complete result envelope at 16,000 UTF-8 bytes. Python's workspace `Agent` selects up to 32 tools and validates submissions against the pending advertised set. Generic Python `CoreAgent` and `EmbeddedAgent` hosts can opt in with `tool_discovery=True`; the core adds a read-only discovery callback unless the host supplied one. See the [suite behavior and limitations](../shared-agent/README.md#progressive-tool-discovery).
 
 ## Review evidence references
 

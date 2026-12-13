@@ -49,6 +49,26 @@ Python uses AST extraction where possible; Rust and JS/TS/Rust source inspection
 are deliberately lexical. Dynamic dependencies and runtime behavior are not
 inferred. This lightweight JSON ontology is not an OWL reasoner.
 
+Python host dispatch, JavaScript `ProjectGraphMemory.addReference`, and native
+Rust `project_knowledge` dispatch can add compact, revision-guarded references
+from research, tools, databases or other sources. Records have a stable source ID, label, optional HTTPS URL without
+embedded credentials, short summary, tags and optional links to existing graph
+nodes. Python and Rust agents capture web result titles and HTTPS URLs with a
+`web-research` tag; fetched page bodies and arbitrary tool output are not copied
+into the graph. Python indexes saved recipe tags and workspace-memory tag
+labels/frequencies without note titles or note content. References remain inert,
+survive source refresh and
+are included in graph queries. Graph context is supplied with the active
+worktree run. Python stores it in the configured project memory SQLite store;
+Rust stores it in its private worktree state; JavaScript hosts choose an injected
+durable store or the default in-memory store. Python hosts may explicitly mirror
+or restore a snapshot in SuiteDB with `action: "database_store"` or
+`"database_restore"`; Rust dispatch supports the same actions through the
+configured loopback `SUITEDB_ADDRESS`. Both use revision-bound chunk manifests,
+and the operations are opt-in. Export and revision-guarded
+import remain the portable exchange path. Reference metadata is bounded, and
+graph data never grants tools or proves verification.
+
 Python import edges resolve indexed `.py` modules, package `__init__.py` files,
 relative imports (including `from . import sibling`), and conventional `src/`
 layouts to their workspace file nodes. References outside the indexed source or
@@ -76,6 +96,17 @@ Host APIs (also supported by the native Rust `dispatch` interface):
 graph = agent.dispatch({'op':'project_knowledge','project':'product-a','action':'export'})
 schema = agent.dispatch({'op':'project_knowledge','project':'product-a','action':'ontology'})
 # Write JSON to user-selected files for download or transport.
+
+current = agent.dispatch({'op':'project_knowledge','project':'product-a','action':'export'})
+agent.dispatch({'op':'project_knowledge','project':'product-a','action':'add_reference',
+                'sourceKind':'research','id':'paper-42','label':'Primary source',
+                'url':'https://example.org/paper','tags':['design'],
+                'expectedRevision':current['revision']})
+
+# Optional SuiteDB snapshot, guarded against a stale project graph revision.
+current = agent.dispatch({'op':'project_knowledge','project':'product-a','action':'export'})
+agent.dispatch({'op':'project_knowledge','project':'product-a','action':'database_store',
+                'expectedGraphRevision':current['revision']})
 
 current = agent.dispatch({'op':'project_knowledge','project':'product-b','action':'export'})
 agent.dispatch({'op':'project_knowledge','project':'product-b','action':'import',
@@ -283,12 +314,30 @@ Rust `graph_memory::query` integrate the same format into generic agents.
 Rust `ProjectGraphMemory` is an in-memory import/export/query store; native coding
 `Agent` also builds/persists its automatic workspace graph.
 
+JavaScript and Python/Rust hosts can add external references. The JavaScript
+store contract requires both `load` and atomic `save` callbacks for persistence;
+its default is in-memory. Python and Rust native workspace graphs persist under
+their configured worktree state. Explicit SuiteDB snapshot/restore uses the
+workspace-scoped store and revision-guarded manifest; Rust requires the local
+loopback `SUITEDB_ADDRESS`.
+
 Python indexing adds stable qualified symbols, same-file inheritance and direct
 named-call references. Moving unchanged Python declarations preserves annotations.
 JS/native extraction remains lexical; Python does not resolve dynamic dispatch
 or cross-module aliases. Imported hashes that disagree with the current Python
 index are marked `stale-reference` during recall. `current-index-snapshot` means
 the source matches this index, never that a command or test passed.
+
+```js
+const {ProjectGraphMemory} = require('./javascript');
+const graphMemory = new ProjectGraphMemory();
+const current = await graphMemory.export('flight');
+await graphMemory.addReference('flight', {
+  sourceKind: 'research', id: 'paper-42', label: 'Primary source',
+  url: 'https://example.org/paper', tags: ['design'],
+  expectedRevision: current.revision
+});
+```
 
 ```python
 result = agent.dispatch({'op':'project_knowledge','project':'flight',
@@ -321,7 +370,7 @@ adopted as local evidence. JavaScript offers `memory.manage(project,...)`.
 The browser and VS Code **Project memory** dialogs expose neighborhood search,
 annotations, imported-entity removal, history and JSON exchange.
 
-## Graphical skill flows and embedded results
+## Agent workflow design and embedded results
 
 The [skill-flow editor](../shared-suite/skill-flow/README.md) compiles an acyclic
 diagram into normal versioned tool workflows. Skill nodes pin local ID/revision

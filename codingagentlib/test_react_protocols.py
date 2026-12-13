@@ -188,6 +188,43 @@ class ReactProtocolsTests(unittest.TestCase):
         self.assertEqual(srv.tasks[first_task['id']]['history'], original_history)
         self.assertEqual(len(srv.tasks), 1)
 
+    def test_a2a_v1_lists_tasks_with_filters_and_bounded_pages(self):
+        srv = A2AServer(handler=lambda goal, _params: {'status': 'complete', 'summary': goal})
+        client = A2AClient(
+            'http://127.0.0.1:8000/api/a2a/v1',
+            protocol_version='1.0',
+            request=lambda _url, body, _headers: srv.handle_v1(body),
+        )
+        first = client.send_task('First', session_id='context-a')
+        second = client.send_task('Second', session_id='context-a')
+        client.send_task('Other context', session_id='context-b')
+        srv.tasks[first['id']]['status']['timestamp'] = '2025-01-01T00:00:00Z'
+        srv.tasks[second['id']]['status']['timestamp'] = '2025-01-02T00:00:00Z'
+
+        newer = client.list_tasks(context_id='context-a', status='TASK_STATE_COMPLETED', page_size=10,
+                                  status_timestamp_after='2025-01-01T12:00:00Z')
+        self.assertEqual([task['id'] for task in newer['tasks']], [second['id']])
+        page1 = client.list_tasks(context_id='context-a', status='TASK_STATE_COMPLETED', page_size=1)
+        self.assertEqual(page1['totalSize'], 2)
+        self.assertEqual(page1['pageSize'], 1)
+        self.assertEqual([task['id'] for task in page1['tasks']], [second['id']])
+        self.assertNotIn('artifacts', page1['tasks'][0])
+        self.assertTrue(page1['nextPageToken'])
+
+        page2 = client.list_tasks(context_id='context-a', status='TASK_STATE_COMPLETED', page_size=1,
+                                  page_token=page1['nextPageToken'], history_length=0,
+                                  include_artifacts=True)
+        self.assertEqual([task['id'] for task in page2['tasks']], [first['id']])
+        self.assertNotIn('history', page2['tasks'][0])
+        self.assertIn('artifacts', page2['tasks'][0])
+        self.assertEqual(page2['nextPageToken'], '')
+        self.assertEqual(page2['tasks'][0]['status']['state'], 'TASK_STATE_COMPLETED')
+
+        with self.assertRaisesRegex(ValueError, 'protocol version 1.0'):
+            A2AClient('http://127.0.0.1:8000/api/a2a', protocol_version='0.3').list_tasks()
+        invalid = srv.handle_v1({'jsonrpc': '2.0', 'id': 8, 'method': 'ListTasks', 'params': {'pageSize': 101}})
+        self.assertEqual(invalid['error']['code'], -32602)
+
     def test_a2a_server_initialization_is_singleton_under_concurrent_first_requests(self):
         owner = SimpleNamespace()
         first_factory_entered = threading.Event()

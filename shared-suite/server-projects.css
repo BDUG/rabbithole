@@ -25,6 +25,13 @@
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
+.sp-status {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+.sp-status.sp-error {
+  color: #b04451;
+}
 .sp-tree {
   max-height: 20rem;
   overflow: auto;
@@ -43,4 +50,14 @@
 }
 .sp-tree button {
   padding: 0.2rem 0.5rem;
+}
+.sp-tree form {
+  display: flex;
+  flex: 1;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.sp-tree form input {
+  flex: 1;
+  min-width: 0;
 }

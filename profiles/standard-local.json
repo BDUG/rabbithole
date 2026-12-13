@@ -1,0 +1,10 @@
+{
+  "format": "rabbithole-runtime-profile/v1",
+  "id": "standard-local",
+  "name": "Standard Local Coding Agent",
+  "description": "Open the current workspace in VS Code. No shared database or managed service is started.",
+  "programs": [
+    "vscode"
+  ],
+  "services": []
+}

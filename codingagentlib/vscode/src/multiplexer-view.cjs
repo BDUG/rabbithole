@@ -40,6 +40,11 @@ const TRACKER_PROVIDERS = Object.freeze([
 ]);
 const TRACKER_DEFAULT_BASES = Object.freeze({ github: 'https://api.github.com', github_projects: 'https://api.github.com', gitlab: 'https://gitlab.com', linear: 'https://api.linear.app', shortcut: 'https://api.app.shortcut.com', plane: 'https://api.plane.so', taiga: 'https://api.taiga.io' });
 
+function canonicalJson(value) {
+  return JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
+}
+
 function canonicalWorkspacePath(value) {
   const absolute = path.resolve(value);
   try { return fsSync.realpathSync.native(absolute); }
@@ -142,7 +147,7 @@ function mergeDisjointBoardTasks(records, branches) {
   const base = nearestCommonRevision(records, branches);
   const taskMap = payload => new Map(Model.normalizeTasks(payload.tasks).map(task => [task.id, task]));
   const baseTasks = taskMap(base.payload), branchTasks = branches.map(branch => taskMap(branch.payload));
-  const equal = (left, right) => left === undefined || right === undefined ? left === right : JSON.stringify(left) === JSON.stringify(right);
+  const equal = (left, right) => left === undefined || right === undefined ? left === right : canonicalJson(left) === canonicalJson(right);
   const ids = new Set([...baseTasks.keys(), ...branchTasks.flatMap(tasks => [...tasks.keys()])]);
   const selected = new Map(), conflicts = [];
   for (const id of ids) {
@@ -173,7 +178,7 @@ function mergeDisjointFollowupTasks(records, branches) {
   });
   const mapOf = payload => new Map(Object.entries(payload.tasks || {}).map(([id, value]) => [id, normalize(value)]));
   const baseTasks = mapOf(base.payload), branchTasks = branches.map(branch => mapOf(branch.payload));
-  const equal = (left, right) => left === undefined || right === undefined ? left === right : JSON.stringify(left) === JSON.stringify(right);
+  const equal = (left, right) => left === undefined || right === undefined ? left === right : canonicalJson(left) === canonicalJson(right);
   const ids = new Set([...baseTasks.keys(), ...branchTasks.flatMap(tasks => [...tasks.keys()])]), selected = new Map(), conflicts = [];
   for (const id of ids) {
     const original = baseTasks.get(id), versions = branchTasks.map(tasks => tasks.get(id)), changed = versions.filter(value => !equal(value, original));
@@ -252,7 +257,7 @@ function normalizeFleetViews(raw) {
       || (agent && (!agent.name.trim() || !agent.workspace.trim() || Buffer.byteLength(agent.name, 'utf8') > 120
         || Buffer.byteLength(agent.workspace, 'utf8') > 120 || /[\\/]/.test(agent.name) || /[\\/]/.test(agent.workspace)
         || /^[a-z]:/i.test(agent.workspace) || path.isAbsolute(agent.workspace)))) throw Error('Fleet view fields are outside their supported bounds.');
-    const key = name.toLocaleLowerCase();
+    const key = name.toLowerCase();
     if (names.has(key)) throw Error('Fleet view names must be unique.');
     names.add(key);
     return { name, filter: view.filter, search: view.search, agent: agent ? { name: agent.name, workspace: agent.workspace } : null };
@@ -857,7 +862,7 @@ class MultiplexerViewProvider {
     const tasks = Model.normalizeTasks(await this.readLocalBoard(root));
     if (existing.length) {
       const heads = coordinated?.head ? (coordinated.board ? [coordinated.board] : []) : boardHeads(existing);
-      if (heads.length === 1 && JSON.stringify(Model.normalizeTasks(heads[0].payload.tasks)) === JSON.stringify(tasks)) {
+      if (heads.length === 1 && canonicalJson(Model.normalizeTasks(heads[0].payload.tasks)) === canonicalJson(tasks)) {
         if (coordinated && !coordinated.head) await sharedStore.readCoordinationBoard({ createIfMissing: true, initialRevision: heads[0].revision });
         this.remoteBoardHeads.set(path.resolve(root), heads[0].revision);
         this.loadedRoot = '';
@@ -871,7 +876,7 @@ class MultiplexerViewProvider {
     const verifiedState = coordinated ? await sharedStore.readCoordinationBoard() : null;
     const verified = verifiedState?.records || (await sharedStore.list('multiplexer_board', { recordId: 'board' }));
     const heads = verifiedState?.head ? (verifiedState.board ? [verifiedState.board] : []) : boardHeads(verified);
-    if (heads.length !== 1 || heads[0].revision !== revision || JSON.stringify(Model.normalizeTasks(heads[0].payload.tasks)) !== JSON.stringify(tasks)) throw Error('Board migration verification failed or found a concurrent writer. The local board was retained; inspect the remote records before retrying.');
+    if (heads.length !== 1 || heads[0].revision !== revision || canonicalJson(Model.normalizeTasks(heads[0].payload.tasks)) !== canonicalJson(tasks)) throw Error('Board migration verification failed or found a concurrent writer. The local board was retained; inspect the remote records before retrying.');
     this.remoteBoardHeads.set(path.resolve(root), revision);
     this.loadedRoot = '';
     return { count: tasks.length, revision };
@@ -943,7 +948,7 @@ class MultiplexerViewProvider {
     let local = [];
     try { local = Model.normalizeTasks(await this.readLocalBoard(root)); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (JSON.stringify(local) !== JSON.stringify(tasks)) {
+    if (canonicalJson(local) !== canonicalJson(tasks)) {
       try {
         const stat = await fs.lstat(file);
         if (stat.isSymbolicLink() || !stat.isFile()) throw Error('Project multiplexer board must be a regular file.');
@@ -954,7 +959,7 @@ class MultiplexerViewProvider {
     }
     this.remoteBoardHeads.delete(path.resolve(root));
     this.loadedRoot = '';
-    return { copied: JSON.stringify(local) !== JSON.stringify(tasks), exists: true, count: tasks.length };
+    return { copied: canonicalJson(local) !== canonicalJson(tasks), exists: true, count: tasks.length };
   }
 
   async boardConflicts(root = this.workspaceRoot()) {
@@ -982,7 +987,7 @@ class MultiplexerViewProvider {
     else await store.append({ recordType: 'multiplexer_board', recordId: 'board', revision, parentRevision: branches[0].revision, actorId: await this.getWorkspaceActor(), payload: { tasks: merged.tasks, resolves: branches.map(item => item.revision) } });
     const currentState = coordinated ? await store.readCoordinationBoard() : null;
     const currentHeads = currentState?.head ? (currentState.board ? [currentState.board] : []) : boardHeads(await store.list('multiplexer_board', { recordId: 'board' }));
-    if (currentHeads.length !== 1 || currentHeads[0].revision !== revision || JSON.stringify(Model.normalizeTasks(currentHeads[0].payload.tasks)) !== JSON.stringify(merged.tasks)) throw Error('A concurrent board change arrived during the disjoint merge. All revisions were retained; refresh and resolve the remaining conflict.');
+    if (currentHeads.length !== 1 || currentHeads[0].revision !== revision || canonicalJson(Model.normalizeTasks(currentHeads[0].payload.tasks)) !== canonicalJson(merged.tasks)) throw Error('A concurrent board change arrived during the disjoint merge. All revisions were retained; refresh and resolve the remaining conflict.');
     this.remoteBoardHeads.set(path.resolve(root), revision);
     this.loadedRoot = '';
     await this.load();
@@ -1300,7 +1305,7 @@ class MultiplexerViewProvider {
         const task = taskSet.find(item => item.id === id);
         if (task && !task.archived && task.sessionId) desired[id] = { sessionId: task.sessionId, goalHash: this.followupGoalHash(task), suggestions: require('./followup-context.cjs').normalizeSuggestions(suggestions) };
       }
-      const semantic = value => JSON.stringify(Object.fromEntries(Object.entries(value || {}).map(([id, record]) => [id, { sessionId: record.sessionId, goalHash: record.goalHash, suggestions: record.suggestions }]).sort(([a],[b]) => a.localeCompare(b))));
+      const semantic = value => canonicalJson(Object.fromEntries(Object.entries(value || {}).map(([id, record]) => [id, { sessionId: record.sessionId, goalHash: record.goalHash, suggestions: record.suggestions }]).sort(([a],[b]) => a.localeCompare(b))));
       if (shared && semantic(shared.payload?.tasks) === semantic(desired)) {
         this.remoteFollowupHeads.set(path.resolve(root), shared.revision);
         return { count, alreadyPresent: true };
@@ -1572,7 +1577,9 @@ class MultiplexerViewProvider {
       catch { fleetUnavailable.push(String(choice.name || path.basename(choice.root))); continue; }
       const boardWorkspaceKey = workspaceIdentityKey(choice.root);
       const boardWorkspaceName = String(choice.name || path.basename(choice.root));
-      const configuredMultiAgentRoles = this.getMultiAgentConfig(choice.root)?.roles || [];
+      const configuredMultiAgentConfig = MultiAgentConfig.normalizeConfig(this.getMultiAgentConfig(choice.root));
+      const configuredMultiAgentRoles = configuredMultiAgentConfig.roles;
+      const activeRoleIds = new Set(MultiAgentConfig.activeRoles(configuredMultiAgentConfig).map(role => role.id));
       for (const task of board.filter((item) => !item.archived)) {
         for (const message of task.messages) {
           const senderAgentKey = message.senderAgentKey || message.senderAgentId;
@@ -1598,10 +1605,10 @@ class MultiplexerViewProvider {
         const pendingUncertainStatusRequests = pendingMessages.filter((message) => message.kind === 'status_request' && message.status === 'uncertain').length;
         const worktreeIntegration = task.worktree ? { status: task.worktree.status, mergeCommit: task.worktree.mergeCommit || '' } : null;
         const agentName = task.executor === 'cli' ? task.cli?.executable?.split(/[\\/]/).pop() || 'External CLI' : task.agentId || 'Workspace default';
-        const selectedRoleIds = task.multiAgentRoles?.length ? task.multiAgentRoles : configuredMultiAgentRoles.filter((role) => role.enabled === true).map((role) => role.id);
+        const selectedRoleIds = task.multiAgentRoles?.length ? task.multiAgentRoles : [...activeRoleIds];
         const delegatedRoles = task.multiAgent && task.executor !== 'cli' ? [...new Set(selectedRoleIds)].map((id) => {
           const role = configuredMultiAgentRoles.find((item) => item.id === id);
-          return { id, title: role?.title || id, enabled: role?.enabled === true };
+          return { id, title: role?.title || id, enabled: activeRoleIds.has(id) };
         }) : [];
         fleetCandidates.push({ id: task.id, title: task.title, goal: task.goal, labels: task.labels, trackerLink: task.trackerLink, status: task.status, runOwnerActorId: task.runOwnerActorId, priority: task.priority, dueDate: task.dueDate, lastMessage: task.lastMessage, pendingQuestion: task.pendingQuestion, pendingHandoffs, pendingUncertainHandoffs, pendingHandoffDetails: pendingHandoffDetails(task), pendingStatusRequests, pendingUncertainStatusRequests, pendingStatusRequestDetails: pendingStatusRequestDetails(task), recentMessageHistory: recentMessageHistory(task), recentComments: recentTaskComments(task), commentHistoryTotal: task.comments.length, commentHistoryOmitted: Math.max(0, task.comments.length - 5), messageHistoryTotal: task.messages.length, messageHistoryOmitted: Math.max(0, task.messages.length - 5), createdByTaskId: task.createdByTaskId, createdByAgentKey: task.createdByAgentKey, createdByAgentName: task.createdByAgentName, agentId: task.agentId, agentKey: task.executor === 'cli' ? externalCliAgentKey(task.cli?.executable) : task.agentId || 'workspace-default', agentName, executor: task.executor, multiAgent: task.multiAgent === true, delegatedRoles, usage, worktreeIntegration,
           updatedAt: task.updatedAt, hasSession: !!task.sessionId, workspace: String(choice.name || path.basename(choice.root)), workspaceRoot: choice.root });
@@ -1654,7 +1661,7 @@ class MultiplexerViewProvider {
       skills: skills.map((item) => ({ id: item.name, name: item.name, description: item.description || '' })),
       sharedSkillsDefault: { app: 'codeiX', automatic: true, description: 'Prompt-relevant profile skills load before run approval for built-in tasks.' },
       taskTemplates, taskTemplateError,
-      multiAgentRoles: (() => { const config = MultiAgentConfig.normalizeConfig(this.getMultiAgentConfig(root)); return config.roles.map(({ id, title, enabled, description }) => ({ id, title, enabled: enabled === true, description: typeof description === 'string' ? description.slice(0, 500) : '' })); })(),
+      multiAgentRoles: (() => { const config = MultiAgentConfig.normalizeConfig(this.getMultiAgentConfig(root)), active = new Set(MultiAgentConfig.activeRoles(config).map(role => role.id)); return config.roles.map(({ id, title, description }) => ({ id, title, enabled: active.has(id), description: typeof description === 'string' ? description.slice(0, 500) : '' })); })(),
       providers: modelChoices, activeTaskId: this.activeTaskId, activeTaskIds: [...new Set([...this.activeTaskControllers.keys(), ...this.activeCliTasks.keys()])], launchingTaskId: this.launchingTaskId, queueActive: this.queueActive,
       workspaceSwitchBusy: !!(this.activeTaskId || this.launchingTaskId || this.queueActive || this.activeTaskControllers.size || this.activeCliTasks.size || this.activeSetupControllers.size || this.pendingPositionSaves || this.teamPlanRun || this.fanOutActive || this.factoryPublishingTaskIds.size || this.factoryWorkflowBusy || this.activeEvaluationRun),
       factoryWorkflowBusy: this.factoryWorkflowBusy,
@@ -1750,7 +1757,7 @@ class MultiplexerViewProvider {
     if (!Array.isArray(message.tasks) || message.tasks.length < 2 || message.tasks.length > plan.tasks.length) throw Error('Keep at least two proposed tasks and review the plan again.');
     if (this.tasks.length + message.tasks.length > Model.MAX_TASKS) throw Error('The task board no longer has room for this team plan.');
     const agentIds = new Set(plan.agents.map(agent => agent.id));
-    const enabledRoleIds = new Set((this.getMultiAgentConfig(this.loadedRoot)?.roles || []).filter((role) => role.enabled === true).map((role) => role.id));
+    const enabledRoleIds = new Set(MultiAgentConfig.activeRoles(this.getMultiAgentConfig(this.loadedRoot)).map(role => role.id));
     const sourceIndexes = new Set();
     const tasks = message.tasks.map((edit, index) => {
       if (!edit || typeof edit !== 'object' || Array.isArray(edit)) throw Error(`Reviewed task ${index + 1} is invalid.`);
@@ -2145,7 +2152,7 @@ class MultiplexerViewProvider {
         const template = Model.createTaskTemplate(message.task, message.name);
         const templates = this.taskTemplates();
         if (templates.length >= Model.MAX_TASK_TEMPLATES) throw Error('The global task template library is full. Remove a template first.');
-        if (templates.some(item => item.name.toLocaleLowerCase() === template.name.toLocaleLowerCase())) throw Error('A task template with that name already exists. Choose a different name.');
+        if (templates.some(item => item.name.toLowerCase() === template.name.toLowerCase())) throw Error('A task template with that name already exists. Choose a different name.');
         await this.writeTaskTemplates([...templates, template]);
         await this.publish();
         this.post({ kind: 'status', text: `Saved “${template.name}” to the global built-in task library. It remains a draft template and will not run automatically.` });
@@ -2156,7 +2163,7 @@ class MultiplexerViewProvider {
         const templates = this.taskTemplates(), existing = templates.find(item => item.id === message.id);
         if (!existing) throw Error('The selected global task template no longer exists. Refresh and choose it again.');
         const template = Model.createTaskTemplate(message.task, message.name, existing.id);
-        if (templates.some(item => item.id !== existing.id && item.name.toLocaleLowerCase() === template.name.toLocaleLowerCase())) throw Error('A task template with that name already exists. Choose a different name.');
+        if (templates.some(item => item.id !== existing.id && item.name.toLowerCase() === template.name.toLowerCase())) throw Error('A task template with that name already exists. Choose a different name.');
         await this.writeTaskTemplates(templates.map(item => item.id === existing.id ? template : item));
         await this.publish();
         this.post({ kind: 'globalTaskTemplateSaved', id: template.id, name: template.name });
@@ -3913,7 +3920,7 @@ class MultiplexerViewProvider {
 
   resolutionBoardRoles(task) {
     const config = MultiAgentConfig.normalizeConfig(this.getMultiAgentConfig(this.loadedRoot));
-    const enabled = config.roles.filter((role) => role.enabled === true);
+    const enabled = MultiAgentConfig.activeRoles(config);
     const preferred = ['architect', 'tester', 'reviewer', 'implementer', 'optimizer'];
     const taskSelection = Array.isArray(task.multiAgentRoles) ? task.multiAgentRoles : [];
     const rank = new Map([...new Set([...taskSelection, ...preferred])].map((id, index) => [id, index]));
@@ -4351,14 +4358,14 @@ class MultiplexerViewProvider {
       if (Array.isArray(task.multiAgentRoles) && task.multiAgentRoles.length) {
         if (typeof this.getMultiAgentConfig !== 'function') throw Error('Cannot validate this task’s delegation roles. Refresh the configured role catalog before running it.');
         const config = this.getMultiAgentConfig(this.loadedRoot);
-        const enabled = new Set((config?.roles || []).filter((role) => role.enabled).map((role) => role.id));
+        const enabled = new Set(MultiAgentConfig.activeRoles(config).map(role => role.id));
         const unavailable = task.multiAgentRoles.filter((role) => !enabled.has(role));
         if (unavailable.length) throw Error('Selected multi-agent role is unavailable or disabled: ' + unavailable.join(', '));
       }
       if (recoveryAgentRoles.length) {
         if (!recoveryAttempt || recoveryAgentRoles.length < 2 || recoveryAgentRoles.length > MAX_RESOLUTION_BOARD_AGENTS
           || recoveryAgentRoles.some(role => typeof role !== 'string') || new Set(recoveryAgentRoles).size !== recoveryAgentRoles.length) throw Error('Auto resolve requires a bounded Resolution Board role selection.');
-        const enabled = new Set(MultiAgentConfig.normalizeConfig(this.getMultiAgentConfig(this.loadedRoot)).roles.filter(role => role.enabled).map(role => role.id));
+        const enabled = new Set(MultiAgentConfig.activeRoles(this.getMultiAgentConfig(this.loadedRoot)).map(role => role.id));
         if (recoveryAgentRoles.some(role => !enabled.has(role))) throw Error('A Resolution Board role is no longer enabled. Refresh the task board and try again.');
       }
       if (task.executor === 'cli' && (!task.cli?.executable || !Array.isArray(task.cli?.args))) throw Error('Configure the CLI executable and argument vector before running.');

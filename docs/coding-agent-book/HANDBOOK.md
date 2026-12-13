@@ -440,11 +440,11 @@ bypass or automate user approval dialogs. File-page references such as
 error. Text previews share a bounded budget, so retrieve omitted source with
 native `read_file`/`read_files` tools instead of treating a preview as a full file.
 
-For app hosts, run
+For browser clients, run
 `CHROMIUM_PATH=/path/to/chromium node scripts/verify-app-readiness.cjs --report /tmp/app-readiness.json`
 with Playwright available through normal Node resolution or `NODE_PATH`. The
-runner checks shared capability access across all 20 apps and selected native
-review/recovery and import/export paths. Consult the
+runner checks shared capabilities against browser-client fixtures and selected
+native review/recovery and import/export paths. Consult the
 [current evidence](../../specs/APPS-STATUS-REPORT.md) for actual commands and
 coverage; browser checks, editor-host checks, live model quality and external
 protocol interoperability remain separate qualification steps.
@@ -465,7 +465,9 @@ includes a runnable launch command, backup procedure and real-editor smoke test.
 ## Shared workspace databases in RabbitHole
 
 In VS Code, run **RabbitHole: Configure Shared Database** and select Qdrant,
-Weaviate, OpenSearch or Elasticsearch. Use identical tenant and workspace IDs
+Weaviate, OpenSearch, Elasticsearch or SurrealDB. For SurrealDB, configure the
+same namespace, database, tenant and workspace IDs on collaborating installs.
+Use identical tenant and workspace IDs
 on installs that should collaborate. **RabbitHole: Migrate Local Data** previews
 and copies the supported local workspace, session, project-memory and
 Multiplexer state while retaining local files. An immutable journal records

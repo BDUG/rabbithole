@@ -17,7 +17,7 @@ const MAX_FACTORY_ARTIFACT_CHUNK_BYTES = 768 * 1024;
 const MAX_FACTORY_RUN_ARTIFACT_BYTES = 512 * 1024 * 1024;
 const MAX_FACTORY_RUN_BUNDLE_UNCOMPRESSED_BYTES = FactoryArtifacts.MAX_UNCOMPRESSED_OBJECT_BYTES;
 const MAX_FACTORY_RUN_BUNDLE_OBJECTS = FactoryArtifacts.MAX_BUNDLE_OBJECTS;
-const PROVIDERS = new Set(['qdrant', 'weaviate', 'opensearch', 'elasticsearch']);
+const PROVIDERS = new Set(['qdrant', 'weaviate', 'opensearch', 'elasticsearch', 'surrealdb']);
 const LEGACY_RECORD_TYPES = Object.freeze(['workspace_manifest', 'workspace_file', 'workspace_revision', 'workspace_change_set', 'agent_session', 'session_page', 'multiplexer_board', 'multiplexer_followups', 'migration_journal', 'migration_lock']);
 const FACTORY_RECORD_TYPES = Object.freeze(['workspace_coordination_head', 'factory_run_transition', 'factory_run_registry', 'factory_run_artifact_chunk']);
 const RECORD_TYPES = new Set([...LEGACY_RECORD_TYPES, ...FACTORY_RECORD_TYPES, 'multiplexer_evaluations']);
@@ -28,6 +28,13 @@ const SCHEMA_MANIFEST = Object.freeze({ version: SCHEMA_VERSION_V3, supportedVer
 const SAFE_NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const safeId = value => typeof value === 'string' && SAFE_ID.test(value);
+function canonicalJson(value) {
+  return JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
+}
+function payloadHash(payload, provider) {
+  return crypto.createHash('sha256').update(provider === 'surrealdb' ? canonicalJson(payload) : JSON.stringify(payload)).digest('hex');
+}
 
 function exactFields(value, allowed, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw Error(label + ' has an invalid shape.');
@@ -139,7 +146,9 @@ function validatePayload(type, payload) {
     }
   } else if (type === 'session_page') {
     exactFields(payload, ['sessionId', 'snapshotRevision', 'pageIndex', 'events', 'eventsHash'], 'Session-page payload');
-    if (!safeId(payload.sessionId) || !safeId(payload.snapshotRevision) || !Number.isSafeInteger(payload.pageIndex) || payload.pageIndex < 0 || payload.pageIndex > 10000 || !Array.isArray(payload.events) || payload.eventsHash !== undefined && (typeof payload.eventsHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.eventsHash) || crypto.createHash('sha256').update(JSON.stringify(payload.events)).digest('hex') !== payload.eventsHash) || Buffer.byteLength(JSON.stringify(payload.events)) > 1024 * 1024) throw Error('Session-page metadata or event hash is invalid.');
+    const legacyEventsHash = Array.isArray(payload.events) ? crypto.createHash('sha256').update(JSON.stringify(payload.events)).digest('hex') : null;
+    const canonicalEventsHash = Array.isArray(payload.events) ? crypto.createHash('sha256').update(canonicalJson(payload.events)).digest('hex') : null;
+    if (!safeId(payload.sessionId) || !safeId(payload.snapshotRevision) || !Number.isSafeInteger(payload.pageIndex) || payload.pageIndex < 0 || payload.pageIndex > 10000 || !Array.isArray(payload.events) || payload.eventsHash !== undefined && (typeof payload.eventsHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.eventsHash) || ![legacyEventsHash, canonicalEventsHash].includes(payload.eventsHash)) || Buffer.byteLength(JSON.stringify(payload.events)) > 1024 * 1024) throw Error('Session-page metadata or event hash is invalid.');
   } else if (type === 'agent_session') {
     exactFields(payload, ['format', 'metadata', 'pages', 'eventCount', 'resolves'], 'Session payload');
     if (payload.format !== 'codingagentlib-rust/session-v1' || !payload.metadata || typeof payload.metadata !== 'object' || Array.isArray(payload.metadata) || !Array.isArray(payload.pages) || payload.pages.length > 10001 || !Number.isSafeInteger(payload.eventCount) || payload.eventCount < 0 || payload.eventCount > 1000000 || payload.resolves !== undefined && (!Array.isArray(payload.resolves) || payload.resolves.length > 32 || payload.resolves.some(id => !safeId(id)))) throw Error('Session metadata is invalid.');
@@ -263,18 +272,26 @@ function boardHeads(records) {
 function normalizedConfig(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Shared database settings are invalid.');
   const provider = String(raw.provider || '').toLowerCase();
-  if (!PROVIDERS.has(provider)) throw Error('Choose Qdrant, Weaviate, OpenSearch or Elasticsearch.');
+  if (!PROVIDERS.has(provider)) throw Error('Choose Qdrant, Weaviate, OpenSearch, Elasticsearch or SurrealDB.');
   let endpoint;
   try { endpoint = new URL(raw.endpoint); } catch { throw Error('Database endpoint must be an absolute URL.'); }
   if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw Error('Database endpoint must use HTTP(S) without embedded credentials, query parameters or fragments.');
   if (endpoint.pathname !== '/') throw Error('Database endpoint must be the provider origin without an API path prefix.');
   if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw Error('Remote database endpoints must use HTTPS.');
-  const collection = String(raw.collection || 'rabbithole_workspace');
+  const collection = String(provider === 'surrealdb' ? 'workspace_record' : (raw.collection || 'rabbithole_workspace'));
   if (!SAFE_NAME.test(collection)) throw Error('Database collection/index name is invalid.');
   if ((provider === 'opensearch' || provider === 'elasticsearch') && collection !== collection.toLowerCase()) throw Error('OpenSearch and Elasticsearch index names must be lowercase.');
   const tenantId = String(raw.tenantId || '').trim(), workspaceId = String(raw.workspaceId || '').trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(tenantId) || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(workspaceId)) throw Error('Tenant and workspace IDs must be stable opaque IDs (3–128 safe characters).');
-  return { provider, endpoint: endpoint.toString().replace(/\/$/, ''), collection, tenantId, workspaceId };
+  const config = { provider, endpoint: endpoint.toString().replace(/\/$/, ''), collection, tenantId, workspaceId };
+  if (provider === 'surrealdb') {
+    for (const [field, fallback] of [['namespace', 'main'], ['database', 'main']]) {
+      const value = String(raw[field] || fallback);
+      if (!SAFE_NAME.test(value)) throw Error('SurrealDB namespace and database must be safe identifiers.');
+      config[field] = value;
+    }
+  }
+  return config;
 }
 
 function record(raw, config) {
@@ -294,7 +311,7 @@ function record(raw, config) {
   if (payloadBytes > MAX_RECORD_BYTES) throw Error('Database record exceeds the 2 MB limit; split it into immutable chunks.');
   const schemaVersion = V3_RECORD_TYPES.has(raw.recordType) || raw.recordType === 'workspace_manifest' && raw.revision === 'manifest-v3' ? SCHEMA_VERSION_V3
     : V2_RECORD_TYPES.has(raw.recordType) || raw.recordType === 'workspace_manifest' && raw.revision === 'manifest-v2' ? SCHEMA_VERSION_V2 : SCHEMA_VERSION;
-  const canonical = { schemaVersion, tenantId: config.tenantId, workspaceId: config.workspaceId, recordType: raw.recordType, recordId: raw.recordId, revision: raw.revision, parentRevision: raw.parentRevision || null, createdAt, updatedAt: createdAt, actorId: raw.actorId, contentHash: crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex'), payload };
+  const canonical = { schemaVersion, tenantId: config.tenantId, workspaceId: config.workspaceId, recordType: raw.recordType, recordId: raw.recordId, revision: raw.revision, parentRevision: raw.parentRevision || null, createdAt, updatedAt: createdAt, actorId: raw.actorId, contentHash: payloadHash(payload, config.provider), payload };
   validateRecordIdentity(canonical);
   return canonical;
 }
@@ -308,13 +325,17 @@ function validateStored(doc, config, recordType) {
   validatePayload(doc.recordType, doc.payload);
   validateRecordIdentity(doc);
   if (Buffer.byteLength(JSON.stringify(doc.payload)) > MAX_RECORD_BYTES) throw Error('Database record exceeds the configured record size bound.');
-  if (crypto.createHash('sha256').update(JSON.stringify(doc.payload)).digest('hex') !== doc.contentHash) throw Error('Database record content hash does not match its payload.');
+  if (payloadHash(doc.payload, config.provider) !== doc.contentHash) throw Error('Database record content hash does not match its payload.');
   return doc;
 }
 
 function idFor(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
 function weaviateUuid(value) { const hex = idFor(value); return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`; }
 function weaviateTenant(config) { return 'w' + idFor(config.tenantId + '\0' + config.workspaceId); }
+function coordinationIdentity(config) {
+  return ['workspace-coordination-head', config.tenantId, config.workspaceId, config.collection,
+    ...(config.provider === 'surrealdb' ? [config.namespace, config.database] : [])].join('\0');
+}
 
 class RemoteWorkspaceStore {
   constructor(rawConfig, { apiKey = '', fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
@@ -325,14 +346,16 @@ class RemoteWorkspaceStore {
     this.className = this.config.collection.replace(/-([a-z0-9])/g, (_, char) => char.toUpperCase()).replace(/^([a-z])/, (_, char) => char.toUpperCase());
   }
 
-  async request(path, { method = 'GET', body, allowNotFound = false, headers = {}, retryable = ['GET', 'HEAD'].includes(method) } = {}) {
+  async request(path, { method = 'GET', body, rawBody, contentType, allowNotFound = false, headers = {}, retryable = ['GET', 'HEAD'].includes(method) } = {}) {
     const url = new URL(path, this.config.endpoint + '/');
     if (url.origin !== new URL(this.config.endpoint).origin) throw Error('Database adapter rejected a cross-origin request.');
     const auth = this.config.provider === 'qdrant' ? (this.apiKey ? { 'api-key': this.apiKey } : {}) : this.config.provider === 'elasticsearch' ? (this.apiKey ? { Authorization: 'ApiKey ' + this.apiKey } : {}) : (this.apiKey ? { Authorization: 'Bearer ' + this.apiKey } : {});
+    const surrealScope = this.config.provider === 'surrealdb' ? { 'Surreal-NS': this.config.namespace, 'Surreal-DB': this.config.database } : {};
     for (let attempt = 0; attempt < (retryable ? 3 : 1); attempt++) {
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), this.timeoutMs);
       try {
-        const response = await this.fetch(url, { method, redirect: 'error', signal: controller.signal, headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...auth, ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+        const requestBody = rawBody === undefined ? (body === undefined ? undefined : JSON.stringify(body)) : rawBody;
+        const response = await this.fetch(url, { method, redirect: 'error', signal: controller.signal, headers: { Accept: 'application/json', ...(requestBody === undefined ? {} : { 'Content-Type': contentType || 'application/json' }), ...auth, ...surrealScope, ...headers }, ...(requestBody === undefined ? {} : { body: requestBody }) });
         if (allowNotFound && response.status === 404) return null;
         const text = await response.text();
         if (Buffer.byteLength(text) > 8 * 1024 * 1024) throw Error('Database response exceeds 8 MB.');
@@ -363,6 +386,7 @@ class RemoteWorkspaceStore {
 
   async health() {
     const p = this.config.provider;
+    if (p === 'surrealdb') return this.request('/health');
     if (p === 'qdrant') return this.request('/collections/' + encodeURIComponent(this.config.collection));
     if (p === 'weaviate') return this.request('/v1/schema/' + encodeURIComponent(this.className));
     return this.request('/' + encodeURIComponent(this.config.collection) + '/_mapping');
@@ -378,8 +402,40 @@ class RemoteWorkspaceStore {
     }
   }
 
+  async surrealQuery(sql, { retryable = false } = {}) {
+    if (typeof sql !== 'string' || !sql.trim() || Buffer.byteLength(sql) > 1024 * 1024) throw Error('SurrealDB query is empty or exceeds 1 MiB.');
+    const response = await this.request('/sql', { method: 'POST', rawBody: sql, contentType: 'application/surrealql', headers: { Accept: 'application/json' }, retryable });
+    if (!Array.isArray(response)) throw Error('SurrealDB returned an invalid SQL response.');
+    const failed = response.find(item => item?.status === 'ERR');
+    if (failed) {
+      const error = Error('SurrealDB query failed: ' + String(failed?.result?.detail || failed?.result?.message || JSON.stringify(failed?.result) || 'unknown query error').slice(0, 300));
+      error.surrealQueryFailed = true;
+      throw error;
+    }
+    return response.map(item => item?.result);
+  }
+
   async ensureSchema() {
     const p = this.config.provider, collection = encodeURIComponent(this.config.collection);
+    if (p === 'surrealdb') {
+      await this.surrealQuery([
+        'DEFINE TABLE IF NOT EXISTS workspace_record SCHEMAFULL PERMISSIONS NONE;',
+        'DEFINE FIELD IF NOT EXISTS schemaVersion ON TABLE workspace_record TYPE int;',
+        'DEFINE FIELD IF NOT EXISTS tenantId ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS workspaceId ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS recordType ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS recordId ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS revision ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD OVERWRITE parentRevision ON TABLE workspace_record TYPE option<string | null>;',
+        'DEFINE FIELD IF NOT EXISTS createdAt ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS updatedAt ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS actorId ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS contentHash ON TABLE workspace_record TYPE string;',
+        'DEFINE FIELD IF NOT EXISTS payload ON TABLE workspace_record TYPE object FLEXIBLE;',
+        'DEFINE INDEX IF NOT EXISTS workspace_record_identity ON TABLE workspace_record FIELDS tenantId, workspaceId, recordType, recordId, revision UNIQUE;',
+      ].join('\n'));
+      return this.verifySchema();
+    }
     if (p === 'qdrant') {
       const instance = await this.request('/');
       const version = typeof instance?.version === 'string' ? instance.version.match(/^(\d+)\.(\d+)\.(\d+)/) : null;
@@ -451,7 +507,7 @@ class RemoteWorkspaceStore {
       const existing = await this.get('workspace_manifest', workspaceId, manifest.revision);
       if (!existing.length) await this.append({ recordType: 'workspace_manifest', recordId: workspaceId, revision: manifest.revision, parentRevision: null, actorId: 'shared-schema', payload: manifest.payload });
       const verified = await this.get('workspace_manifest', workspaceId, manifest.revision);
-      if (verified.length !== 1 || JSON.stringify(verified[0].payload) !== JSON.stringify(manifest.payload)) throw Error('The shared database workspace manifest does not match this tenant, workspace or schema. Verify the IDs or migrate the database before connecting.');
+      if (verified.length !== 1 || canonicalJson(verified[0].payload) !== canonicalJson(manifest.payload)) throw Error('The shared database workspace manifest does not match this tenant, workspace or schema. Verify the IDs or migrate the database before connecting.');
       current = verified[0];
     }
     return current;
@@ -459,6 +515,25 @@ class RemoteWorkspaceStore {
 
   async verifySchema() {
     const p = this.config.provider, schema = await this.health();
+    if (p === 'surrealdb') {
+      if (!schema || typeof schema !== 'object') throw Error('SurrealDB health check returned an invalid response.');
+      const info = await this.surrealQuery('INFO FOR TABLE workspace_record;');
+      const definition = info?.[0];
+      const fields = definition?.fields || {};
+      const indexes = definition?.indexes || {};
+      const expectedFields = {
+        schemaVersion: /TYPE int\b/i, tenantId: /TYPE string\b/i, workspaceId: /TYPE string\b/i,
+        recordType: /TYPE string\b/i, recordId: /TYPE string\b/i, revision: /TYPE string\b/i,
+        parentRevision: /TYPE option<\s*string\s*\|\s*null\s*>/i, createdAt: /TYPE string\b/i, updatedAt: /TYPE string\b/i,
+        actorId: /TYPE string\b/i, contentHash: /TYPE string\b/i, payload: /TYPE object\b.*FLEXIBLE/i,
+      };
+      for (const [name, type] of Object.entries(expectedFields)) {
+        if (typeof fields[name] !== 'string' || !type.test(fields[name])) throw Error('SurrealDB schema has a missing or incompatible field: ' + name);
+      }
+      const identityIndex = indexes.workspace_record_identity;
+      if (typeof identityIndex !== 'string' || !/FIELDS tenantId,\s*workspaceId,\s*recordType,\s*recordId,\s*revision\s+UNIQUE/i.test(identityIndex)) throw Error('SurrealDB schema is missing the unique workspace-record identity index.');
+      return { provider: p, schemaVersion: SCHEMA_VERSION_V3, supportedVersions: [SCHEMA_VERSION, SCHEMA_VERSION_V2, SCHEMA_VERSION_V3], recordTypes: [...RECORD_TYPES] };
+    }
     if (p === 'qdrant') {
       const vectors = schema?.result?.config?.params?.vectors;
       if (!vectors || typeof vectors !== 'object' || Array.isArray(vectors) || Object.keys(vectors).length) throw Error('This Qdrant collection must be payload-only; shared revisions do not write embedding vectors.');
@@ -508,6 +583,8 @@ class RemoteWorkspaceStore {
         const uuid = weaviateUuid(natural);
         const { payload, ...metadata } = doc;
         result = await this.request('/v1/objects?consistency_level=ALL', { method: 'POST', body: { class: this.className, id: uuid, tenant: weaviateTenant(this.config), properties: { ...metadata, payloadJson: JSON.stringify(payload) } }, retryable: true });
+      } else if (provider === 'surrealdb') {
+        result = await this.surrealQuery('CREATE ONLY workspace_record:' + id + ' CONTENT ' + JSON.stringify(doc) + ';');
       } else result = await this.request('/' + encodeURIComponent(this.config.collection) + '/_create/' + id + '?refresh=wait_for', { method: 'PUT', body: doc, retryable: true });
     } catch (error) {
       // Deterministic IDs make a retry safe only when the existing immutable
@@ -532,6 +609,11 @@ class RemoteWorkspaceStore {
       const result = await this.request('/' + encodeURIComponent(c.collection) + '/_search', { method: 'POST', body: { size: 2, query: { bool: { filter: Object.entries(filter).map(([key, value]) => ({ term: { [key]: value } })) } } }, retryable: true });
       return (result?.hits?.hits || []).map(hit => validateStored(hit._source, c, recordType));
     }
+    if (c.provider === 'surrealdb') {
+      const where = Object.entries(filter).map(([key, value]) => key + ' = ' + JSON.stringify(value)).join(' AND ');
+      const result = await this.surrealQuery('SELECT * FROM workspace_record WHERE ' + where + ' LIMIT 2;');
+      return (Array.isArray(result?.[0]) ? result[0] : []).map(({ id: _id, ...doc }) => validateStored(doc, c, recordType));
+    }
     const uuid = weaviateUuid([c.tenantId, c.workspaceId, recordType, recordId, revision].join('\0'));
     const item = await this.request('/v1/objects/' + encodeURIComponent(this.className) + '/' + uuid + '?tenant=' + encodeURIComponent(weaviateTenant(c)) + '&consistency_level=ALL', { allowNotFound: true });
     if (!item) return [];
@@ -545,9 +627,15 @@ class RemoteWorkspaceStore {
 
   async readCoordinationHead() {
     if (!this.supportsCoordinationHeadCas()) throw Error('This provider does not support shared Multiplexer coordination-head compare-and-set.');
-    const identity = ['workspace-coordination-head', this.config.tenantId, this.config.workspaceId, this.config.collection].join('\0');
+    const identity = coordinationIdentity(this.config);
     const id = idFor([this.config.tenantId, this.config.workspaceId, 'workspace_coordination_head', 'coordination-head', 'head-v1'].join('\0'));
     if (this.config.provider === 'qdrant') {
+      const docs = await this.get('workspace_coordination_head', 'coordination-head', 'head-v1');
+      if (!docs.length) return null;
+      if (docs.length !== 1) throw Error('Shared workspace has duplicate coordination heads; preserve the records and resolve this state before writing.');
+      return { head: docs[0], providerRevision: { contentHash: docs[0].contentHash }, identity };
+    }
+    if (this.config.provider === 'surrealdb') {
       const docs = await this.get('workspace_coordination_head', 'coordination-head', 'head-v1');
       if (!docs.length) return null;
       if (docs.length !== 1) throw Error('Shared workspace has duplicate coordination heads; preserve the records and resolve this state before writing.');
@@ -606,7 +694,7 @@ class RemoteWorkspaceStore {
     const parentRevision = selected.board?.revision || null;
     await this.append({ recordType: 'multiplexer_board', recordId: 'board', revision, parentRevision, actorId, payload });
     const written = await this.get('multiplexer_board', 'board', revision);
-    if (written.length !== 1 || JSON.stringify(written[0].payload) !== JSON.stringify(payload)) throw Error('The immutable board revision did not verify after append. It remains unreferenced; inspect before retrying.');
+    if (written.length !== 1 || canonicalJson(written[0].payload) !== canonicalJson(payload)) throw Error('The immutable board revision did not verify after append. It remains unreferenced; inspect before retrying.');
     const headPayload = { ...selected.head.head.payload, boardRevisionHash: written[0].contentHash };
     const result = await this.compareAndSwapCoordinationHead(selected.head, {
       recordType: 'workspace_coordination_head', recordId: 'coordination-head', revision: 'head-v1',
@@ -620,7 +708,7 @@ class RemoteWorkspaceStore {
 
   async compareAndSwapCoordinationHead(expectedRead, raw) {
     if (!this.supportsCoordinationHeadCas()) throw Error('This provider does not support shared Multiplexer coordination-head compare-and-set.');
-    const identity = ['workspace-coordination-head', this.config.tenantId, this.config.workspaceId, this.config.collection].join('\0');
+    const identity = coordinationIdentity(this.config);
     if (!expectedRead || typeof expectedRead !== 'object' || expectedRead.identity !== identity
       || !expectedRead.head || !expectedRead.providerRevision || !/^[a-f0-9]{64}$/.test(expectedRead.providerRevision.contentHash || '')
       || expectedRead.providerRevision.contentHash !== expectedRead.head.contentHash) throw Error('Expected coordination-head snapshot is invalid. Read the current head before writing.');
@@ -642,7 +730,7 @@ class RemoteWorkspaceStore {
     if (newRun && newRun.taskIds.some(taskId => !nextTasks.has(taskId))) throw Error('Every reserved factory task must exist in the authoritative board revision.');
     const reservedTaskIds = new Set([...(oldRun?.taskIds || []), ...(newRun?.taskIds || [])]);
     const reservedTaskChanged = next.payload.boardRevisionHash !== current.payload.boardRevisionHash
-      && [...reservedTaskIds].some(taskId => JSON.stringify(currentTasks.get(taskId) ?? null) !== JSON.stringify(nextTasks.get(taskId) ?? null));
+      && [...reservedTaskIds].some(taskId => canonicalJson(currentTasks.get(taskId) ?? null) !== canonicalJson(nextTasks.get(taskId) ?? null));
     if (reservedTaskChanged && (!newRun || raw.actorId !== newRun.ownerActorId || newRun.transitionHash === oldRun?.transitionHash)) throw Error('A reserved task board change requires its active run owner, current fence and a new transition receipt.');
     let previousTransition = null;
     if (oldRun) {
@@ -727,6 +815,24 @@ class RemoteWorkspaceStore {
         if (error.status === 409) return { status: 'conflict', current: observed };
         return { status: 'uncertain', current: observed, error: String(error.message || error).slice(0, 300) };
       }
+    } else if (provider === 'surrealdb') {
+      const natural = [this.config.tenantId, this.config.workspaceId, 'workspace_coordination_head', 'coordination-head', 'head-v1'].join('\0');
+      const id = idFor(natural);
+      const query = 'UPDATE ONLY workspace_record:' + id + ' CONTENT ' + JSON.stringify(next)
+        + ' WHERE contentHash = ' + JSON.stringify(expectedRead.providerRevision.contentHash) + ' RETURN AFTER;';
+      try {
+        await this.surrealQuery(query);
+      } catch (error) {
+        const observed = await this.readCoordinationHead().catch(() => null);
+        if (observed?.head.contentHash === next.contentHash) return { status: 'committed', ...observed };
+        if (error.surrealQueryFailed && observed?.head.contentHash === expectedRead.providerRevision.contentHash) return { status: 'conflict', current: observed };
+        return { status: 'uncertain', current: observed, error: String(error.message || error).slice(0, 300) };
+      }
+      const observed = await this.readCoordinationHead().catch(error => ({ readError: String(error.message || error) }));
+      if (observed?.head?.contentHash === next.contentHash) return { status: 'committed', ...observed };
+      if (observed?.head?.contentHash === expectedRead.providerRevision.contentHash) return { status: 'conflict', current: observed };
+      if (observed?.readError) return { status: 'uncertain', error: observed.readError };
+      return { status: 'uncertain', current: observed, error: 'The SurrealDB coordination head advanced before read-back; reconcile its transition chain before deciding whether this write committed.' };
     } else {
       if (!Number.isSafeInteger(expectedRead.providerRevision.seqNo) || !Number.isSafeInteger(expectedRead.providerRevision.primaryTerm)) throw Error('Expected OpenSearch/Elasticsearch coordination-head OCC metadata is missing.');
       const id = idFor([this.config.tenantId, this.config.workspaceId, 'workspace_coordination_head', 'coordination-head', 'head-v1'].join('\0'));
@@ -830,10 +936,10 @@ class RemoteWorkspaceStore {
     if (!current || !safeId(actorId) || !nextActiveRun || typeof nextActiveRun !== 'object' || Array.isArray(nextActiveRun)
       || !safeId(nextActiveRun.runId) || nextActiveRun.ownerActorId !== actorId || !Array.isArray(artifacts) || artifacts.length > 256
       || typeof transitionType !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(transitionType)) throw Error('Factory run transition request is invalid.');
-    const identity = ['workspace-coordination-head', this.config.tenantId, this.config.workspaceId, this.config.collection].join('\0');
+    const identity = coordinationIdentity(this.config);
     if (expectedRead.identity !== identity || expectedRead.providerRevision?.contentHash !== current.contentHash) throw Error('Expected coordination-head snapshot is invalid. Read the current head before writing.');
     current = validateStored(current, this.config, 'workspace_coordination_head');
-    if (this.config.provider !== 'qdrant' && (!Number.isSafeInteger(expectedRead.providerRevision.seqNo) || !Number.isSafeInteger(expectedRead.providerRevision.primaryTerm))) throw Error('Database coordination-head OCC metadata is missing.');
+    if (!['qdrant', 'surrealdb'].includes(this.config.provider) && (!Number.isSafeInteger(expectedRead.providerRevision.seqNo) || !Number.isSafeInteger(expectedRead.providerRevision.primaryTerm))) throw Error('Database coordination-head OCC metadata is missing.');
     if (boardRevisionHash !== undefined && boardRevisionHash !== null && !/^[a-f0-9]{64}$/.test(boardRevisionHash)) throw Error('Factory board revision hash is invalid.');
     const oldRun = current.payload?.activeRun || null;
     let parentTransitionHash = null, sequence = 1;
@@ -928,10 +1034,10 @@ class RemoteWorkspaceStore {
     if (!this.supportsCoordinationHeadCas()) throw Error('This provider does not support shared Multiplexer coordination-head compare-and-set.');
     let current = expectedRead?.head;
     if (!current) throw Error('Expected coordination-head snapshot is invalid. Read the current head before writing.');
-    const identity = ['workspace-coordination-head', this.config.tenantId, this.config.workspaceId, this.config.collection].join('\0');
+    const identity = coordinationIdentity(this.config);
     if (expectedRead.identity !== identity || expectedRead.providerRevision?.contentHash !== current.contentHash) throw Error('Expected coordination-head snapshot is invalid. Read the current head before writing.');
     current = validateStored(current, this.config, 'workspace_coordination_head');
-    if (this.config.provider !== 'qdrant' && (!Number.isSafeInteger(expectedRead.providerRevision.seqNo) || !Number.isSafeInteger(expectedRead.providerRevision.primaryTerm))) throw Error('Database coordination-head OCC metadata is missing.');
+    if (!['qdrant', 'surrealdb'].includes(this.config.provider) && (!Number.isSafeInteger(expectedRead.providerRevision.seqNo) || !Number.isSafeInteger(expectedRead.providerRevision.primaryTerm))) throw Error('Database coordination-head OCC metadata is missing.');
     const active = current.payload.activeRun;
     if (!current || !active || !safeId(actorId) || active.ownerActorId !== actorId) throw Error('Only the current factory run owner can release its shared reservation.');
     const expectedStatus = active.publicationPhase === 'published' ? 'published' : 'abandoned';
@@ -1132,6 +1238,9 @@ class RemoteWorkspaceStore {
       const result = await this.request('/v1/batch/objects?tenant=' + encodeURIComponent(weaviateTenant(this.config)) + '&consistency_level=ALL', { method: 'DELETE', body: { match: { class: this.className, where }, output: 'minimal', dryRun: false }, retryable: false });
       const batch = result?.results;
       if (!batch || !Number.isSafeInteger(batch.matches) || !Number.isSafeInteger(batch.successful) || batch.failed !== 0 || batch.matches !== batch.successful || batch.successful > 1) throw Error('Weaviate did not confirm a unique conditional migration-lock deletion; inspect the lock before recovery.');
+    } else if (this.config.provider === 'surrealdb') {
+      const query = 'DELETE workspace_record:' + id + ' WHERE contentHash = ' + JSON.stringify(expectedContentHash) + ' RETURN BEFORE;';
+      await this.surrealQuery(query);
     } else {
       const path = '/' + encodeURIComponent(this.config.collection) + '/_doc/' + id, current = await this.request(path, { allowNotFound: true, retryable: true });
       if (current?._source) {
@@ -1185,6 +1294,14 @@ class RemoteWorkspaceStore {
         const body = { size: pageSize, sort: [{ recordId: 'asc' }, { revision: 'asc' }], query: { bool: { filter: Object.entries(where).map(([key, value]) => ({ term: { [key]: value } })) } }, ...(cursor ? { search_after: cursor } : {}) };
         const result = await this.request('/' + encodeURIComponent(c.collection) + '/_search', { method: 'POST', body, retryable: true });
         const hits = result?.hits?.hits || []; docs = hits.map(hit => hit._source); next = hits.length === pageSize ? hits[hits.length - 1].sort : null;
+      } else if (c.provider === 'surrealdb') {
+        const predicates = Object.entries(where).map(([key, value]) => key + ' = ' + JSON.stringify(value)).join(' AND ');
+        const result = await this.surrealQuery('SELECT * FROM workspace_record WHERE ' + predicates
+          + ' ORDER BY recordId ASC, revision ASC LIMIT ' + pageSize + ' START ' + offset + ';');
+        const rows = Array.isArray(result?.[0]) ? result[0] : [];
+        docs = rows.map(({ id: _id, ...doc }) => doc);
+        offset += docs.length;
+        next = docs.length === pageSize ? offset : null;
       } else {
         // The REST cursor is class-wide, so filter the returned page locally.
         // This keeps the adapter usable where GraphQL is disabled.

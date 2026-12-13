@@ -1,0 +1,12 @@
+{
+  "format": "rabbithole-profile-recipe/v1",
+  "id": "team-surrealdb",
+  "name": "Team Coding Agent · SurrealDB",
+  "description": "Team coding setup using shared SurrealDB worktree storage and maximum Agent Profile resource selections.",
+  "profiles": {
+    "resource": "team-coding",
+    "workflow": "feature",
+    "agentConfiguration": "team-surrealdb",
+    "runtime": "team-surrealdb"
+  }
+}

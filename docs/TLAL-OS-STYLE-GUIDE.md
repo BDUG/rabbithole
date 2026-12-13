@@ -116,6 +116,8 @@ Small moments requiring attention
 Character: Energetic, optimistic, active.
 
 Orange should generally function as an accent rather than a dominant page color.
+On light surfaces, use orange `#D97A16` for non-text accents. For orange text,
+use dark orange `#8A4F12` and pair status colors with labels or shapes.
 
 TLAL Blue
 #3F6F98
@@ -151,8 +153,7 @@ The primary colors should sit within a restrained neutral environment.
 
 Role	Color
 Primary text	#343B43
-Secondary text	#626A73
-Muted text	#8B9299
+Secondary / muted text	#626A73
 Border	#D9DDE1
 Light surface	#F5F6F7
 Background	#FAFAFA

@@ -1,2 +1,12 @@
 .suite-ste-option{font:11px/1.5 Inter,system-ui,sans-serif;padding:8px 12px;border-top:1px solid var(--tlal-border,#d9dde1)}.suite-ste-option>label{display:flex;align-items:center;gap:6px;margin:0}.suite-ste-option input[type=checkbox]{width:auto;margin:0;flex:none}.suite-ste-option>small{display:block;color:var(--tlal-secondary,#626a73);margin-top:4px}.suite-ste-option details{margin-top:6px}.suite-ste-option pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;font:11px/1.5 ui-monospace,monospace}.suite-ste-option [hidden]{display:none!important}
 .context-bar:has(>.suite-ste-option){flex-wrap:wrap}.context-bar>.suite-ste-option{flex-basis:100%;width:100%;box-sizing:border-box}
+@media (pointer: coarse) {
+  .suite-ste-option>label { min-height: 44px; }
+  .suite-ste-option input[type=checkbox] {
+    width: 24px;
+    height: 24px;
+    min-height: 24px;
+    flex: 0 0 24px;
+    padding: 0;
+  }
+}

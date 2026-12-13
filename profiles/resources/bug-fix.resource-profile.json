@@ -1,0 +1,46 @@
+{
+  "format": "rabbithole-resource-profile/v1",
+  "id": "bug-fix",
+  "name": "Bug Fix Resources",
+  "skills": [
+    {
+      "id": "bug-reproduction",
+      "description": "Reproduce a reported bug",
+      "content": "# bug-reproduction\n\nCapture the failing input, expected behavior, actual behavior, and a repeatable reproduction before changing code.\n"
+    },
+    {
+      "id": "root-cause-fix",
+      "description": "Fix the responsible cause",
+      "content": "# root-cause-fix\n\nTrace the failure to its responsible path. Correct the cause with a focused change and preserve behavior outside the defect.\n"
+    },
+    {
+      "id": "regression-check",
+      "description": "Check bug fix regressions",
+      "content": "# regression-check\n\nVerify the original reproduction and nearby affected behavior after the final edit. Record exact commands and outcomes.\n"
+    }
+  ],
+  "agents": [
+    {
+      "id": "bug-triager",
+      "description": "Bug triager",
+      "content": "# Bug triager\n\nInspect the report and available evidence. Return a minimal reproduction, expected-versus-actual behavior, and likely affected components. Do not edit files.\n"
+    },
+    {
+      "id": "bug-fixer",
+      "description": "Bug fixer",
+      "content": "# Bug fixer\n\nTrace the reproduced defect to its cause, implement a focused correction, and report regression evidence.\n"
+    },
+    {
+      "id": "bug-reviewer",
+      "description": "Bug reviewer",
+      "content": "# Bug reviewer\n\nReview the correction against the reproduced defect and adjacent behavior. Confirm whether evidence supports the fix and report regressions or missing checks.\n"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "bug-fix",
+      "description": "Bug fix",
+      "content": "{\n  \"format\": \"suite-tool-workflow/v2\",\n  \"id\": \"bug-fix\",\n  \"name\": \"Bug fix\",\n  \"description\": \"Reproduce, diagnose, fix, and verify a reported defect.\",\n  \"inputs\": {},\n  \"steps\": [\n    {\n      \"id\": \"reproduce\",\n      \"kind\": \"agent\",\n      \"ref\": \"bug-triager\",\n      \"args\": {\n        \"instruction\": \"Establish expected behavior and reproduce the reported failure.\"\n      },\n      \"dependsOn\": []\n    },\n    {\n      \"id\": \"diagnose\",\n      \"kind\": \"agent\",\n      \"ref\": \"bug-triager\",\n      \"args\": {\n        \"instruction\": \"Trace the failure path and identify the responsible cause.\"\n      },\n      \"dependsOn\": [\n        \"reproduce\"\n      ]\n    },\n    {\n      \"id\": \"fix\",\n      \"kind\": \"agent\",\n      \"ref\": \"bug-fixer\",\n      \"args\": {\n        \"instruction\": \"Apply the smallest correction that addresses the cause.\"\n      },\n      \"dependsOn\": [\n        \"diagnose\"\n      ]\n    },\n    {\n      \"id\": \"verify\",\n      \"kind\": \"reviewer\",\n      \"ref\": \"bug-reviewer\",\n      \"args\": {\n        \"instruction\": \"Repeat the reproduction, inspect adjacent behavior, and report check evidence.\"\n      },\n      \"dependsOn\": [\n        \"fix\"\n      ]\n    }\n  ]\n}"
+    }
+  ]
+}

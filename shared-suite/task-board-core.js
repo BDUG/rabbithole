@@ -6,6 +6,18 @@
     (typeof require === "function" ? require("./notebook-core.js") : null);
   const key = (tool) => "suite-notebook-v1:" + tool,
     identity = (tool, id) => JSON.stringify([tool, id]);
+  const taskTextSegmenter =
+    typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
+  const searchText = (value) =>
+    String(value ?? "").normalize("NFKC").toLocaleLowerCase();
+  function characterCount(value) {
+    if (!taskTextSegmenter) return Array.from(value).length;
+    let count = 0;
+    for (const character of taskTextSegmenter.segment(value)) count++;
+    return count;
+  }
   function collect(apps, read) {
     const books = [],
       errors = [];
@@ -24,7 +36,7 @@
     return { books, errors };
   }
   function search(books, { query = "", tool = "", status = "open" } = {}) {
-    const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
+    const terms = searchText(query).trim().split(/\s+/).filter(Boolean),
       rows = [];
     for (const book of books) {
       if (tool && book.app.id !== tool) continue;
@@ -34,9 +46,9 @@
           (status === "done" && !task.done)
         )
           continue;
-        const text = [book.app.name, book.doc.title, book.doc.notes, task.text]
-          .join(" ")
-          .toLocaleLowerCase();
+        const text = searchText(
+          [book.app.name, book.doc.title, book.doc.notes, task.text].join(" "),
+        );
         if (!terms.every((term) => text.includes(term))) continue;
         rows.push({
           key: identity(book.app.id, task.id),
@@ -75,7 +87,7 @@
       !task.id ||
       typeof task.text !== "string" ||
       !task.text.trim() ||
-      task.text.length > 5000
+      characterCount(task.text.trim()) > 5000
     )
       throw Error("Enter task text containing 1–5,000 characters.");
     const doc = raw === null ? N.empty(tool) : N.validate(JSON.parse(raw));
@@ -168,7 +180,7 @@
         !r.task.id ||
         typeof r.task.text !== "string" ||
         !r.task.text.trim() ||
-        r.task.text.length > 5000 ||
+        characterCount(r.task.text.trim()) > 5000 ||
         typeof r.task.done !== "boolean"
       )
         throw Error("The worklist contains an invalid task.");
@@ -192,9 +204,11 @@
     let added = 0,
       skipped = 0,
       serial = 1;
+    const outcomes = [];
     for (const row of source.tasks) {
       if (texts.has(row.task.text)) {
         skipped++;
+        outcomes.push("skipped");
         continue;
       }
       let id;
@@ -205,8 +219,9 @@
       ids.add(id);
       texts.add(row.task.text);
       added++;
+      outcomes.push("added");
     }
-    return { doc, added, skipped };
+    return { doc, added, skipped, outcomes };
   }
   function change(tool, beforeRaw, afterRaw, label) {
     if (
@@ -239,6 +254,7 @@
     return record.beforeRaw;
   }
   const api = {
+    characterCount,
     change,
     undo,
     key,

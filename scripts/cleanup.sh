@@ -10,14 +10,6 @@ find . -name "*.pyc" -type f -delete
 rm -rf .suite-agent/
 rm -rf backup/
 
-# Remove Tauri desktop build artifacts
-rm -rf desktop-tauri/node_modules/
-rm -rf desktop-tauri/build-bin/
-rm -rf desktop-tauri/build-cache/
-rm -rf desktop-tauri/src-tauri/target/
-rm -rf desktop-tauri/src-tauri/resources/
-find desktop-tauri/src-tauri/binaries/ -type f -not -name ".gitkeep" -delete
-
 # Remove agent analysis dependencies and models
 rm -rf server/code-navigation/node_modules/
 rm -rf server/models/

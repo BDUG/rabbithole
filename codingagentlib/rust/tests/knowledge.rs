@@ -37,6 +37,16 @@ fn automatic_project_graph_is_portable_and_scoped() -> Result<()> {
         .iter()
         .any(|n| n["label"] == "Example"));
     let graph = agent.dispatch(json!({"op":"project_knowledge","action":"export"}))?;
+    assert!(graph["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|node| node["type"] == "Tool" && node["label"] == "web_search"));
+    assert!(graph["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|node| node["type"] == "Tag" && node["label"] == "research"));
     let symbol = graph["nodes"]
         .as_array()
         .unwrap()
@@ -85,6 +95,24 @@ fn automatic_project_graph_is_portable_and_scoped() -> Result<()> {
         .unwrap()
         .iter()
         .any(|e| e["type"] == "depends_on"));
+    let ref_base = agent.dispatch(json!({"op":"project_knowledge","action":"export"}))?;
+    let referenced = agent.dispatch(json!({"op":"project_knowledge","action":"add_reference","sourceKind":"research","id":"search-1","label":"Graph retrieval notes","url":"https://example.test/graph","summary":"Bounded reference metadata.","tags":["knowledge","research"],"relatesTo":[symbol],"expectedRevision":ref_base["revision"]}))?;
+    let reference = referenced["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["properties"]["sourceId"] == "search-1")
+        .unwrap();
+    assert_eq!(reference["type"], "Research");
+    assert_eq!(reference["source"]["url"], "https://example.test/graph");
+    assert!(referenced["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|edge| edge["source"] == reference["id"]
+            && edge["target"] == symbol
+            && edge["type"] == "references"));
+    assert!(agent.dispatch(json!({"op":"project_knowledge","action":"add_reference","sourceKind":"research","id":"bad-url","label":"Unsafe","url":"http://example.test","expectedRevision":referenced["revision"]})).is_err());
     let empty =
         agent.dispatch(json!({"op":"project_knowledge","action":"export","project":"Other"}))?;
     assert!(empty["nodes"].as_array().unwrap().is_empty());

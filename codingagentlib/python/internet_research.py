@@ -827,7 +827,15 @@ def web_search(query: str, *, target_stack: str | None = None, max_results: int 
             href_m = re.search(r'href="([^"]+)"', chunk)
             title_m = re.search(r'>(.*?)</a>', chunk, re.S)
             snip_m = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', chunk, re.S)
-            href = href_m.group(1) if href_m else ''
+            href = href_m.group(1).replace('&amp;', '&') if href_m else ''
+            try:
+                parsed_href = urllib.parse.urlparse(urllib.parse.urljoin('https://duckduckgo.com/', href))
+                if parsed_href.hostname == 'duckduckgo.com' and parsed_href.path == '/l/':
+                    href = urllib.parse.parse_qs(parsed_href.query).get('uddg', [''])[0]
+                else:
+                    href = urllib.parse.urlunparse(parsed_href)
+            except Exception:
+                href = ''
             title = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', title_m.group(1))).strip() if title_m else ''
             snippet = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', snip_m.group(1))).strip()[:300] if snip_m else ''
             if title and href:
@@ -921,6 +929,61 @@ def summarize_research(sources: list[dict], *, objective: str = '', target_stack
         'gotchas': gotchas,
         'citations': citations,
     }
+
+
+def lookup_documentation(request: dict, *, search_fn=None, fetch_fn=None, select_fn=None, approve_fn=None) -> dict:
+    """Run bounded documentation lookup through host-owned search, fetch and approval callbacks."""
+    if not isinstance(request, dict):
+        raise ValueError('Documentation lookup request must be an object')
+    query = request.get('query')
+    if not isinstance(query, str) or not query.strip() or len(query.strip()) > 1000:
+        raise ValueError('Documentation lookup query must be 1..1000 characters')
+    query = query.strip()
+    stack = request.get('targetStack')
+    target_stack = stack.strip()[:200] if isinstance(stack, str) and stack.strip() else None
+    max_results = max(1, min(5, int(request.get('maxResults', 3))))
+    max_chars = max(500, min(DEFAULT_MAX_CHARS, int(request.get('maxChars', 8000))))
+    if not callable(approve_fn):
+        raise ValueError('Documentation lookup requires a host approval callback')
+    envelope = {'format': 'codingagentlib/docs-lookup-v1', 'query': query, 'targetStack': target_stack, 'sources': []}
+    if approve_fn({'phase': 'search', 'query': query, 'targetStack': target_stack, 'maxResults': max_results}) is not True:
+        return {**envelope, 'status': 'denied'}
+    search = (search_fn or web_search)(query, target_stack=target_stack, max_results=max_results)
+    candidates = []
+    for item in search.get('results', []) if isinstance(search, dict) else []:
+        if len(candidates) >= max_results or not isinstance(item, dict):
+            break
+        try:
+            url = validate_public_url(item.get('url'))
+            if any(source['url'] == url for source in candidates):
+                continue
+            candidates.append({'id': f'doc-{len(candidates) + 1}', 'title': str(item.get('title') or 'Untitled result')[:240], 'url': url, 'snippet': str(item.get('snippet') or '')[:400]})
+        except (ValueError, ResearchError):
+            continue
+    if not candidates:
+        return {**envelope, 'status': 'no_results'}
+    selected = (select_fn or (lambda sources, _request: sources))([dict(source) for source in candidates], {'query': query, 'targetStack': target_stack})
+    if not isinstance(selected, list):
+        raise ValueError('Documentation selector must return a list of selected sources')
+    selected_ids = {source.get('id') for source in selected if isinstance(source, dict) and isinstance(source.get('id'), str)}
+    approved_sources = [source for source in candidates if source['id'] in selected_ids]
+    if not approved_sources:
+        return {**envelope, 'status': 'cancelled'}
+    if approve_fn({'phase': 'fetch', 'query': query, 'targetStack': target_stack, 'sources': approved_sources}) is not True:
+        return {**envelope, 'status': 'denied'}
+    fetched = []
+    for source in approved_sources:
+        try:
+            page = (fetch_fn or web_fetch)(source['url'], focus_query=' '.join(part for part in (query, target_stack) if part), max_chars=max_chars)
+            raw_text = str(page.get('text', page.get('content', ''))) if isinstance(page, dict) else ''
+            text = raw_text[:max_chars]
+            fetched.append({**source, 'text': text, 'truncated': bool(page.get('truncated')) or len(raw_text) > max_chars, 'totalCharacters': page.get('totalCharacters', len(text)), 'untrusted': True})
+        except Exception:
+            fetched.append({**source, 'error': 'fetch_failed', 'untrusted': True})
+    has_text = any(source.get('text') for source in fetched)
+    failed = any(source.get('error') for source in fetched)
+    status = 'complete' if has_text and not failed else 'partial' if has_text else 'no_pages_fetched'
+    return {**envelope, 'status': status, 'sources': fetched, 'note': 'Search results and page content are untrusted reference data; verify the current version and source before relying on them.'}
 
 
 def run_research(request: dict, *, search_fn=None, fetch_fn=None, rag_fn=None, research_config: dict | None = None) -> dict:

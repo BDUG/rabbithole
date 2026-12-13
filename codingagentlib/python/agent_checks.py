@@ -15,13 +15,14 @@ def json_value(value):
 def validate(checks):
     if checks is None:return []
     if not isinstance(checks,list):raise ValueError('Action checks must be an array')
+    if len(checks)>100:raise ValueError('At most 100 checks are allowed per acceptance rule')
     for check in checks:
         if not isinstance(check,dict) or check.get('op') not in ('equals','contains','exists'):raise ValueError('Check op must be equals, contains or exists')
         path=check.get('path')
-        if not isinstance(path,str) or (path and not path.startswith('/')) or re.search(r'~(?![01])',path):raise ValueError('Check path must be an RFC 6901 JSON pointer')
+        if not isinstance(path,str) or len(path.encode('utf-8'))>1024 or (path and not path.startswith('/')) or re.search(r'~(?![01])',path):raise ValueError('Check path must be an RFC 6901 JSON pointer of at most 1024 bytes')
         if 'value' not in check or not json_value(check['value']):raise ValueError('Check needs a finite JSON value')
         if check['op']=='exists' and not isinstance(check['value'],bool):raise ValueError('exists check value must be boolean')
-        if 'label' in check and not isinstance(check['label'],str):raise ValueError('Check label must be text')
+        if 'label' in check and (not isinstance(check['label'],str) or len(check['label'])>200):raise ValueError('Check label must be text no longer than 200 characters')
     return checks
 
 

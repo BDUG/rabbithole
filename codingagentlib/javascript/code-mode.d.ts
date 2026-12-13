@@ -1,0 +1,12 @@
+export const FORMAT:'codingagentlib/code-mode-v1';
+export const MAX_STEPS:number;
+export const MAX_CODE_BYTES:number;
+export const MAX_OUTPUT_BYTES:number;
+export const MAX_RECEIPT_BYTES:number;
+export const MAX_CONTEXT_BYTES:number;
+export const MAX_GOAL_BYTES:number;
+export type CodeModeResult={modelOutput:string;receipt?:unknown};
+export type CodeModeCancellationError=Error & {code:'cancelled';uncertain:boolean};
+export type CodeModeRequest={format:typeof FORMAT;sessionId:string;step:number;goal:string;context:unknown;history:Array<{step:number;codeHash:string;modelOutput:string}>;instructions:string};
+export function parseReply(reply:unknown):{code:string;done:boolean;summary:string};
+export function runCodeMode(options:{sessionId:string;goal:string;model:(request:CodeModeRequest,options:{signal?:AbortSignal})=>unknown|Promise<unknown>;execute:(code:string,context:{format:typeof FORMAT;sessionId:string;step:number;signal?:AbortSignal;context:unknown})=>CodeModeResult|Promise<CodeModeResult>;maxSteps?:number;maxOutputBytes?:number;context?:unknown;signal?:AbortSignal;onEvent?:(event:Record<string,unknown>)=>void|Promise<void>}):Promise<{format:typeof FORMAT;status:'complete'|'paused';reason?:string;sessionId:string;steps:number;summary?:string;history:Array<{step:number;codeHash:string;modelOutput:string}>}>;

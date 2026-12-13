@@ -53,12 +53,35 @@ class VerificationBindingTests(unittest.TestCase):
         (self.root/'dependency.txt').write_text('dependency version one')
         self.tool('read_file',{'path':'dependency.txt'})
         self.command();(self.root/'dependency.txt').write_text('dependency version two')
-        self.assertEqual(V.freshness(self.runtime,self.runtime.get(self.sid))['status'],'stale')
+        status=V.freshness(self.runtime,self.runtime.get(self.sid))
+        self.assertEqual(status['status'],'stale')
+        self.assertEqual(status['staleReads'][0],{'kind':'workspace','path':'dependency.txt','expectedHash':hashlib.sha256(b'dependency version one').hexdigest(),'actualHash':hashlib.sha256(b'dependency version two').hexdigest()})
+        self.tool('read_file',{'path':'dependency.txt'})
+        self.assertEqual(V.freshness(self.runtime,self.runtime.get(self.sid))['staleReads'],[])
+        (self.root/'dependency.txt').write_text('external change after reread')
+        self.assertEqual(V.freshness(self.runtime,self.runtime.get(self.sid))['staleReads'][0]['path'],'dependency.txt')
+        current=self.tool('read_file',{'path':'dependency.txt'})['result']['hash']
+        self.tool('write_file',{'path':'dependency.txt','content':'agent edit','expectedHash':current})
+        self.assertEqual(V.freshness(self.runtime,self.runtime.get(self.sid))['staleReads'],[])
         with self.assertRaises(ValueError):self.finish()
     def test_read_only_unbound_commands_and_failed_commands_are_not_certification(self):
         self.assertEqual(self.command()['result']['verificationBinding']['boundFiles'],0)
         self.assertEqual(V.freshness(self.runtime,self.runtime.get(self.sid))['status'],'unbound')
         self.command('raise SystemExit(1)');self.assertEqual(V.freshness(self.runtime,self.runtime.get(self.sid))['status'],'failed')
+    def test_batch_reads_are_checked_for_stale_files(self):
+        (self.root/'batch.txt').write_text('before')
+        self.tool('read_files',{'paths':['batch.txt']})
+        (self.root/'batch.txt').write_text('after')
+        stale=V.freshness(self.runtime,self.runtime.get(self.sid))['staleReads']
+        self.assertEqual(stale[0]['path'],'batch.txt')
+        self.assertEqual(stale[0]['expectedHash'],hashlib.sha256(b'before').hexdigest())
+    def test_batch_reads_are_checked_for_stale_files(self):
+        (self.root/'batch.txt').write_text('before')
+        self.tool('read_files',{'paths':['batch.txt']})
+        (self.root/'batch.txt').write_text('after')
+        stale=V.freshness(self.runtime,self.runtime.get(self.sid))['staleReads']
+        self.assertEqual(stale[0]['path'],'batch.txt')
+        self.assertEqual(stale[0]['expectedHash'],hashlib.sha256(b'before').hexdigest())
     def test_symlink_replacement_is_unavailable_without_following_it(self):
         self.write();self.command();(self.root/'source.txt').unlink();(self.root/'source.txt').symlink_to(Path(__file__))
         status=V.freshness(self.runtime,self.runtime.get(self.sid));self.assertEqual(status['status'],'unavailable');self.assertFalse(status['passed'])

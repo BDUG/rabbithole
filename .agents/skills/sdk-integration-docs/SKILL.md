@@ -14,10 +14,13 @@ examples.
 1. Read [the SDK HOWTO](../../../codingagentlib/README.md#howto) and choose the
    relevant browser, Node, Python, Rust, worker, or editor integration. Read
    only the detailed references linked from that case that apply to the change.
-   For app integrations, also consult and update
-   [the app requirements map](../../../codingagentlib/apps.md). For book examples,
-   start at [the Coding Agent book](../../../docs/coding-agent-book/README.md)
-   and update the relevant chapter when its behavior changes.
+   For app integrations, inspect the app registry in
+   [`shared-suite/apps.js`](../../../shared-suite/apps.js), the app's current
+   entry point and the relevant maintained specs. The former app requirements
+   map was removed; `specs/APP-FORMAT-MATRIX.md` is archival, not current
+   requirements. For book examples, start at
+   [the Coding Agent book](../../../docs/coding-agent-book/README.md) and update
+   the relevant chapter when its behavior changes.
 2. Check documentation claims against the implementation, package metadata,
    and existing runnable examples. Distinguish required dependencies from
    optional ones, and public entry points from implementation details. Do not

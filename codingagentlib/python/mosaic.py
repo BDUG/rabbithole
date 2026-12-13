@@ -26,5 +26,10 @@ def create_model_mosaic(*,models,routes,select=mosaic_phase,max_calls=500,on_eve
             return models[identity](request)
     def inspect():
         with lock:return dict(format='codingagentlib/model-mosaic-v1',calls=calls,maxCalls=max_calls,routes=dict(routes),history=copy.deepcopy(history))
+    def attribution_for(request):
+        with lock:
+            event=next((item for item in reversed(history) if item.get('sessionId')==request.get('sessionId') and item.get('step')==request.get('step')),None)
+            return {'model':event['model'],'route':event['role']} if event else None
     model.inspect=inspect
+    model.attribution_for=attribution_for
     return model

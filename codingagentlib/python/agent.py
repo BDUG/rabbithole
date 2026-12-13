@@ -11,7 +11,7 @@ BROWSER_TOOLS={'read_current_project','apply_project'}
 
 class Agent:
     def __init__(self,workspace,commands=(),**options):
-        self.runtime=Runtime(workspace,commands,**options);self.pending={};self.invalid={}
+        self.runtime=Runtime(workspace,commands,**options);self.pending={};self.advertised={};self.invalid={}
     def close(self):self.runtime.close()
     def __enter__(self):return self
     def __exit__(self,*args):self.close()
@@ -19,12 +19,14 @@ class Agent:
     def start(self,goal,allow_edits=False,allow_commands=False,acceptance_rules=None,project=None,remember_sessions=None):
         return self.dispatch({'op':'start','goal':goal,'tool':'headless','allowEdits':allow_edits,'allowCommands':allow_commands,'acceptanceRules':acceptance_rules or [],'knowledgeProject':project,**({'rememberSessions':remember_sessions} if remember_sessions is not None else {})})
     def next(self,session_id):
+        from .agent_tool_discovery import progressive
         session=self.runtime.get(session_id);turn=self.dispatch({'op':'turn','session':session_id});self.pending[session_id]=turn
         tools=[t for t in self.runtime.health()['tools'] if t['name'] not in BROWSER_TOOLS and (self.runtime.shared_skills or not t['name'].startswith('catalog_'))]
+        tools,routing=progressive(tools,session['goal'],session['events'],32);self.advertised[session_id]={tool['name'] for tool in tools}
         schema=copy.deepcopy(SPEC['responseSchema']);schema['properties']['sessionId']['const']=session_id;schema['properties']['step']['const']=turn['step']
-        return {'projectKnowledge':turn.get('projectKnowledge'),'agentMemory':turn.get('agentMemory'),'projectInstructions':turn.get('projectInstructions'),'verificationFreshness':turn.get('verificationFreshness'),'researchConfig':internet_research.redact_research_config(self.runtime.research_config),'protocol':SPEC['protocol'],'sessionId':session_id,'step':turn['step'],'goal':session['goal'],'workspace':str(self.runtime.root),'tools':tools,'events':copy.deepcopy(session['events']),'tasks':agent_planning.latest(session['events']),'permissions':{'allowEdits':session['allowEdits'],'allowCommands':session['allowCommands'],'applyProject':False},'responseSchema':schema,'instructions':SPEC['instructions']}
+        return {'projectKnowledge':turn.get('projectKnowledge'),'agentMemory':turn.get('agentMemory'),'projectInstructions':turn.get('projectInstructions'),'verificationFreshness':turn.get('verificationFreshness'),'researchConfig':internet_research.redact_research_config(self.runtime.research_config),'protocol':SPEC['protocol'],'sessionId':session_id,'step':turn['step'],'goal':session['goal'],'workspace':str(self.runtime.root),'tools':tools,'toolDiscovery':routing,'events':copy.deepcopy(session['events']),'tasks':agent_planning.latest(session['events']),'permissions':{'allowEdits':session['allowEdits'],'allowCommands':session['allowCommands'],'applyProject':False},'responseSchema':schema,'instructions':[ *SPEC['instructions'], 'Only tools listed in this request are callable. discover_tools returns descriptions and does not grant permissions.' ]}
     def submit(self,session_id,raw):
-        turn=self.pending.pop(session_id,None)
+        turn=self.pending.pop(session_id,None);advertised=self.advertised.pop(session_id,set())
         if not turn:raise ValueError('No reserved turn. Request the next turn; inspect tool_status before retrying an interrupted action.')
         session=self.runtime.get(session_id);step=turn['step']
         try:
@@ -40,7 +42,7 @@ class Agent:
                 value['reflection']={k:reflection[k] for k in ('observation','adjustment','evidenceIds') if k in reflection}
             if 'tasks' in value:value['tasks']=agent_planning.validate(value['tasks'])
             if status=='act':
-                tools={t['name'] for t in self.runtime.health()['tools']} - BROWSER_TOOLS
+                tools=advertised
                 if not self.runtime.shared_skills:tools={t for t in tools if not t.startswith('catalog_')}
                 if not isinstance(action,dict) or action.get('tool') not in tools or not isinstance(action.get('args'),dict):raise ValueError('Choose an available headless tool with object arguments')
                 if 'checks' in action:agent_checks.validate(action['checks'])

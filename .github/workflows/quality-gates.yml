@@ -73,12 +73,51 @@ jobs:
           codingagentlib.test_pyenv_harness
           codingagentlib.test_providers
           codingagentlib.test_extension_pack
+          codingagentlib.test_agent_fleet
           server.agent_skills_test
           server.skill_catalog_test
           server.remote_control_test
           server.mcp_http_test
-      - name: Verify desktop staging
-        run: python desktop-tauri/scripts/test_prepare.py
+
+  configmanager:
+    name: ConfigManager gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.0'
+      - name: Install pinned age CLI for real encrypted archive tests
+        if: runner.os != 'Windows'
+        run: |
+          go install filippo.io/age/cmd/...@v1.4.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          echo "$PATH" >> "$GITHUB_PATH"
+          test "$(age --version)" = "v1.4.0"
+          test "$(age-keygen --version)" = "v1.4.0"
+      - name: Install pinned age CLI for real encrypted archive tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go install filippo.io/age/cmd/...@v1.4.0
+          $goBin = Join-Path (go env GOPATH) 'bin'
+          Add-Content -Path $env:GITHUB_PATH -Value $goBin
+          $env:PATH = "$goBin;$env:PATH"
+          if ((age --version) -ne 'v1.4.0') { throw 'Unexpected age version' }
+          if ((age-keygen --version) -ne 'v1.4.0') { throw 'Unexpected age-keygen version' }
+      - name: Run ConfigManager inventory and integration gate
+        run: node scripts/verify-configmanager.cjs
 
   remote-control-pwa:
     name: Remote control mobile PWA workflow
@@ -138,6 +177,11 @@ jobs:
       - name: Run app browser flows and format round trips
         run: node scripts/verify-app-formats.cjs --report artifacts/app-format-qualification.json
         env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+      - name: Run ConfigManager browser storage round trip
+        run: node scripts/verify-configmanager-browser.cjs
+        env:
+          NODE_PATH: ${{ github.workspace }}/codingagentlib/vscode/node_modules
           CHROMIUM_PATH: /usr/bin/google-chrome
       - uses: actions/upload-artifact@v4
         if: always()
@@ -201,6 +245,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust SDK tests
         run: cargo test --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --test core --test beyond_react --test profile_storage
+      - name: Run Rust fleet SDK tests
+        run: cargo test --locked --manifest-path codingagentlib/rust/Cargo.toml --test agent_fleet
 
   mcp-interoperability:
     name: Independent MCP client interoperability

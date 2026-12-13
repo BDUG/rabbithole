@@ -1,0 +1,7 @@
+export const FORMAT: 'codingagentlib/browser-capability-v1';
+export const MAX_SNAPSHOT_BYTES: number;
+export const MAX_ACTION_BYTES: number;
+export type BrowserAction = {type:'snapshot'|'screenshot'|'back'|'forward'}|{type:'navigate';url:string}|{type:'click';selector:string}|{type:'type';selector:string;text:string}|{type:'press';selector:string;key:'Enter'|'Tab'|'Escape'|'ArrowUp'|'ArrowDown'|'ArrowLeft'|'ArrowRight'|'Backspace'};
+export interface BrowserCapability {inspect(options?:{signal?:AbortSignal}):Promise<{format:typeof FORMAT;sessionId:string;status:'denied'|'completed';untrusted:true;snapshot?:Record<string,unknown>}>;perform(action:BrowserAction,options?:{signal?:AbortSignal}):Promise<{format:typeof FORMAT;sessionId:string;status:'denied'|'completed';actionType:BrowserAction['type'];untrusted?:true;observation?:Record<string,unknown>}>}
+export function normalizeAction(value:unknown):BrowserAction;
+export function createBrowserCapability(options:{sessionId:string;inspect:(request:{sessionId:string},options:{signal?:AbortSignal})=>unknown|Promise<unknown>;approve:(request:{format:typeof FORMAT;sessionId:string;action:BrowserAction},options:{signal?:AbortSignal})=>boolean|Promise<boolean>;execute:(request:{format:typeof FORMAT;sessionId:string;action:BrowserAction},options:{signal?:AbortSignal})=>Record<string,unknown>|Promise<Record<string,unknown>>;onEvent?:(event:Record<string,unknown>)=>void|Promise<void>}):BrowserCapability;

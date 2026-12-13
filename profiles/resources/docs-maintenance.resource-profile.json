@@ -1,0 +1,46 @@
+{
+  "format": "rabbithole-resource-profile/v1",
+  "id": "docs-maintenance",
+  "name": "Documentation Maintenance Resources",
+  "skills": [
+    {
+      "id": "docs-source-tracing",
+      "description": "Trace documentation claims to source",
+      "content": "# docs-source-tracing\n\nLocate the current implementation or schema for each claim before editing documentation. Mark ambiguous behavior for follow-up.\n"
+    },
+    {
+      "id": "docs-consistency",
+      "description": "Keep documentation consistent",
+      "content": "# docs-consistency\n\nUpdate the primary guide, related index entries, and examples affected by a behavior change. Preserve distinctions between platforms and capabilities.\n"
+    },
+    {
+      "id": "docs-verification",
+      "description": "Verify documentation changes",
+      "content": "# docs-verification\n\nCheck changed links, commands, examples, and terminology against current source. Report what was checked and any environment-dependent examples.\n"
+    }
+  ],
+  "agents": [
+    {
+      "id": "docs-researcher",
+      "description": "Documentation researcher",
+      "content": "# Documentation researcher\n\nRead current implementation, schemas, and existing guides. Return a claim-to-source map and list of affected documents without editing.\n"
+    },
+    {
+      "id": "docs-writer",
+      "description": "Documentation writer",
+      "content": "# Documentation writer\n\nUpdate the scoped documentation using verified behavior. Keep examples executable or label prerequisites and limitations.\n"
+    },
+    {
+      "id": "docs-reviewer",
+      "description": "Documentation reviewer",
+      "content": "# Documentation reviewer\n\nCompare changed documentation with current source. Identify unsupported claims, stale links, missing index updates, and examples whose behavior differs from the implementation.\n"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "docs-maintenance",
+      "description": "Documentation maintenance",
+      "content": "{\n  \"format\": \"suite-tool-workflow/v2\",\n  \"id\": \"docs-maintenance\",\n  \"name\": \"Documentation maintenance\",\n  \"description\": \"Update documentation from current implementation and verify examples and references.\",\n  \"inputs\": {},\n  \"steps\": [\n    {\n      \"id\": \"trace\",\n      \"kind\": \"agent\",\n      \"ref\": \"docs-researcher\",\n      \"args\": {\n        \"instruction\": \"Map each requested documentation claim to current source evidence.\"\n      },\n      \"dependsOn\": []\n    },\n    {\n      \"id\": \"edit\",\n      \"kind\": \"agent\",\n      \"ref\": \"docs-writer\",\n      \"args\": {\n        \"instruction\": \"Update the primary guide, indexes, and affected examples.\"\n      },\n      \"dependsOn\": [\n        \"trace\"\n      ]\n    },\n    {\n      \"id\": \"review\",\n      \"kind\": \"reviewer\",\n      \"ref\": \"docs-reviewer\",\n      \"args\": {\n        \"instruction\": \"Compare edited claims with source and identify stale or unsupported wording.\"\n      },\n      \"dependsOn\": [\n        \"edit\"\n      ]\n    },\n    {\n      \"id\": \"verify\",\n      \"kind\": \"agent\",\n      \"ref\": \"docs-writer\",\n      \"args\": {\n        \"instruction\": \"Check links and examples and record exact verification outcomes.\"\n      },\n      \"dependsOn\": [\n        \"review\"\n      ]\n    }\n  ]\n}"
+    }
+  ]
+}

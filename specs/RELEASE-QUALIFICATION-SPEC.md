@@ -70,11 +70,11 @@ MCP/A2A/ACP protocol suite passed 6/6 tests locally
 These local checks do not replace hosted CI or qualify live providers, public
 OAuth, production GitHub publication, Windows or macOS.
 
-For RQ-3, the app-by-app starting inventory and current open status are in
-`APP-FORMAT-MATRIX.md`. Selected app browser workflows do not close a format
-row: each advertised format needs import, native edit, export and reopen
-assertions for the semantics the app promises, or a documented limitation for
-lossy interchange.
+For data interchange owned by this repository, qualification must cover the
+public format contract and the behaviors claimed by its host. Where a format is
+lossy, document the supported subset and the information it drops. Historical
+browser-client qualification results remain in the verification ledger and do
+not describe the current contents of this checkout.
 
 For VS Code package reports, `source.scope` identifies the Git-visible
 extension tree and `source.dependencies` lists the five canonical JavaScript

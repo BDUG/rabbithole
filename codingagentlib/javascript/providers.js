@@ -146,7 +146,7 @@ function parseProviderResponse(provider, result) {
       toolCalls.push({ id: tc.id || `call_${toolCalls.length + 1}`, name: fn.name || '', arguments: args });
     }
     const u = result?.usage || {};
-    usage = { input_tokens: Number(u.prompt_tokens || 0), output_tokens: Number(u.completion_tokens || 0) };
+    usage = { input_tokens: Number(u.prompt_tokens || 0), output_tokens: Number(u.completion_tokens || 0), ...(u.prompt_tokens_details?.cached_tokens == null ? {} : { cached_input_tokens: Number(u.prompt_tokens_details.cached_tokens) }) };
   } else if (provider === 'anthropic') {
     rawStop = result?.stop_reason ?? null;
     for (const block of result?.content || []) {
@@ -156,7 +156,8 @@ function parseProviderResponse(provider, result) {
       else if (block.type === 'tool_use') toolCalls.push({ id: block.id || `toolu_${toolCalls.length + 1}`, name: block.name || '', arguments: block.input || {} });
     }
     const u = result?.usage || {};
-    usage = { input_tokens: Number(u.input_tokens || 0), output_tokens: Number(u.output_tokens || 0) };
+    const cacheRead = u.cache_read_input_tokens == null ? 0 : Number(u.cache_read_input_tokens), cacheWrite = u.cache_creation_input_tokens == null ? 0 : Number(u.cache_creation_input_tokens);
+    usage = { input_tokens: Number(u.input_tokens || 0) + cacheRead + cacheWrite, output_tokens: Number(u.output_tokens || 0), ...(u.cache_read_input_tokens == null ? {} : { cached_input_tokens: cacheRead }), ...(u.cache_creation_input_tokens == null ? {} : { cache_creation_input_tokens: cacheWrite }) };
   } else if (provider === 'gemini') {
     const cand = (result?.candidates || [{}])[0] || {};
     rawStop = cand.finishReason ?? null;
@@ -171,7 +172,7 @@ function parseProviderResponse(provider, result) {
     }
     if (toolCalls.length && rawStop === 'STOP') rawStop = 'tool_use';
     const u = result?.usageMetadata || {};
-    usage = { input_tokens: Number(u.promptTokenCount || 0), output_tokens: Number(u.candidatesTokenCount || 0) };
+    usage = { input_tokens: Number(u.promptTokenCount || 0), output_tokens: Number(u.candidatesTokenCount || 0), ...(u.cachedContentTokenCount == null ? {} : { cached_input_tokens: Number(u.cachedContentTokenCount) }) };
   } else {
     throw Error('Unsupported provider: ' + provider);
   }

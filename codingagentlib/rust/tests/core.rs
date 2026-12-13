@@ -1,3 +1,4 @@
+use codingagentlib::conversation_search::search_conversation;
 use codingagentlib::core::CoreTool;
 use codingagentlib::{create_agent, CoreOptions, Guardrail, GuardrailDecision, RunOptions};
 use serde_json::{json, Value};
@@ -5,6 +6,37 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
 };
+
+#[test]
+fn shared_bm25_conversation_search() -> codingagentlib::Result<()> {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../conformance/conversation-search-v1.json"
+    ))?;
+    for case in fixture["cases"].as_array().unwrap() {
+        let hits = search_conversation(
+            &fixture["source"],
+            case["query"].as_str().unwrap(),
+            10,
+            1.2,
+            0.75,
+        )?;
+        let hit = hits
+            .iter()
+            .find(|hit| hit["source"] == case["source"] && hit["index"] == case["index"])
+            .ok_or("expected BM25 conversation search hit was missing")?;
+        assert_eq!(hit["kind"], case["kind"]);
+        assert!(hit["score"].as_f64().unwrap() > 0.0);
+        if case["redactSecret"] == true {
+            let preview = hit["preview"].as_str().unwrap();
+            assert!(!preview.contains("ghp_abcdefghijklmnopqrstuvwxyz123456"));
+            assert!(preview.contains("[REDACTED]"));
+        }
+    }
+    assert!(search_conversation(&fixture["source"], "   ", 10, 1.2, 0.75).is_err());
+    assert!(search_conversation(&fixture["source"], "query", 101, 1.2, 0.75).is_err());
+    Ok(())
+}
+
 fn fill(v: &Value, r: &Value) -> Value {
     if v == "$session" {
         return r["sessionId"].clone();
@@ -77,11 +109,17 @@ fn shared_tool_budget_conformance() -> codingagentlib::Result<()> {
             let index = response_index.fetch_add(1, Ordering::SeqCst);
             let action = &actions[index];
             if action["status"] == "done" {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise tool budget","status":"done","action":null,"summary":"Observed result"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise tool budget","status":"done","action":null,"summary":"Observed result"}),
+                )
             } else if action["status"] == "ask" {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise tool budget","status":"ask","action":null,"question":"Continue?"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise tool budget","status":"ask","action":null,"question":"Continue?"}),
+                )
             } else {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise tool budget","status":"act","action":{"callId":action["callId"],"tool":action["tool"],"args":action["args"]},"summary":"Continue bounded work"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise tool budget","status":"act","action":{"callId":action["callId"],"tool":action["tool"],"args":action["args"]},"summary":"Continue bounded work"}),
+                )
             }
         });
         let calls = Arc::new(AtomicUsize::new(0));
@@ -105,11 +143,19 @@ fn shared_tool_budget_conformance() -> codingagentlib::Result<()> {
         let mut agent = create_agent(options)?;
         let mut result = agent.run("Exercise portable tool budgets", &RunOptions::default())?;
         if case["resumeAfter"] == true {
-            assert_eq!(result["status"], case["expected"]["initialStatus"], "{}", case["name"]);
+            assert_eq!(
+                result["status"], case["expected"]["initialStatus"],
+                "{}",
+                case["name"]
+            );
             let id = result["sessionId"].as_str().unwrap().to_owned();
             result = agent.resume(&id, "Continue", &RunOptions::default())?;
         }
-        assert_eq!(result["status"], case["expected"]["status"], "{}", case["name"]);
+        assert_eq!(
+            result["status"], case["expected"]["status"],
+            "{}",
+            case["name"]
+        );
         let snapshot = agent.snapshot();
         let events = snapshot["events"].as_array().unwrap();
         let started: Vec<Value> = events
@@ -119,22 +165,45 @@ fn shared_tool_budget_conformance() -> codingagentlib::Result<()> {
             .collect();
         let expected_started = case["expected"]["executed"].as_array().unwrap().clone();
         assert_eq!(started, expected_started, "{}", case["name"]);
-        assert_eq!(calls.load(Ordering::SeqCst), started.len(), "{}", case["name"]);
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            started.len(),
+            "{}",
+            case["name"]
+        );
         let refusals = events
             .iter()
-            .filter(|event| event["kind"] == "tool_result" && event["value"]["error"]["code"] == "tool_budget_refused")
+            .filter(|event| {
+                event["kind"] == "tool_result"
+                    && event["value"]["error"]["code"] == "tool_budget_refused"
+            })
             .count();
-        assert_eq!(refusals, case["expected"]["refusals"].as_array().unwrap().len(), "{}", case["name"]);
+        assert_eq!(
+            refusals,
+            case["expected"]["refusals"].as_array().unwrap().len(),
+            "{}",
+            case["name"]
+        );
         for expected in case["expected"]["refusals"].as_array().unwrap() {
             let receipt = events
                 .iter()
-                .find(|event| event["kind"] == "tool_result" && event["value"]["callId"] == expected["callId"])
+                .find(|event| {
+                    event["kind"] == "tool_result" && event["value"]["callId"] == expected["callId"]
+                })
                 .unwrap_or_else(|| panic!("missing refusal receipt for {}", case["name"]));
             assert_eq!(receipt["value"]["ok"], false, "{}", case["name"]);
-            assert_eq!(receipt["value"]["error"]["code"], "tool_budget_refused", "{}", case["name"]);
+            assert_eq!(
+                receipt["value"]["error"]["code"], "tool_budget_refused",
+                "{}",
+                case["name"]
+            );
             for key in ["reason", "used", "limit"] {
                 if let Some(value) = expected.get(key) {
-                    assert_eq!(receipt["value"]["error"]["details"][key], *value, "{}", case["name"]);
+                    assert_eq!(
+                        receipt["value"]["error"]["details"][key], *value,
+                        "{}",
+                        case["name"]
+                    );
                 }
             }
         }
@@ -142,7 +211,10 @@ fn shared_tool_budget_conformance() -> codingagentlib::Result<()> {
             for expected in expected_results {
                 let receipt = events
                     .iter()
-                    .find(|event| event["kind"] == "tool_result" && event["value"]["callId"] == expected["callId"])
+                    .find(|event| {
+                        event["kind"] == "tool_result"
+                            && event["value"]["callId"] == expected["callId"]
+                    })
                     .unwrap_or_else(|| panic!("missing tool result for {}", case["name"]));
                 assert_eq!(receipt["value"]["ok"], expected["ok"], "{}", case["name"]);
                 if let Some(code) = expected.get("errorCode") {
@@ -153,7 +225,9 @@ fn shared_tool_budget_conformance() -> codingagentlib::Result<()> {
     }
     for case in vectors["invalid"].as_array().unwrap() {
         let mut options = CoreOptions::new(|request, _| {
-            Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Reject invalid configuration","status":"done","action":null,"summary":"Should not run"}))
+            Ok(
+                json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Reject invalid configuration","status":"done","action":null,"summary":"Should not run"}),
+            )
         });
         options.tools.push(CoreTool::new(
             json!({"name":"echo","description":"Echo","permission":"read","parameters":{"type":"object"}}),
@@ -184,11 +258,17 @@ fn shared_loop_detection_conformance() -> codingagentlib::Result<()> {
                 .unwrap()
                 .push(request["instructions"].clone());
             let index = response_index.fetch_add(1, Ordering::SeqCst);
-            let action = actions.get(index).ok_or("Loop conformance model ran out of responses")?;
+            let action = actions
+                .get(index)
+                .ok_or("Loop conformance model ran out of responses")?;
             if action["status"] == "done" {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise loop detection","status":"done","action":null,"summary":"Observed result"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise loop detection","status":"done","action":null,"summary":"Observed result"}),
+                )
             } else {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise loop detection","status":"act","action":{"callId":action["callId"],"tool":action["tool"],"args":action["args"]},"summary":"Continue bounded work"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise loop detection","status":"act","action":{"callId":action["callId"],"tool":action["tool"],"args":action["args"]},"summary":"Continue bounded work"}),
+                )
             }
         });
         for name in case["tools"].as_array().unwrap() {
@@ -200,11 +280,20 @@ fn shared_loop_detection_conformance() -> codingagentlib::Result<()> {
         options.loop_detection = case["loopDetection"].clone();
         let mut agent = create_agent(options)?;
         let result = agent.run("Exercise portable loop detection", &RunOptions::default())?;
-        assert_eq!(result["status"], case["expected"]["status"], "{}", case["name"]);
+        assert_eq!(
+            result["status"], case["expected"]["status"],
+            "{}",
+            case["name"]
+        );
         if let Some(reason) = case["expected"].get("reason") {
             assert_eq!(&result["reason"], reason, "{}", case["name"]);
         }
-        assert_eq!(model_requests.load(Ordering::SeqCst), case["expected"]["modelRequests"].as_u64().unwrap() as usize, "{}", case["name"]);
+        assert_eq!(
+            model_requests.load(Ordering::SeqCst),
+            case["expected"]["modelRequests"].as_u64().unwrap() as usize,
+            "{}",
+            case["name"]
+        );
         let events = agent.snapshot()["events"].as_array().unwrap().clone();
         let started: Vec<Value> = events
             .iter()
@@ -213,8 +302,14 @@ fn shared_loop_detection_conformance() -> codingagentlib::Result<()> {
             .collect();
         let expected_started = case["expected"]["executed"].as_array().unwrap().clone();
         assert_eq!(started, expected_started, "{}", case["name"]);
-        let loops: Vec<&Value> = events.iter().filter(|event| event["kind"] == "loop_detected").map(|event| &event["value"]).collect();
-        let expected_loop = case["expected"].get("loopEvent").unwrap_or(&case["expected"]);
+        let loops: Vec<&Value> = events
+            .iter()
+            .filter(|event| event["kind"] == "loop_detected")
+            .map(|event| &event["value"])
+            .collect();
+        let expected_loop = case["expected"]
+            .get("loopEvent")
+            .unwrap_or(&case["expected"]);
         if expected_loop.get("pattern").is_some() {
             assert_eq!(loops.len(), 1, "{}", case["name"]);
             for key in ["pattern", "tools", "count", "window"] {
@@ -227,12 +322,22 @@ fn shared_loop_detection_conformance() -> codingagentlib::Result<()> {
         }
         if case["expected"]["loopInstruction"] == true {
             let instructions = recorded_instructions.lock().unwrap();
-            assert!(instructions.last().unwrap().to_string().contains("Change your approach"), "{}", case["name"]);
+            assert!(
+                instructions
+                    .last()
+                    .unwrap()
+                    .to_string()
+                    .contains("Change your approach"),
+                "{}",
+                case["name"]
+            );
         }
     }
     for case in vectors["invalid"].as_array().unwrap() {
         let mut options = CoreOptions::new(|request, _| {
-            Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Reject invalid configuration","status":"done","action":null,"summary":"Should not run"}))
+            Ok(
+                json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Reject invalid configuration","status":"done","action":null,"summary":"Should not run"}),
+            )
         });
         options.tools.push(CoreTool::new(
             json!({"name":"echo","description":"Echo","permission":"read","parameters":{"type":"object"}}),
@@ -257,11 +362,17 @@ fn shared_guardrail_conformance() -> codingagentlib::Result<()> {
         let mut options = CoreOptions::new(move |request, _| {
             captured_requests.lock().unwrap().push(request.clone());
             let index = response_index.fetch_add(1, Ordering::SeqCst);
-            let action = actions.get(index).ok_or("Guardrail conformance model ran out of responses")?;
+            let action = actions
+                .get(index)
+                .ok_or("Guardrail conformance model ran out of responses")?;
             if action["status"] == "done" {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise guardrails","status":"done","action":null,"summary":"Observed result"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise guardrails","status":"done","action":null,"summary":"Observed result"}),
+                )
             } else {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise guardrails","status":"act","action":{"callId":action["callId"],"tool":action["tool"],"args":action["args"]},"summary":"Continue bounded work"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Exercise guardrails","status":"act","action":{"callId":action["callId"],"tool":action["tool"],"args":action["args"]},"summary":"Continue bounded work"}),
+                )
             }
         });
         let calls = Arc::new(Mutex::new(Vec::<Value>::new()));
@@ -286,27 +397,43 @@ fn shared_guardrail_conformance() -> codingagentlib::Result<()> {
         let observations = Arc::new(Mutex::new(Vec::<Value>::new()));
         for spec in case["guardrails"].as_array().unwrap() {
             let id = spec["id"].as_str().unwrap().to_owned();
-            let phases = spec["phases"].as_array().unwrap().iter().map(|phase| phase.as_str().unwrap().to_owned()).collect();
+            let phases = spec["phases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|phase| phase.as_str().unwrap().to_owned())
+                .collect();
             let behavior = spec["behavior"].as_str().unwrap().to_owned();
-            let reason = spec["reason"].as_str().unwrap_or("Guardrail denied this operation.").to_owned();
+            let reason = spec["reason"]
+                .as_str()
+                .unwrap_or("Guardrail denied this operation.")
+                .to_owned();
             let seen = observations.clone();
             let probe = "sk-".to_owned() + &"S".repeat(24);
-            options.guardrails.push(Guardrail::new(id, phases, move |phase, value, state| {
-                seen.lock().unwrap().push(json!({"phase":phase,"value":value,"state":state}));
-                if behavior == "throw" {
-                    return Err(format!("Guardrail rejected {probe}").into());
-                }
-                if behavior == "deny" {
-                    return Ok(GuardrailDecision::deny(reason.clone()));
-                }
-                Ok(GuardrailDecision::allow())
-            }));
+            options
+                .guardrails
+                .push(Guardrail::new(id, phases, move |phase, value, state| {
+                    seen.lock()
+                        .unwrap()
+                        .push(json!({"phase":phase,"value":value,"state":state}));
+                    if behavior == "throw" {
+                        return Err(format!("Guardrail rejected {probe}").into());
+                    }
+                    if behavior == "deny" {
+                        return Ok(GuardrailDecision::deny(reason.clone()));
+                    }
+                    Ok(GuardrailDecision::allow())
+                }));
         }
         if case["hostPolicy"] == "deny_authorize" {
             options.policy = Some(Box::new(|kind, _, _| Ok(kind != "authorize")));
         }
         let probe = "sk-".to_owned() + &"S".repeat(24);
-        let goal = if case["secretGoal"] == true { "Inspect credentials ".to_owned() + &probe } else { "Exercise portable guardrails".into() };
+        let goal = if case["secretGoal"] == true {
+            "Inspect credentials ".to_owned() + &probe
+        } else {
+            "Exercise portable guardrails".into()
+        };
         let mut agent = create_agent(options)?;
         let result = agent.run(&goal, &RunOptions::default())?;
         let expected = &case["expected"];
@@ -316,34 +443,101 @@ fn shared_guardrail_conformance() -> codingagentlib::Result<()> {
             assert_eq!(&result["reason"], reason, "{name}");
         }
         let recorded_requests = requests.lock().unwrap().clone();
-        assert_eq!(recorded_requests.len(), expected["modelRequests"].as_u64().unwrap() as usize, "{name}");
-        assert_eq!(calls.lock().unwrap().clone(), expected["executed"].as_array().unwrap().clone(), "{name}");
+        assert_eq!(
+            recorded_requests.len(),
+            expected["modelRequests"].as_u64().unwrap() as usize,
+            "{name}"
+        );
+        assert_eq!(
+            calls.lock().unwrap().clone(),
+            expected["executed"].as_array().unwrap().clone(),
+            "{name}"
+        );
         let events = agent.snapshot()["events"].as_array().unwrap().clone();
-        let denials: Vec<Value> = events.iter().filter(|event| event["kind"] == "guardrail_denied").map(|event| event["value"].clone()).collect();
-        let denial_phases: Vec<Value> = denials.iter().map(|event| event["phase"].clone()).collect();
-        assert_eq!(denial_phases, expected["denialPhases"].as_array().unwrap().clone(), "{name}");
+        let denials: Vec<Value> = events
+            .iter()
+            .filter(|event| event["kind"] == "guardrail_denied")
+            .map(|event| event["value"].clone())
+            .collect();
+        let denial_phases: Vec<Value> =
+            denials.iter().map(|event| event["phase"].clone()).collect();
+        assert_eq!(
+            denial_phases,
+            expected["denialPhases"].as_array().unwrap().clone(),
+            "{name}"
+        );
         if let Some(receipts) = expected["receipts"].as_array() {
             for receipt in receipts {
-                let event = events.iter().find(|event| event["kind"] == "tool_result" && event["value"]["callId"] == receipt["callId"]).unwrap();
-                assert_eq!(event["value"]["error"]["code"], receipt["errorCode"], "{name}");
+                let event = events
+                    .iter()
+                    .find(|event| {
+                        event["kind"] == "tool_result"
+                            && event["value"]["callId"] == receipt["callId"]
+                    })
+                    .unwrap();
+                assert_eq!(
+                    event["value"]["error"]["code"], receipt["errorCode"],
+                    "{name}"
+                );
             }
         }
         if expected["redactedDiagnostic"] == true {
             let diagnostic = denials[0].to_string();
             assert!(!diagnostic.contains(&probe), "{name}");
-            assert!(denials[0]["reason"].as_str().unwrap().contains("[REDACTED]"), "{name}");
+            assert!(
+                denials[0]["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("[REDACTED]"),
+                "{name}"
+            );
         }
         if expected["inputRedacted"] == true {
-            let observation = observations.lock().unwrap().iter().find(|item| item["phase"] == "input").unwrap().clone();
+            let observation = observations
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|item| item["phase"] == "input")
+                .unwrap()
+                .clone();
             assert!(!observation.to_string().contains(&probe), "{name}");
-            assert!(observation["value"]["text"].as_str().unwrap().contains("[REDACTED]"), "{name}");
-            assert!(!recorded_requests.iter().any(|request| request.to_string().contains(&probe)), "{name}");
+            assert!(
+                observation["value"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("[REDACTED]"),
+                "{name}"
+            );
+            assert!(
+                !recorded_requests
+                    .iter()
+                    .any(|request| request.to_string().contains(&probe)),
+                "{name}"
+            );
         }
         if expected["callbackValueRedacted"] == true {
-            let observation = observations.lock().unwrap().iter().find(|item| item["phase"] == "tool_result").unwrap().clone();
-            assert_eq!(observation["value"]["result"]["apiKey"], "[REDACTED]", "{name}");
-            assert_eq!(observation["value"]["result"]["nested"]["accessToken"], "[REDACTED]", "{name}");
-            assert!(!recorded_requests.iter().any(|request| request.to_string().contains(&probe) || request.to_string().contains("GUARDRAIL_RESULT_SENTINEL")), "{name}");
+            let observation = observations
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|item| item["phase"] == "tool_result")
+                .unwrap()
+                .clone();
+            assert_eq!(
+                observation["value"]["result"]["apiKey"], "[REDACTED]",
+                "{name}"
+            );
+            assert_eq!(
+                observation["value"]["result"]["nested"]["accessToken"], "[REDACTED]",
+                "{name}"
+            );
+            assert!(
+                !recorded_requests
+                    .iter()
+                    .any(|request| request.to_string().contains(&probe)
+                        || request.to_string().contains("GUARDRAIL_RESULT_SENTINEL")),
+                "{name}"
+            );
         }
     }
     for case in vectors["destructiveActions"].as_array().unwrap() {
@@ -353,9 +547,13 @@ fn shared_guardrail_conformance() -> codingagentlib::Result<()> {
         let mut options = CoreOptions::new(move |request, _| {
             let index = response_index.fetch_add(1, Ordering::SeqCst);
             if index == 0 {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Check command boundary","status":"act","action":{"callId":"command-check","tool":command["tool"],"args":command["args"]},"summary":"Check proposed command"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Check command boundary","status":"act","action":{"callId":"command-check","tool":command["tool"],"args":command["args"]},"summary":"Check proposed command"}),
+                )
             } else {
-                Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Check command boundary","status":"done","action":null,"summary":"Observed result"}))
+                Ok(
+                    json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Check command boundary","status":"done","action":null,"summary":"Observed result"}),
+                )
             }
         });
         let calls = Arc::new(AtomicUsize::new(0));
@@ -366,26 +564,64 @@ fn shared_guardrail_conformance() -> codingagentlib::Result<()> {
             move |args, _, _| { executed.fetch_add(1, Ordering::SeqCst); Ok(args.clone()) },
         ));
         let mut agent = create_agent(options)?;
-        let result = agent.run("Exercise destructive-action boundary", &RunOptions { allow_commands: true, ..RunOptions::default() })?;
+        let result = agent.run(
+            "Exercise destructive-action boundary",
+            &RunOptions {
+                allow_commands: true,
+                ..RunOptions::default()
+            },
+        )?;
         let events = agent.snapshot()["events"].as_array().unwrap().clone();
-        let denied: Vec<&Value> = events.iter().filter(|event| event["kind"] == "guardrail_denied").map(|event| &event["value"]).collect();
-        assert_eq!(!denied.is_empty(), case["blocked"] == true, "{}", case["name"]);
-        assert_eq!(calls.load(Ordering::SeqCst) == 1, case["blocked"] != true, "{}", case["name"]);
+        let denied: Vec<&Value> = events
+            .iter()
+            .filter(|event| event["kind"] == "guardrail_denied")
+            .map(|event| &event["value"])
+            .collect();
+        assert_eq!(
+            !denied.is_empty(),
+            case["blocked"] == true,
+            "{}",
+            case["name"]
+        );
+        assert_eq!(
+            calls.load(Ordering::SeqCst) == 1,
+            case["blocked"] != true,
+            "{}",
+            case["name"]
+        );
         if case["blocked"] == true {
             assert_eq!(denied[0]["id"], case["rule"], "{}", case["name"]);
-            let receipt = events.iter().find(|event| event["kind"] == "tool_result").unwrap();
-            assert_eq!(receipt["value"]["error"]["code"], "guardrail_denied", "{}", case["name"]);
+            let receipt = events
+                .iter()
+                .find(|event| event["kind"] == "tool_result")
+                .unwrap();
+            assert_eq!(
+                receipt["value"]["error"]["code"], "guardrail_denied",
+                "{}",
+                case["name"]
+            );
         }
         assert_eq!(result["status"], "complete", "{}", case["name"]);
     }
     for case in vectors["invalid"].as_array().unwrap() {
         let mut options = CoreOptions::new(|request, _| {
-            Ok(json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Reject invalid configuration","status":"done","action":null,"summary":"Should not run"}))
+            Ok(
+                json!({"sessionId":request["sessionId"],"step":request["step"],"plan":"Reject invalid configuration","status":"done","action":null,"summary":"Should not run"}),
+            )
         });
         for spec in case["guardrails"].as_array().unwrap() {
             let id = spec["id"].as_str().unwrap().to_owned();
-            let phases = spec["phases"].as_array().unwrap().iter().map(|phase| phase.as_str().unwrap().to_owned()).collect();
-            options.guardrails.push(Guardrail::new(id, phases, |_, _, _| Ok(GuardrailDecision::allow())));
+            let phases = spec["phases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|phase| phase.as_str().unwrap().to_owned())
+                .collect();
+            options
+                .guardrails
+                .push(Guardrail::new(id, phases, |_, _, _| {
+                    Ok(GuardrailDecision::allow())
+                }));
         }
         assert!(create_agent(options).is_err(), "{}", case["name"]);
     }
@@ -421,6 +657,37 @@ fn replay_streams_uncertainty_and_delegation() -> codingagentlib::Result<()> {
         "done"
     );
     assert!(buffer_stream(vec![Ok(valid), Ok("trailing".into())], 10000, &stop).is_err());
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../conformance/stream-loop-guard-v1.json"))?;
+    assert_eq!(fixture["format"], codingagentlib::stream_loop_guard::FORMAT);
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut guard = codingagentlib::stream_loop_guard::StreamLoopGuard::new();
+        for chunk in case["chunks"].as_array().unwrap() {
+            guard.push(chunk.as_str().unwrap());
+        }
+        let finding = guard.finish().cloned();
+        if case["expected"].is_null() {
+            assert!(finding.is_none(), "{}", case["name"]);
+        } else {
+            let finding = finding.unwrap();
+            for key in ["periodTokens", "repetitions", "pattern"] {
+                assert_eq!(finding[key], case["expected"][key], "{}", case["name"]);
+            }
+        }
+    }
+    let repeated = format!("{{\"sessionId\":\"test\",\"step\":1,\"status\":\"done\",\"plan\":\"Finish\",\"action\":null,\"summary\":{}}}", serde_json::to_string("we must inspect files we must inspect files we must inspect files")?);
+    let loop_error = buffer_stream(
+        repeated
+            .as_bytes()
+            .chunks(17)
+            .map(|part| Ok(String::from_utf8_lossy(part).into_owned())),
+        10000,
+        &stop,
+    )
+    .unwrap_err();
+    assert!(loop_error
+        .downcast_ref::<codingagentlib::stream_loop_guard::StreamLoopDetected>()
+        .is_some());
     let store = Arc::new(MemorySessionStore::default());
     let mut options = CoreOptions::new(model);
     options.session_store = store.clone();

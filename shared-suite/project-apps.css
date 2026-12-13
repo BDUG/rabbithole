@@ -1,1 +1,125 @@
-#suite-project-app-editor{width:min(560px,94vw);max-height:90vh;overflow:auto;border:1px solid #d9dde1;border-radius:16px;padding:24px;color:#343b43;font:14px/1.6 Inter,Arial,sans-serif}#suite-project-app-editor::backdrop{background:#343b4370;backdrop-filter:blur(3px)}#suite-project-app-editor .pa-head{display:flex;justify-content:space-between;align-items:center}#suite-project-app-editor label{display:block;margin:12px 0}#suite-project-app-editor input:not([type=checkbox]),#suite-project-app-editor textarea,#suite-project-app-editor select{display:block;width:100%;box-sizing:border-box;padding:9px;border:1px solid #d9dde1;border-radius:8px;font:inherit}#suite-project-app-editor button{font:inherit;padding:9px 12px;background:white;border:1px solid #d9dde1;border-radius:8px;cursor:pointer}#suite-project-app-editor #pa-save{background:#8b1e3f;color:white}#suite-project-app-editor .pa-actions{display:flex;gap:8px;flex-wrap:wrap}#suite-project-app-editor .pa-note{font-size:12px;color:#626a73}#pa-logo{width:64px;height:64px;object-fit:contain}#suite-project-app-editor [hidden]{display:none!important}.desktop-custom{position:relative;display:flex;flex-direction:column}.desktop-custom .desktop-app{flex:1;display:block;padding-bottom:60px}.desktop-custom-settings{position:absolute;bottom:14px;left:22px;border:1px solid #d9dde1;border-radius:7px;background:white;color:#343b43;padding:7px 10px;font:inherit;cursor:pointer}
+#suite-project-app-editor {
+  width: min(560px, 94vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid #d9dde1;
+  border-radius: 16px;
+  color: #343b43;
+  font: 14px/1.6 Inter, Arial, sans-serif;
+}
+
+#suite-project-app-editor::backdrop {
+  background: #343b4370;
+  backdrop-filter: blur(3px);
+}
+
+#suite-project-app-editor .pa-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+#suite-project-app-editor label { display: block; margin: 12px 0; }
+#suite-project-app-editor label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+#suite-project-app-editor .pa-count {
+  display: block;
+  margin: -8px 0 8px;
+  color: #626a73;
+  font-size: 12px;
+}
+#suite-project-app-editor .pa-count-error { color: #b04451; }
+#suite-project-app-editor .pa-field-error {
+  display: block;
+  margin: -8px 0 8px;
+  color: #b04451;
+  font-size: 12px;
+}
+#suite-project-app-editor .pa-field-error[hidden] { display: none; }
+
+#suite-project-app-editor input:not([type="checkbox"]),
+#suite-project-app-editor textarea,
+#suite-project-app-editor select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 9px;
+  border: 1px solid #d9dde1;
+  border-radius: 8px;
+  font: inherit;
+}
+
+#suite-project-app-editor button {
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #d9dde1;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+#suite-project-app-editor button:focus-visible,
+#suite-project-app-editor input:focus-visible,
+#suite-project-app-editor textarea:focus-visible,
+#suite-project-app-editor select:focus-visible {
+  outline: 2px solid #8b1e3f;
+  outline-offset: 2px;
+}
+
+#suite-project-app-editor button:disabled { cursor: default; opacity: .55; }
+#suite-project-app-editor :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: #b04451;
+  box-shadow: 0 0 0 1px #b04451;
+}
+#suite-project-app-editor #pa-save { background: #8b1e3f; color: white; }
+#suite-project-app-editor .pa-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#suite-project-app-editor .pa-note { color: #626a73; font-size: 12px; }
+
+#pa-logo { width: 64px; height: 64px; object-fit: contain; }
+#suite-project-app-editor [hidden] { display: none !important; }
+
+.desktop-custom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.desktop-custom .desktop-app {
+  flex: 1;
+  display: block;
+  padding-bottom: 60px;
+}
+
+.desktop-custom-settings {
+  position: absolute;
+  bottom: 14px;
+  left: 22px;
+  padding: 7px 10px;
+  border: 1px solid #d9dde1;
+  border-radius: 7px;
+  background: white;
+  color: #343b43;
+  font: inherit;
+  cursor: pointer;
+}
+
+#pa-status { min-height: 1.5em; overflow-wrap: anywhere; }
+#pa-status.pa-error { color: #b04451; }
+
+@media (pointer: coarse) {
+  #suite-project-app-editor input:not([type="checkbox"]):not([type="radio"]),
+  #suite-project-app-editor textarea,
+  #suite-project-app-editor select {
+    font-size: 16px;
+  }
+}

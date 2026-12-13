@@ -47,6 +47,10 @@ const { ResourceManagerViewProvider } = require('../src/resource-manager-view.cj
         },
         sources: [{ id: 'registry', category: 'mcp', title: 'Official MCP Registry', url: 'https://registry.modelcontextprotocol.io/v0.1/servers' }],
         mcpConnections: [{ id: 'local-tools', name: 'Local tools', engine: 'stdio', transport: 'stdio', enabled: true, toolNames: ['inspect'] }],
+        ontology: { format: 'codingagentlib/agent-ontology-v1', version: 1, terms: [
+          { id: 'operations', preferred: 'Operations', aliases: ['Ops'], definition: 'Service operations.' },
+          { id: 'incident', preferred: 'Incident', aliases: ['outage'], definition: 'Unexpected service disruption.', parentId: 'operations' },
+        ] },
       },
     } })));
 
@@ -60,6 +64,19 @@ const { ResourceManagerViewProvider } = require('../src/resource-manager-view.cj
     assert.equal(await page.locator('#new-agent').isVisible(), true);
     assert.equal(await page.locator('#new-workflow').isVisible(), true);
     assert.equal(await page.locator('#connect-mcp').isVisible(), true, 'the unified catalogue exposes explicit MCP connection setup');
+    assert.equal(await page.locator('#ontology-canvas .ontology-node').count(), 2);
+    assert.equal(await page.locator('#ontology-canvas').evaluate(node => node.classList.contains('is-list')), false, 'mind map mode is the default');
+    assert.equal(await page.locator('#ontology-canvas .ontology-links .ontology-link').count(), 2, 'mind map mode draws connections between concepts');
+    await page.locator('#ontology-canvas .ontology-node').filter({ hasText: 'Incident' }).click();
+    await page.locator('#ontology-aliases').fill('outage, service outage');
+    await page.locator('#ontology-apply').click();
+    assert.match(await page.locator('#ontology-canvas .ontology-node').filter({ hasText: 'Incident' }).textContent(), /service outage/);
+    await page.locator('#ontology-save').click();
+    const savedOntology = await page.evaluate(() => window.__posted.at(-1));
+    assert.equal(savedOntology.command, 'saveResourceOntology');
+    assert.equal(savedOntology.ontology.terms.find(term => term.id === 'incident').parentId, 'operations');
+    await page.locator('#ontology-mode').selectOption('list');
+    assert.equal(await page.locator('#ontology-canvas').evaluate(node => node.classList.contains('is-list')), true, 'list mode presents concepts in a vertical editor');
     if (process.env.RESOURCE_MANAGER_SCREENSHOT) {
       await page.addStyleTag({ content: ':root{color-scheme:dark;--vscode-editor-background:#1e1e1e;--vscode-sideBar-background:#252526;--vscode-foreground:#d4d4d4;--vscode-descriptionForeground:#9d9d9d;--vscode-panel-border:#454545;--vscode-focusBorder:#007fd4;--vscode-button-background:#0e639c;--vscode-button-foreground:#fff;--vscode-button-secondaryBackground:#3a3d41;--vscode-button-secondaryForeground:#ddd;--vscode-input-background:#3c3c3c;--vscode-input-foreground:#f0f0f0;--vscode-input-border:#666;--vscode-textCodeBlock-background:#292929}body{font-family:Arial,sans-serif}' });
       await page.screenshot({ path: process.env.RESOURCE_MANAGER_SCREENSHOT, fullPage: true });
@@ -75,7 +92,7 @@ const { ResourceManagerViewProvider } = require('../src/resource-manager-view.cj
     await page.locator('#filter').fill('');
     await page.locator('#connect-mcp').click();
     assert.equal((await page.evaluate(() => window.__posted.at(-1)?.command)), 'connectMcpServer');
-    await page.locator('#items article.card').filter({ hasText: 'Read file' }).getByRole('button', { name: 'Disable globally' }).click();
+    await page.locator('#items article.card').filter({ hasText: 'Read file' }).getByRole('button', { name: 'Global availability for Read file' }).click();
     assert.deepEqual(await page.evaluate(() => window.__posted.at(-1)), {
       command: 'toggleResource', category: 'tools', id: 'read_file', source: 'native', enabled: false, scope: undefined,
     });

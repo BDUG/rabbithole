@@ -16,6 +16,9 @@
 #agent-project-memory::backdrop {
   background: #343b4370;
 }
+#agent-project-memory[aria-busy="true"] #pm-content {
+  opacity: 0.65;
+}
 #agent-project-memory header {
   display: flex;
   height: auto;

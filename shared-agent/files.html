@@ -1,1 +1,45 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Coding agent · Intermediate files</title><link rel="stylesheet" href="../shared-suite/theme.css?v=suite-touch-targets-20261211"><link rel="stylesheet" href="files.css"><script src="files.js" defer></script></head><body><header><h1>Intermediate agent files</h1><p>Read-only view of current server workspace files and this session’s working scripts. Files may change while the agent runs. App edits not yet written to server files remain in the editor.</p><p id="status" role="status">Loading…</p><div><label>Source <select id="source"><option value="files">Workspace files</option><option value="artifacts">Working scripts</option></select></label><button id="refresh">Refresh</button><label><input id="auto" type="checkbox">Refresh every 5 seconds</label><label>Filter <input id="filter" type="search" placeholder="File path"></label></div></header><main><nav aria-label="Files"><div id="list"></div><button id="more" hidden>Load more files</button></nav><section aria-label="File content"><h2 id="path">Select a file</h2><p id="info" role="status"></p><button id="previous" disabled>Previous page</button><button id="next" disabled>Next page</button><pre id="content"></pre></section></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Coding agent · Workspace files and scripts</title>
+  <link rel="stylesheet" href="../shared-suite/theme.css?v=suite-coarse-pointer-rules-20261213">
+  <link rel="stylesheet" href="files.css?v=files-auto-refresh-touch-20261213">
+  <script src="files.js?v=file-live-region-order-20261213" defer></script>
+</head>
+<body>
+  <a class="suite-skip-link" href="#main-content">Skip to file list</a>
+  <header>
+    <h1>Agent workspace files and scripts</h1>
+    <p>Read-only view of current server workspace files and this session’s working scripts. Files may change while the agent runs. App edits not yet written to server files remain in the editor.</p>
+    <p id="status" role="status" aria-live="polite">Loading…</p>
+    <div>
+      <label>Source
+        <select id="source">
+          <option value="files">Workspace files</option>
+          <option value="artifacts">Working scripts</option>
+        </select>
+      </label>
+      <button id="refresh">Refresh</button>
+      <label><input id="auto" type="checkbox">Refresh list and open file every 5 seconds</label>
+      <label>Filter <input id="filter" type="search" placeholder="File path"></label>
+    </div>
+    <p id="filter-count"></p>
+  </header>
+  <main id="main-content" tabindex="-1">
+    <nav aria-label="Files">
+      <p id="file-list-help">Use ↑/↓ to move through files, Home/End to jump, and Enter or Space to open.</p>
+      <div id="list" role="group" aria-label="Available files" aria-describedby="file-list-help"></div>
+      <button id="more" hidden>Load more files</button>
+    </nav>
+    <section aria-label="File content">
+      <h2 id="path">Select a file or script</h2>
+      <p id="info"></p>
+      <button id="previous" disabled>Previous page</button>
+      <button id="next" disabled>Next page</button>
+      <pre id="content"></pre>
+    </section>
+  </main>
+</body>
+</html>

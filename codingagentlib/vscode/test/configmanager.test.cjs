@@ -5,7 +5,7 @@ const Config=require('../src/configmanager.cjs');
 function fixture(){
  const values=new Map([['endpoint',{globalValue:'https://example.test/v1/chat/completions'}]]),keys=new Map([['providerKey:https://example.test','test-secret']]);
  const state=()=>{const map=new Map();return {keys:()=>[...map.keys()],get:(k,d)=>map.get(k)??d,update:async(k,v)=>v===undefined?map.delete(k):map.set(k,v)};};
- const context={globalState:state(),workspaceState:state(),extension:{packageJSON:{contributes:{configuration:{properties:{'codingagent.endpoint':{},'codingagent.temperature':{}}}}}},secrets:{get:async k=>keys.get(k),store:async(k,v)=>keys.set(k,v),delete:async k=>keys.delete(k)}};
+ const context={globalState:state(),workspaceState:state(),extension:{packageJSON:{contributes:{configuration:{properties:{'codingagent.endpoint':{},'codingagent.temperature':{}}}}}},secrets:{keys:async()=>[...keys.keys()],get:async k=>keys.get(k),store:async(k,v)=>keys.set(k,v),delete:async k=>keys.delete(k)}};
  const vscode={workspace:{workspaceFolders:[{}],getConfiguration:()=>({get:k=>values.get(k)?.workspaceValue??values.get(k)?.globalValue,inspect:k=>values.get(k),update:async(k,v,target)=>{const scope={1:'globalValue',2:'workspaceValue',3:'workspaceFolderValue'}[target];values.set(k,{...values.get(k),[scope]:v});}})},ConfigurationTarget:{Global:1,Workspace:2,WorkspaceFolder:3}};
  return {context,vscode,values,keys};
 }
@@ -50,6 +50,15 @@ test('private URI capability exchange rejects wrong tokens and active runs',asyn
   if(process.platform!=='win32')assert.equal((await fs.stat(path.join(directory,'response.json'))).mode&0o777,0o600);
  }finally{await fs.rm(directory,{recursive:true,force:true});}
 });
+test('private URI capability can start only through the injected recipe MCP hook',async()=>{
+ const {context,vscode}=fixture(),directory=await fs.mkdtemp(path.join(os.tmpdir(),'tlal-configmanager-')),token='m'.repeat(48),request=path.join(directory,'request.json'),started=[];
+ try{
+  await fs.writeFile(request,JSON.stringify({version:1,token,action:'mcp-start',payload:{serverIds:['suite-code-hosting'],projectRoot:'/repo'}}),{mode:0o600});
+  const uri={path:'/configmanager',query:new URLSearchParams({request,token}).toString()};
+  await Config.handleUri(vscode,context,uri,()=>true,{startMcpServers:async payload=>{started.push(payload);return {status:'ready',servers:[{id:'suite-code-hosting',name:'Suite Code Hosting (read-only)',toolCount:5}]};}});
+  const response=JSON.parse(await fs.readFile(path.join(directory,'response.json')));assert.equal(response.ok,true);assert.equal(response.payload.servers[0].toolCount,5);assert.deepEqual(started[0].serverIds,['suite-code-hosting']);
+ }finally{await fs.rm(directory,{recursive:true,force:true});}
+});
 test('web provider selection roundtrips through manifest-discovered editor settings',async()=>{
  const {context,vscode,values}=fixture();
  context.extension.packageJSON=require('../package.json');
@@ -71,6 +80,16 @@ test('saved result element references roundtrip through editor global state',asy
  assert.deepEqual(context.globalState.get('webResultElements'),references);
 });
 
+test('recipe MCP references and UUID-scoped MCP connection configuration roundtrip through existing owners',async()=>{
+ const {context,vscode}=fixture(),connectionId='12345678-1234-4234-8234-123456789abc',mapping={'suite-code-hosting':connectionId};
+ await context.globalState.update('codingagent.configmanagerMcpServers.v1',mapping);
+ const key='rabbithole.mcp.'+connectionId,config={transport:'stdio',command:'/repo/mcp-server/target/release/service-mcp-server',args:[],env:{},cwd:'/repo'};
+ await context.secrets.store(key,JSON.stringify(config));
+ const payload=await Config.capture(vscode,context);
+ await context.globalState.update('codingagent.configmanagerMcpServers.v1',undefined);await context.secrets.delete(key);
+ await Config.restore(vscode,context,payload);
+ assert.deepEqual(context.globalState.get('codingagent.configmanagerMcpServers.v1'),mapping);assert.equal(await context.secrets.get(key),JSON.stringify(config));
+});
 test('session model-provider routes roundtrip through the existing workspace-state archive',async()=>{
  const {context,vscode}=fixture();
  const key='session-model-routes:/fixture/project',routes={pending:'relay',sessions:{'session-1':'web:gemini'}};

@@ -20,16 +20,7 @@ htmlcov/
 # Rust build output (keep Cargo.lock tracked)
 /codingagentlib/rust/target/
 /mcp-server/target/
-/desktop-tauri/src-tauri/target/
 /tools/rabbithole-config/target/
-
-# Generated Tauri resources and sidecar executables
-/desktop-tauri/build-bin/
-/desktop-tauri/build-cache/
-/desktop-tauri/src-tauri/binaries/*
-!/desktop-tauri/src-tauri/binaries/.gitkeep
-/desktop-tauri/src-tauri/resources/suite/
-/desktop-tauri/src-tauri/gen/
 
 # Local agent workspaces and environment settings
 .suite-agent/

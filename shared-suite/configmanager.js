@@ -60,35 +60,156 @@
   const names=new Set();
   for(const db of payload.databases){if(typeof db.name!=='string'||names.has(db.name)||!Number.isSafeInteger(db.version)||db.version<1||!Array.isArray(db.stores))throw Error('Invalid database');names.add(db.name);const stores=new Set();for(const store of db.stores){if(typeof store.name!=='string'||stores.has(store.name)||!Array.isArray(store.indexes)||!Array.isArray(store.records))throw Error('Invalid store');stores.add(store.name);const keyPath=value=>value===null||typeof value==='string'||Array.isArray(value)&&value.length>0&&value.every(part=>typeof part==='string');if(!keyPath(store.keyPath)||typeof store.autoIncrement!=='boolean'||store.autoIncrement&&Array.isArray(store.keyPath))throw Error('Invalid store key path');const indexes=new Set();for(const index of store.indexes){if(typeof index.name!=='string'||indexes.has(index.name)||index.keyPath===null||!keyPath(index.keyPath)||typeof index.unique!=='boolean'||typeof index.multiEntry!=='boolean'||index.multiEntry&&Array.isArray(index.keyPath))throw Error('Invalid index');indexes.add(index.name);}for(const record of store.records){if(!Array.isArray(record)||record.length!==2)throw Error('Invalid record');const key=unpack(record[0]);indexedDB.cmp(key,key);unpack(record[1]);}}}
  }
- async function apply(payload){
+ async function apply(payload,onDatabaseApplied,replaceMissing=true,clearMissingNames=new Set()){
   validate(payload);
+  const archivedDatabases=new Set(payload.databases.map(item=>item.name));
   for(const item of payload.databases){
    const existing=(await indexedDB.databases()).find(db=>db.name===item.name);
    const create=db=>{for(const name of [...db.objectStoreNames])db.deleteObjectStore(name);for(const store of item.stores){const created=db.createObjectStore(store.name,{keyPath:store.keyPath,autoIncrement:store.autoIncrement});for(const i of store.indexes)created.createIndex(i.name,i.keyPath,{unique:i.unique,multiEntry:i.multiEntry});}};
-   let db=await open(item.name,existing?.version||item.version,existing?undefined:create);
+   let db;try{db=await open(item.name,existing?.version||item.version,existing?undefined:create);}catch(error){if(error.blocked)error.databaseName=item.name;throw error;}
    const signature=stores=>JSON.stringify(stores.map(s=>({name:s.name,keyPath:s.keyPath,autoIncrement:s.autoIncrement,indexes:s.indexes})).sort((a,b)=>a.name.localeCompare(b.name)));
    const current=[];for(const name of db.objectStoreNames){const store=db.transaction(name).objectStore(name);current.push({name,keyPath:store.keyPath,autoIncrement:store.autoIncrement,indexes:[...store.indexNames].map(name=>{const i=store.index(name);return {name,keyPath:i.keyPath,unique:i.unique,multiEntry:i.multiEntry};})});}
    if(signature(current)!==signature(item.stores)||db.version<item.version){const version=Math.max(db.version+1,item.version);db.close();db=await open(item.name,version,create);}
+   // Opening may have completed a schema upgrade/create before record writes
+   // begin. Record the database now so a later transaction failure can restore
+   // its prior schema and contents. A blocked upgrade above leaves it untouched.
+   onDatabaseApplied?.(item.name);
    // Clear/repopulate in one transaction. Never queue deleteDatabase: a blocked
    // deletion cannot be canceled and could erase data after a reported failure.
    try{if(item.stores.length){const tx=db.transaction(item.stores.map(s=>s.name),'readwrite'),finished=done(tx);try{for(const spec of item.stores){const store=tx.objectStore(spec.name);store.clear();for(const [key,value] of spec.records){if(spec.keyPath===null)store.put(unpack(value),unpack(key));else store.put(unpack(value));}}}catch(error){tx.abort();await finished.catch(()=>{});throw error;}await finished;}}finally{db.close();}
   }
-  // Merge keys: do not erase keys absent from the archive.
+  // Keep database objects that are absent from the archive, but clear their
+  // records so restored state matches the captured origin without issuing an
+  // un-cancelable deleteDatabase request that could finish after an error.
+  if(!indexedDB.databases)throw Error('Browser cannot enumerate IndexedDB; use a current browser');
+  for(const info of await indexedDB.databases()){
+   if(typeof info.name!=='string'||archivedDatabases.has(info.name)
+      ||(!replaceMissing&&!clearMissingNames.has(info.name)))continue;
+   const db=await open(info.name,info.version);
+   try{
+    const names=[...db.objectStoreNames];
+    if(names.length){
+     onDatabaseApplied?.(db.name);
+     const tx=db.transaction(names,'readwrite'),finished=done(tx);
+     for(const name of names)tx.objectStore(name).clear();
+     await finished;
+    }
+   }finally{db.close();}
+  }
+  // The archive is a snapshot of this origin, so keys absent from it are stale.
+  localStorage.clear();
   for(const [key,value] of Object.entries(payload.localStorage))localStorage.setItem(key,value);
  }
- async function restore(payload){validate(payload);const before=await capture();try{await apply(payload);}catch(error){if(error.blocked)throw error;try{await apply(before);}catch{}throw error;}}
+ async function restore(payload){validate(payload);const before=await capture(),changed=new Set();try{await apply(payload,name=>changed.add(name));return before;}catch(error){const rollback=error.blocked?{...before,databases:before.databases.filter(item=>changed.has(item.name))}:before;try{await apply(rollback,name=>changed.add(name),false,changed);}catch{}throw error;}}
  root.SuiteConfigManager={capture,restore,pack,unpack};
- async function exchange(){
-  const params=new URLSearchParams(location.hash.slice(1)),callback=params.get('callback'),token=params.get('token');if(!callback)return;
-  history.replaceState(null,'',location.pathname);
-  const url=new URL(callback);if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||url.pathname!=='/exchange'||url.username||url.password||url.search||url.hash||!token||token.length<32)throw Error('Invalid local manager capability');
-  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'},options={headers,credentials:'omit',redirect:'error'};
-  try{
-  const response=await fetch(callback,options);if(!response.ok)throw Error('Local manager rejected this browser origin');const request=await response.json();
-  let payload;if(request.action==='export')payload=await capture();else if(request.action==='import'){await restore(request.payload);}else throw Error('Unknown configuration operation');
-  const saved=await fetch(callback,{...options,method:'POST',body:JSON.stringify({ok:true,payload})});if(!saved.ok)throw Error('Local manager did not accept the exchange');
-  document.getElementById('status').textContent=request.action==='export'?'Browser configuration collected. You can close this tab.':'Browser configuration restored. Reload the app tabs.';
-  }catch(error){await fetch(callback,{...options,method:'POST',body:JSON.stringify({ok:false})}).catch(()=>{});throw error;}
+ async function exchange() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const callback = params.get('callback');
+  const token = params.get('token');
+  if (!callback) {
+   const status = document.getElementById('status');
+   status.dataset.state = 'error';
+   status.textContent =
+    'No configuration exchange was requested. Open this page from configmanager.sh; no browser data has been changed.';
+   return;
+  }
+
+  history.replaceState(null, '', location.pathname);
+  const url = new URL(callback);
+  if (
+   url.protocol !== 'http:' ||
+   url.hostname !== '127.0.0.1' ||
+   url.pathname !== '/exchange' ||
+   url.username ||
+   url.password ||
+   url.search ||
+   url.hash ||
+   !token ||
+   token.length < 32
+  ) {
+   throw Error('Invalid local manager capability');
+  }
+
+  const headers = {
+   Authorization: 'Bearer ' + token,
+   'Content-Type': 'application/json',
+  };
+  const options = { headers, credentials: 'omit', redirect: 'error' };
+  let rollback;
+  try {
+   let response;
+   try {
+    response = await fetch(callback, options);
+   } catch {
+    throw Error(
+     'Could not reach the local configuration bridge. Keep configmanager.sh running and allow this browser to access the local network.',
+    );
+   }
+   if (!response.ok)
+    throw Error('Local manager rejected this browser origin');
+
+   const request = await response.json();
+   let payload;
+   if (request.action === 'export') {
+    payload = await capture();
+   } else if (request.action === 'import') {
+    rollback = await restore(request.payload);
+   } else if (request.action === 'replace') {
+    rollback = await restore(request.payload);
+    payload = rollback;
+   } else {
+    throw Error('Unknown configuration operation');
+   }
+
+   let saved;
+   try {
+    saved = await fetch(callback, {
+     ...options,
+     method: 'POST',
+     body: JSON.stringify({ ok: true, payload }),
+    });
+   } catch {
+    throw Error('Could not confirm the browser configuration exchange.');
+   }
+   if (!saved.ok)
+    throw Error('Local manager did not accept the exchange');
+
+   const status = document.getElementById('status');
+   status.dataset.state = 'success';
+   status.textContent =
+    request.action === 'export'
+     ? 'Browser configuration collected. You can close this tab.'
+     : 'Browser configuration restored. Reload the app tabs.';
+  } catch (error) {
+   let failure = error;
+   if (rollback) {
+    // The CLI marks this origin changed only after its acknowledgement arrives.
+    // Roll back here when a failed acknowledgement means the CLI cannot do it.
+    try {
+     await restore(rollback);
+    } catch (rollbackError) {
+     failure = Error(
+      (error?.message || String(error)) +
+       ' The browser rollback also failed: ' +
+       (rollbackError?.message || String(rollbackError)),
+     );
+    }
+   }
+   await fetch(callback, {
+    ...options,
+    method: 'POST',
+    body: JSON.stringify({ ok: false }),
+   }).catch(() => {});
+   throw failure;
+  }
  }
- exchange().catch(()=>{document.getElementById('status').textContent='Configuration exchange failed. Close other app tabs for restore, inspect the CLI result and retry.';});
+ exchange().catch((error) => {
+  const message = error?.message || String(error);
+  const status = document.getElementById('status');
+  status.dataset.state = 'error';
+  status.textContent =
+   'Configuration exchange failed: ' +
+   message +
+   '. Close other app tabs for restore, inspect the CLI result and retry.';
+ });
 })(window);

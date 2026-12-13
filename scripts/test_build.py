@@ -25,7 +25,7 @@ class BuildTests(unittest.TestCase):
         with patch.object(build.subprocess, "run") as run, patch.object(build.Path, "mkdir") as mkdir:
             code, text = self.invoke("all", "--install-deps", "--dry-run")
         self.assertEqual(code, 0)
-        self.assertEqual(text.count("Planned output:"), 5)
+        self.assertEqual(text.count("Planned output:"), 4)
         self.assertIn("pip install", text)
         self.assertIn("npm ci --ignore-scripts", text)
         run.assert_not_called()
@@ -76,7 +76,6 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(command[0], build.sys.executable)
             self.assertEqual(command[-1], str(Path(folder) / "codingagentlib"))
             self.assertEqual(run.call_args.kwargs["cwd"], Path(folder) / "dist/python")
-            self.assertEqual(run.call_args.kwargs["env"]["PYTHON"], build.sys.executable)
             self.assertTrue(run.call_args.kwargs["check"])
 
     def test_shell_wrapper_works_outside_repository(self):

@@ -122,6 +122,27 @@ function sameNames(left, right) {
 
 async function prepare(args, values = {}) {
   const [action, ...rest] = args;
+  if (action === 'presets') {
+    if (rest.length) throw Error('Usage: mcp presets.');
+    const presets = require('./workflow-mcp.cjs').WORKFLOW_MCP_ENGINES;
+    return { confirmation: null, execute: async () => ({ presets }) };
+  }
+  if (action === 'connect-preset') {
+    if (rest.length !== 1) throw Error('Usage: mcp connect-preset PRESET_ID.');
+    const preset = require('./workflow-mcp.cjs').WORKFLOW_MCP_ENGINES.find(item => item.id === rest[0]);
+    if (!preset || preset.transport !== 'stdio' || !preset.command || !Array.isArray(preset.args)) throw Error('This preset has no supported local command configuration. Use `mcp connect CONFIG.json`.');
+    const env = {};
+    for (const key of preset.requiredEnv || []) {
+      if (typeof process.env[key] !== 'string' || !process.env[key]) throw Error(`Set ${key} in the environment before connecting this preset.`);
+      env[key] = process.env[key];
+    }
+    const config = { name: preset.title, engine: preset.id, transport: 'stdio', command: preset.command, args: preset.args, env };
+    const store = await manager(values);
+    return {
+      confirmation: { title: 'RabbitHole MCP preset connection', detail: JSON.stringify({ ...configSummary(config), documentation: preset.url, note: preset.note }, null, 2), prompt: 'Launch this local MCP server and discover its tools?' },
+      execute: async () => store.connections.connect(config),
+    };
+  }
   const store = await manager(values);
   const connections = store.connections;
   if (action === 'list') {
@@ -177,7 +198,7 @@ async function prepare(args, values = {}) {
       },
     };
   }
-  throw Error('Use mcp list|connect|refresh|tools|enable|remove|call.');
+  throw Error('Use mcp presets|connect-preset|list|connect|refresh|tools|enable|remove|call.');
 }
 
 async function prepareRun(values = {}, ids = []) {

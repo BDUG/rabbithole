@@ -1,1 +1,73 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desktop app</title><link rel="stylesheet" href="theme.css"><style>body{margin:0;font:14px Inter,Arial,sans-serif;color:#343b43;background:#f5f6f7}header{display:flex;gap:14px;align-items:center;padding:14px 20px;background:white;border-bottom:1px solid #d9dde1;flex-wrap:wrap}header img{width:36px;height:36px;object-fit:contain}header h1{font-size:18px;margin:0;margin-right:auto}header a,header button{font:inherit;color:#343b43;padding:8px 12px;border:1px solid #d9dde1;border-radius:8px;text-decoration:none;background:white;cursor:pointer}#installed-frame{width:100%;height:calc(100vh - 90px);border:0;background:white}#installed-status{padding:10px 20px;margin:0;font-size:12px}dialog{max-width:500px;border:1px solid #d9dde1;border-radius:14px;padding:24px}dialog::backdrop{background:#343b4370}</style></head><body><header><a href="../">← Desktop</a><img id="installed-logo" alt=""><h1 id="installed-title">Desktop app</h1><button id="installed-run">Run app</button><button id="installed-stop">Stop</button><a id="installed-edit">Edit source project</a><button id="installed-settings">App settings</button></header><p id="installed-status" role="status">Loading installed app…</p><iframe id="installed-frame" title="Installed project app" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe><script src="installed-apps.js"></script><script src="project-app-ui.js"></script><script src="installed-runner.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Desktop app</title>
+  <link rel="stylesheet" href="theme.css?v=suite-coarse-pointer-rules-20261213">
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0;
+      font: 14px Inter, Arial, sans-serif;
+      color: #343b43;
+      background: #f5f6f7;
+    }
+    header {
+      display: flex;
+      flex: 0 0 auto;
+      gap: 14px;
+      align-items: center;
+      padding: 14px 20px;
+      background: white;
+      border-bottom: 1px solid #d9dde1;
+      flex-wrap: wrap;
+    }
+    header img { width: 36px; height: 36px; object-fit: contain; }
+    header h1 { min-width: 0; overflow-wrap: anywhere; font-size: 18px; margin: 0 auto 0 0; }
+    header a, header button {
+      font: inherit;
+      color: #343b43;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid #d9dde1;
+      border-radius: 8px;
+      text-decoration: none;
+      background: white;
+      cursor: pointer;
+    }
+    header a:focus-visible, header button:focus-visible { outline: 2px solid #8b1e3f; outline-offset: 2px; }
+    header button:disabled { cursor: default; opacity: .55; }
+    #installed-status { flex: 0 0 auto; overflow-wrap: anywhere; padding: 10px 20px; margin: 0; font-size: 12px; }
+    #installed-status.installed-error { color: #b04451; }
+    #installed-frame { flex: 1 1 auto; width: 100%; min-height: 240px; border: 0; background: white; }
+    dialog { max-width: 500px; border: 1px solid #d9dde1; border-radius: 14px; padding: 24px; }
+    dialog::backdrop { background: #343b4370; }
+    @media (max-width: 600px) {
+      header { gap: 8px; padding: 10px 12px; }
+      header h1 { flex: 1 1 calc(100% - 60px); }
+      #installed-status { padding: 8px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="suite-skip-link" href="#installed-frame">Skip to app</a>
+  <header>
+    <a href="../">← Desktop</a>
+    <img id="installed-logo" alt="">
+    <h1 id="installed-title">Desktop app</h1>
+    <button id="installed-run">Run app</button>
+    <button id="installed-stop">Stop</button>
+    <a id="installed-edit">Edit source project</a>
+    <button id="installed-settings">App settings</button>
+  </header>
+  <p id="installed-status" role="status">Loading installed app…</p>
+  <iframe id="installed-frame" title="Installed project app" tabindex="0" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
+  <script src="installed-apps.js"></script>
+  <script src="project-app-ui.js?v=project-app-live-region-order-20261213"></script>
+  <script src="installed-runner.js?v=installed-live-region-order-20261213"></script>
+</body>
+</html>

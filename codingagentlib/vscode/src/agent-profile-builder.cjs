@@ -66,12 +66,12 @@ function normalizeResponse(value, catalog) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('The model did not return a profile draft. Try refining the request.');
   const assistantMessage = boundedText(value.assistantMessage, 'Profile chat reply', 2000, true);
   const profile = AgentProfile.normalizeProfile(value.profile);
-  const available = new Map(CATEGORIES.map(category => [category, new Map((catalog?.[category] || []).map(item => [item.id.toLocaleLowerCase(), item.id]))]));
+  const available = new Map(CATEGORIES.map(category => [category, new Map((catalog?.[category] || []).map(item => [item.id.toLowerCase(), item.id]))]));
 
   for (const category of CATEGORIES) {
     const chosen = profile.resources[category];
     profile.resources[category] = chosen.map(id => {
-      const canonical = available.get(category).get(id.toLocaleLowerCase());
+      const canonical = available.get(category).get(id.toLowerCase());
       if (!canonical) {
         throw Error('The profile draft selected an unavailable ' + category.slice(0, -1) + ' resource: ' + id + '. Send another message to regenerate the draft.');
       }

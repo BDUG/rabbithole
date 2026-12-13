@@ -21,7 +21,9 @@ function createModelMosaic({models,routes,select=phase,maxCalls=500,onEvent=()=>
   // No fallback/replay: errors return to normal orchestration and cancellation.
   return providers.get(id)(request,signal);
  };
- model.inspect=()=>({format:'codingagentlib/model-mosaic-v1',calls,maxCalls,routes:Object.fromEntries(routing),history:history.map(e=>({...e}))});return model;
+ model.inspect=()=>({format:'codingagentlib/model-mosaic-v1',calls,maxCalls,routes:Object.fromEntries(routing),history:history.map(e=>({...e}))});
+ model.attributionFor=request=>{const event=[...history].reverse().find(item=>item.sessionId===request?.sessionId&&item.step===request?.step);return event?{model:event.model,route:event.role}:null;};
+ return model;
 }
 const api={createModelMosaic,mosaicPhase:phase};root.CodingAgentMosaic=api;if(typeof module==='object')module.exports=api;
 })(typeof window==='object'?window:globalThis);

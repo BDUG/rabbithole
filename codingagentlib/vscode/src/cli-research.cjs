@@ -217,10 +217,36 @@ async function run({ positional, values, workspace, readJson, writeNewFile, conf
   return result;
 }
 
+async function lookupDocs({ positional, values, confirm }) {
+  if (positional.length !== 1 || positional[0] !== 'docs') throw Error('Use research docs --query QUERY.');
+  const allowed = new Set(['workspace', 'query', 'targetStack', 'maxResults', 'maxChars', 'yes', 'jsonl', 'steps', 'mode', 'commandReview', 'maxSeconds']);
+  const unsupported = Object.keys(values).filter(key => Array.isArray(values[key]) && values[key].length === 0
+    ? false
+    : !allowed.has(key) || Array.isArray(values[key]));
+  if (unsupported.length) throw Error('These options do not apply to documentation lookup: ' + unsupported.map(key => '--' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase())).join(', '));
+  if (values.steps !== '500' || values.mode !== 'build' || values.commandReview !== 'run' || values.maxSeconds !== '0') throw Error('Run-mode options do not apply to documentation lookup.');
+  const query = boundedText(values.query, 'Documentation query', 1000);
+  const targetStack = boundedText(values.targetStack, 'Target stack', 200, { optional: true });
+  const maxResults = integer(values.maxResults || 3, 'Maximum results', 1, 5);
+  const maxChars = integer(values.maxChars || 8000, 'Maximum characters per source', 500, 12000);
+  let research;
+  try { research = require('./internet-research.cjs'); }
+  catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; research = require('../../javascript/internet-research.js'); }
+  return research.lookupDocumentation({ query, targetStack: targetStack || undefined, maxResults, maxChars }, {
+    approve: async review => {
+      const detail = review.phase === 'search'
+        ? ['Search: ' + JSON.stringify(review.query), ...(review.targetStack ? ['Target stack: ' + JSON.stringify(review.targetStack)] : []), 'Search provider: DuckDuckGo HTML results', 'Maximum pages to fetch after a second review: ' + review.maxResults, 'No model route or workspace content is used.'].join('\n')
+        : review.sources.map(item => JSON.stringify(item)).join('\n');
+      await confirm({ title: review.phase === 'search' ? 'Review documentation search' : 'Review documentation pages', detail, prompt: review.phase === 'search' ? 'Send this query to the public search service?' : 'Fetch these public pages for bounded documentation excerpts?' });
+      return true;
+    },
+  });
+}
+
 function integer(value, label, min, max) {
   const number = Number(value);
   if (!Number.isInteger(number) || number < min || number > max) throw Error(label + ' must be an integer from ' + min + ' to ' + max + '.');
   return number;
 }
 
-module.exports = { run, normalizeInput, normalizeResponse, MAX_INPUT_BYTES };
+module.exports = { run, lookupDocs, normalizeInput, normalizeResponse, MAX_INPUT_BYTES };

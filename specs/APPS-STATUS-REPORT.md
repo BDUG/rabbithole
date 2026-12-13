@@ -1,5 +1,161 @@
 # RabbitHole VS Code, CLI and playbook readiness — 2026-12-12
 
+## Progressive native tool catalog routing — 2026-12-13
+
+- The native Rust workspace runtime now advertises up to 32 definitions for
+  larger native catalogs. Successful `discover_tools` results are included in
+  the next turn's available set, and the runtime checks native actions against
+  the definitions advertised for that pending turn before normal schema and
+  permission validation. The VS Code extension and CLI use this Rust worker.
+- The model request includes the full current purpose-group directory and a
+  read-only discovery instruction. Dynamically appended JavaScript extension
+  and MCP tools remain managed by their existing host/controller path.
+- `cargo check --locked --no-default-features --manifest-path
+  codingagentlib/rust/Cargo.toml` passed using the installed stable toolchain;
+  `rustfmt --check` passed for `runtime.rs` and `tool_discovery.rs`.
+- `python3 codingagentlib/scripts/check_docs_index.py` reported 756 existing
+  nonignored SDK files and 0 broken relative links; `git diff --check` exited 0.
+- No behavioral tests or runtime model/extension qualification were run for
+  this change.
+
+## Portable workspace backend contract — 2026-12-13
+
+- Added `codingagentlib/workspace-backend-v1` to the JavaScript, Python and
+  Rust SDKs. Requests use bounded argv and validated relative working paths;
+  hosts supply prepare, execute, cancel and dispose callbacks. The contract
+  does not launch commands, create isolation, or grant access.
+- The canonical JavaScript helper is copied into the VS Code/CLI source bundle
+  by `node codingagentlib/vscode/scripts/build-host-helpers.cjs`.
+- JavaScript syntax checks, Python `py_compile`, Rust `cargo check
+  --locked --no-default-features`, `rustfmt --check`,
+  `python3 codingagentlib/scripts/check_docs_index.py` (756 SDK files, 0 broken
+  relative links), and `git diff --check` passed.
+- Follow-up parity review rejects Windows drive/UNC cwd values and NUL
+  environment values in all SDKs, and rejects non-text output in host receipts.
+  The updated JavaScript helper was regenerated; canonical and generated JS
+  syntax, Python compilation, Rust compilation/formatting and `git diff --check`
+  passed again.
+- The shared VS Code/CLI Code Mode host now uses a local adapter over the
+  existing confirmed background-command host. It checks the saved session command
+  permission, verifies the selected workspace and allowlisted Node.js, returns
+  bounded receipts through Code Mode's existing native audit events, and cancels
+  through the existing job owner. The adapter rejects stdin and environment
+  overrides.
+- The shared Code Mode host, headless host, and extension files passed
+  `node --check`.
+- No behavioral tests or runtime qualification were run. Remote provider
+  selection, other workspace tools, and persistence/mount/network adapters
+  remain open.
+
+## Bounded ZIP artifact inspection — 2026-12-13
+
+- JavaScript and generated VS Code guardrail helper syntax checks passed with
+  `node --check`; Python guardrail syntax passed with `python3 -m py_compile`.
+- `cargo check --locked --no-default-features --manifest-path
+  codingagentlib/rust/Cargo.toml` passed using the installed stable toolchain.
+  `rustfmt --check codingagentlib/rust/src/guardrails.rs` passed.
+- `python3 codingagentlib/scripts/check_docs_index.py` reported 751 indexed
+  SDK files and 0 broken relative links. `git diff --check` exited 0.
+- The scanner reads bounded ZIP central-directory metadata only. It does not
+  decompress, extract, or execute entries; malformed or unsupported manifests
+  are reported as unavailable. No behavioral tests or runtime extension/CLI
+  qualification were run for this change.
+
+## Coding Agent knowledge graph — 2026-12-12
+
+Observed verification on the current worktree:
+
+- `python3 -m unittest codingagentlib.test_knowledge codingagentlib.test_graph_query codingagentlib.test_mosaic_graph` ran 20 tests and reported `OK`.
+- The prescribed Python SDK/server command ran 139 tests and reported `OK (skipped=3)` when run outside the sandbox so loopback server tests could bind.
+- `node codingagentlib/javascript/graph-store-test.cjs` and `node codingagentlib/javascript/graph-query-test.cjs` both reported `PASS`; `node --test codingagentlib/vscode/test/cli-knowledge.test.cjs` ran 1 test and reported 1 pass, 0 failures.
+- The prescribed Rust `core`, `beyond_react` and `profile_storage` tests ran through the installed stable toolchain and passed 12 tests. `cargo test --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --features coding --test core --test beyond_react --test profile_storage --test knowledge` passed 13 tests, including the native knowledge graph test. The installed `/snap/bin/cargo` shim could not launch; setting `RUSTC` and `RUSTDOC` to the installed stable toolchain binaries allowed the same test commands to run.
+- Python and JavaScript syntax checks, `rustfmt --check` for the modified Rust sources/tests, `python3 codingagentlib/scripts/check_docs_index.py` (682 indexed SDK files, 0 broken links), and `git diff --check` exited successfully.
+- `node scripts/verify-suite.cjs` ran 172 checks and reported 52 failures. Outside the sandbox, loopback-dependent browser/server tests passed; the remaining failures included missing `webapps/` files, missing packaged documentation targets, and stale VS Code documentation coverage. `verify-configmanager.cjs` requested review of changed ConfigManager inventory sources.
+
+## Agent Resources ontology, term mapping and MCP — 2026-12-12
+
+- `node codingagentlib/vscode/test/agent-ontology.test.cjs`: 3 tests passed.
+  Coverage includes SDK exports, validation and alias lookup, profile round-trip,
+  global-library v5-to-v6 migration, CLI map/save actions, and MCP tool/resource
+  requests over the stdio adapter.
+- `CHROMIUM_PATH=/home/bdug/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome node codingagentlib/vscode/test/resource-manager-browser.cjs`: passed. It exercised the graphical mind map, concept/alias editing, save payload, list mode, cross-category resource actions, responsive layout and touch targets.
+- The CLI `resources ontology-save` command stored a temporary ontology and
+  `resources ontology outage` returned `conceptId: incident`. A live
+  `node codingagentlib/vscode/src/cli.cjs --workspace . --global-storage /tmp/agent-ontology-mcp-live resources mcp` process negotiated MCP `2025-11-25`, listed `agent_ontology`, mapped `outage` to `incident` through `tools/call`, and returned the ontology through `resources/read`.
+- `node scripts/verify-suite.cjs`: 172 checks, 62 failures. Failures include missing unrelated `webapps/` sources/tests, denied loopback binds, and existing configuration, CLI and Multiplexer checks in this broadly modified worktree. The focused ontology tests passed within this run.
+- `python3 codingagentlib/scripts/check_docs_index.py`: 682 indexed SDK files, 0 broken links. JavaScript syntax checks and the scoped `git diff --check` exited 0.
+
+## Agent fleet definitions and cross-SDK trails — 2026-12-12
+
+- `node codingagentlib/vscode/test/agent-fleets.test.cjs` passed 10 tests,
+  covering portable definition validation, callback binding, workspace/global
+  storage isolation, CLI import/export and workspace/global fleet selection,
+  cross-SDK trail verification, tamper detection and Docker preflight limits.
+- `python3 -m unittest codingagentlib.test_agent_fleet` passed 6 tests.
+- The focused Rust target passed 4 tests with the installed stable toolchain,
+  including Docker image-pin and network-isolation preflight rejection.
+  The system `cargo` Snap shim could not launch in this environment; the
+  successful command was:
+
+  ```sh
+  env RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo test --locked --manifest-path codingagentlib/rust/Cargo.toml --test agent_fleet
+  ```
+- The native session export fixture was generated by the VS Code trail exporter
+  and verifies in JavaScript, Python and Rust. The JavaScript test confirms
+  prompts and tool output are omitted and unsupported floating-point metadata
+  is excluded.
+- The JavaScript, Python and Rust Docker adapters were exercised with a fake
+  Docker executable: all three bounded captured output and issued explicit
+  stop/remove calls for a named container after timeout. This tests adapter
+  lifecycle behavior without a Docker daemon. `docker` is absent from this host,
+  so no live image/container execution is qualified.
+- `node --test --test-name-pattern='group validation and DAG scheduling' codingagentlib/vscode/test/agent-group.test.cjs` and `node --test codingagentlib/vscode/test/consortia.test.cjs` each passed. The focused fleet file passed 7 tests; Python fleet tests passed 6; Rust fleet tests passed 4.
+- The repository Rust gate passed 12 tests across `core`, `beyond_react` and
+  `profile_storage`. The declared Python SDK/server gate ran 145 tests and
+  reported 12 errors and 3 skips; errors include denied loopback socket creation
+  in this environment and a `KeyError: 'argv'` in the remote-control Docker
+  runner test. The Suite JS gate reported 172 checks and 62 failures, including
+  missing test/source files under `webapps/`, denied loopback binds, and existing
+  Multiplexer/software-factory/configuration checks. These broad gate failures
+  are outside fleet tests; the repository was already broadly modified/deleted
+  when this work began, and no unrelated files were restored or changed here.
+- `python3 codingagentlib/scripts/check_docs_index.py` reported 682 indexed SDK
+  files and 0 broken relative links. `git diff --check` exited 0.
+
+## Agent workflow designer and recipe selection — 2026-12-12
+
+The shared Client designer and VS Code workflow editor now exchange composed
+Agent, skill, native tool and MCP workflow definitions. Resource-profile export
+keeps definitions inert and omits credentials; Configurator recipes select a
+workflow explicitly from their resource profile. The VS Code editor preserves
+MCP references as `mcp:<server>/<tool>`.
+
+- `node shared-suite/skill-flow/model-test.cjs` passed the graph, format
+  conformance, roundtrip and resource-profile packaging checks.
+- `node --check` passed for the shared designer model, app and editor, Agent UI,
+  and VS Code workflow/extension modules.
+- The focused VS Code workflow and ConfigManager command
+  (`node --test codingagentlib/vscode/test/purpose-and-workflow.test.cjs
+  codingagentlib/vscode/test/configmanager.test.cjs
+  codingagentlib/vscode/test/configmanager-mcp.test.cjs`) passed all 3 test
+  files with 0 failures. The focused Python Configurator and ConfigManager run
+  passed 59 tests; the recipe workflow subset passed 4 tests.
+- After reviewing the ConfigManager source owners and refreshing their
+  signatures, `node scripts/verify-configmanager.cjs` passed 87 tests (1
+  skipped), with 183 inventory sources checked. Its loopback-dependent tests
+  required running outside the sandbox.
+- `node scripts/verify-suite.cjs` reported 171 checks and 62 failures in this
+  worktree. The output included missing/deleted `webapps/` files, a syntax error
+  in `codingagentlib/javascript/ontology.js`, and packaged documentation links
+  targeting absent files. `node test/workflow-designer-browser.cjs` could not
+  start because `/usr/bin/google-chrome` is absent. The Configurator Rust build
+  could not start because the installed Cargo launcher is a Snap app unavailable
+  to this user.
+
+Workflow definitions remain references to separately managed Agent and skill
+resources; importing them does not launch agents, start MCP servers, or execute
+workflow contents. MCP credentials remain with their host configuration.
+
 ## Current source, package and verification
 
 This entry records the current source snapshot after the Agent Multiplexer Evals
@@ -67,6 +223,29 @@ not qualify live model quality, real GitHub publication, Windows/macOS, or
 two-install shared-database concurrency. The repository-requested
 `configmanager-maintenance` skill file was unavailable; persistence owners were
 reviewed against `CONFIGMANAGER-SPEC.md` and the inventory verifier.
+
+## Desktop relocation and build orchestration verification — 2026-12-12
+
+The Tauri project now lives in `BDUG/jitapps/desktop-tauri`; it stages the app
+folders from the Jitapps root, public shared modules from `rabbithole/`, and
+relay UI assets at the paths used by the relay page.
+
+- In `/home/bdug/development/jitapps/desktop-tauri`,
+  `PYTHON=/home/bdug/development/jitapps/.venv/bin/python npm run check` ran
+  3 staging tests (`OK`), staged the suite, and passed the source-sidecar check
+  for all 20 app routes, relay and shared UI assets, skills status, occupied-port
+  rejection, and graceful stdin shutdown.
+- `python3 -m unittest discover -s scripts -p 'test_build.py'` ran 7 tests and
+  reported `OK`.
+- In `/home/bdug/development/jitapps/desktop-tauri`,
+  `PYTHON=/home/bdug/development/jitapps/.venv/bin/python npm run prepare:desktop`
+  built the PyInstaller sidecar. From RabbitHole's root,
+  `/home/bdug/development/jitapps/.venv/bin/python ../jitapps/desktop-tauri/scripts/test_sidecar.py --binary ../jitapps/desktop-tauri/src-tauri/binaries/suite-server-x86_64-unknown-linux-gnu`
+  passed all desktop, 20 app, relay and skill route checks plus clean stdin
+  shutdown.
+- In `/home/bdug/development/jitapps/desktop-tauri`, `npm run build` compiled
+  the Linux desktop app and produced three bundles: a 28.27 MiB `.deb`, a
+  28.30 MiB `.rpm`, and a 108.35 MiB AppImage.
 
 ## Remote control verification update — 2026-12-11
 
@@ -264,8 +443,7 @@ helper; shared execution remains gated. The v18 factory source snapshot is SHA-2
 `76430abd4e452ed5fdc9d31aa4777768402efbd8ecc910370c0f20eff62f7127`
 (276 files). Its Linux x64 VSIX is SHA-256
 `faded77f40e7a139fbc4f8f18998793196637e131698388331afd88dfca7c7e7`
-(7,151,792 bytes), retained at
-[`rabbithole-linux-x64-0.30.0-v18.vsix`](../codingagentlib/vscode/rabbithole-linux-x64-0.30.0-v18.vsix).
+(7,151,792 bytes); the VSIX file is no longer retained in this checkout.
 The source and artifact hashes are recorded in the
 [v18 provenance report](evidence/software-factory-editor-vsix-2026-12-11-source-bound-v18.json).
 The package contains the approved current `run-rag-target.cjs` edit byte-for-byte;
@@ -4015,22 +4193,6 @@ pointer/keyboard edge creation and edge removal, as well as 390 px layout.
 JavaScript syntax checks and `git diff --check` passed. The full VS Code
 extension `npm test` suite passed 370 tests with 0 failures.
 
-
-## Multiplexer movable task canvas — 2026-12-02
-
-Added optional per-task canvas coordinates bounded to integer x/y values from 0
-through 10,000. Tasks without positions retain automatic DAG layering; dragging a
-node persists its position and updates connected edges live. Canvas zoom controls
-and background panning support wider and taller task flows. These coordinates are
-board-local metadata and do not affect task execution or permissions.
-
-Observed verification: focused multiplexer model/view tests passed 38 tests,
-including bounds, persistence, invalid-position rejection and unchanged state
-after rejection. The Chromium fixture passed node movement, zoom, panning,
-pointer/keyboard edge creation and edge removal, as well as 390 px layout.
-JavaScript syntax checks and `git diff --check` passed. The full VS Code
-extension `npm test` suite passed 370 tests with 0 failures.
-
 Packaged runtime qualification refresh for the canvas build: `node
 scripts/check-binary.cjs && npx vsce package --out
 /tmp/rabbithole-multiplexer-canvas.vsix` succeeded. The VS Code 1.147.0 Linux x64
@@ -4950,9 +5112,20 @@ each fixture.
   exited 0.
 
 The recorded cases cover repeated calls, results and alternating tool cycles;
-repeated-response and streamed-content detection and spend reporting remain
-open. Provider quality, cross-platform behavior, hosted CI and the other
+streamed-content detection and spend reporting remain open. Provider quality,
+cross-platform behavior, hosted CI and the other
 release-qualification items remain unqualified.
+
+### Repeated semantic response follow-up — 2026-12-12
+
+Extended the shared loop fixture with repeated semantic model-action detection;
+the comparison ignores session, step and tool-call IDs. Directly observed:
+
+- `python3 -m unittest codingagentlib.test_core` passed 11 tests.
+- `node codingagentlib/javascript/core-test.cjs` passed; its output reports 5
+  loop-detection cases and 6 invalid loop-preflight cases.
+- Rust source and shared conformance coverage were updated. The Cargo test was
+  not run successfully: `/snap/bin/cargo` could not start its Snap application.
 
 ## Portable SDK guardrail conformance — 2026-12-11
 
@@ -5237,4 +5410,801 @@ official TypeScript v1.0 peer passed 1/1 interoperability check; both
 [the v1 report](evidence/a2a-v1-interop-qualification-2026-12-11.json) match the
 current source digest. The expanded current-source Python suite passed 87 tests.
 
+## ConfigManager production hardening — 2026-12-12
+
+Restore rollback now flushes permission changes and destination-directory
+deletions before discarding recovery journals on POSIX. Source drift detection
+also scans shell launchers for environment exports and fingerprints matching
+`.sh` files. ZIP files, central directories, member counts and manifests are
+bounded before parsing; the private atomic-write helper's no-`fchmod` fallback
+uses owner-only mode `0600`. Age encryption now streams under a live output
+limit. The generic browser archive fixture covers the `codeix-agent-policy:<session>`
+and `agent-project-memory:<project>` keys; sessionStorage drafts remain transient
+and excluded.
+Plain ZIP and encrypted age archive publication share a platform-aware atomic
+no-replace publisher. Windows uses same-volume rename without requiring hard
+links; POSIX retains atomic no-replace hard-link publication. Simulated Windows
+regression tests cover both formats, but native Windows qualification remains
+pending.
+The operator guide now distinguishes repository, relay, VS Code and browser
+profile coverage and names the profile-registration and whole-browser-profile
+boundaries. A disposable end-to-end test roundtrips all five repository profile
+families as inert data.
+
+Observed verification:
+
+- `python3 -m unittest scripts.test_configmanager`: **69 tests, 3 skipped**.
+- `node scripts/verify-configmanager.cjs`: inventory checked **200 sources**;
+  **123 tests, 3 skipped**, passed.
+- `NODE_PATH=... CHROMIUM_PATH=... node scripts/verify-configmanager-browser.cjs`:
+  actual isolated Chromium storage and CLI roundtrip passed all 17 reported
+  checks, including origin capability denial, typed IndexedDB values, and
+  rollback after a blocked schema change.
+- `git diff --check`: clean.
+
+The skipped tests are the Windows-only process-lock check, the native Windows
+DACL assertion, and a real age CLI test; age is unavailable locally. ConfigManager
+now applies explicit current-user and SYSTEM ACLs to owned private files and
+staging directories and fails closed if ACL application fails; mocked tests cover
+its rule construction and error handling. Native Windows ACL behavior is not yet
+observed.
+Windows directory-entry power-loss durability is not provided. The quality-gates
+workflow now runs the ConfigManager gate on Ubuntu, macOS and Windows and
+installs age v1.4.0 on each; this local run observed Linux only, so hosted
+cross-platform qualification remains pending. Windows fixtures now set
+temporary `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` roots so the hosted job
+exercises those platform paths instead of Linux-style fallback locations. A
+separate Windows-branch test also forces platform selection on the local POSIX
+host and verifies configuration, roaming, local-data and desktop roots. A
+Windows-only subprocess test checks the `msvcrt` restore lock across two
+concurrent restore processes; that test is skipped on this POSIX run. The
+adjacent Configurator lifecycle test now mocks and asserts Windows `taskkill`,
+so its Windows run cannot signal an unrelated fixture PID. The Windows stop branch
+also passes a local simulated-platform check with the process command mocked. The
+symlink archive fixture now conditionally omits only its symlink assertions when
+Windows policy prevents symlink creation; served-workspace refusal still runs.
+Follow-up browser restore work now clears localStorage keys and IndexedDB records
+absent from the selected-origin snapshot while retaining empty database shells;
+the browser verifier fixture covers those cases. `node --check` passed for the
+bridge and verifier. After these changes, `node scripts/verify-configmanager.cjs`
+checked 200 inventory sources and passed 123 tests with 3 skipped. The Windows
+process-lock and DACL tests plus the real age CLI test were skipped. With the cached Playwright
+and Chromium paths, `NODE_PATH=/tmp/flow-v12-replay-0auzkxe0/deps
+CHROMIUM_PATH=/home/bdug/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome
+node scripts/verify-configmanager-browser.cjs` passed all 18 reported checks,
+including stale localStorage/IndexedDB removal, blocked-schema rollback, and
+restoration of prior schema/data after a simulated post-upgrade transaction
+failure. The rollback schema version increments because IndexedDB versions
+cannot be downgraded.
+`git diff --check` exited successfully.
+
 ## Independent protocol SDK interoperability — 2026-12-08
+
+## ConfigManager VS Code profile portability — 2026-12-12
+
+ConfigManager now archives named VS Code profile contents, selected profile registry
+metadata, and workspace-to-profile associations for the repository and explicitly
+selected workspaces. Registry capture is a projection: machine identifiers, recent
+workspaces and window/session state are excluded. Restore rebases profile locations,
+remaps associations to restored workspace roots, and merges the metadata into the
+target `storage.json`, retaining unrelated target fields. Added coverage for profile
+prompts and chat language model files. ConfigManager still does not import/export
+`.code-profile` files through VS Code's UI or transfer extension installations.
+
+`python3 -m unittest scripts.test_configmanager` passed 69 tests with 3 skips.
+`python3 scripts/configmanager.py check-inventory` checked 200 sources. The broader
+`node scripts/verify-configmanager.cjs` did not pass in this sandbox: it ran 123 tests
+with 6 failures, 8 errors and 3 skips, including loopback socket permission denials
+and failures in local relay startup fixtures. The focused ConfigManager module passed.
+
+After the sandbox blocked loopback socket fixtures, the same
+`node scripts/verify-configmanager.cjs` gate was rerun with loopback networking
+permitted. It checked 200 inventory sources and passed all 123 tests (3 skipped).
+
+## ConfigManager profile portability follow-up — 2026-12-12
+
+Aligned the ConfigManager spec and user guide with actual VS Code profile registry
+capture and restore: names/icons/default flags and repo or explicitly selected
+workspace associations are projected from `storage.json`, source machine/recent
+window state is excluded, profile locations are rebased, and local metadata is
+merged. Added Windows drive-URI association normalization, profile ID collision
+coverage, prompts/chat-language-model inventory patterns, and restore dry-run
+coverage output. `.code-profile` UI import/export and extension installation remain
+outside ConfigManager.
+
+`python3 -m unittest scripts.test_configmanager` passed 70 tests (3 skipped).
+`node scripts/verify-configmanager.cjs` checked 200 inventory sources and passed
+124 tests (3 skipped) with loopback networking enabled.
+`NODE_PATH=/tmp/flow-v12-replay-0auzkxe0/deps
+CHROMIUM_PATH=/home/bdug/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome
+node scripts/verify-configmanager-browser.cjs` passed all 19 isolated Chromium
+checks, including transaction rollback after IndexedDB schema upgrade.
+
+Profile-metadata validation now also rejects duplicate profile IDs, malformed
+fields and dangling workspace associations, and association remapping prefers the
+most specific matching workspace scope. `PYTHONPATH=scripts python3 -m unittest
+scripts.test_configmanager scripts.test_configrabbithole
+scripts.test_rabbithole_config_backend scripts.test_localrelayinference` passed
+125 tests (3 skipped). The inventory guard currently checks 200 sources and
+`git diff --check` passes. A subsequent combined `node scripts/verify-configmanager.cjs`
+attempt stopped at its source-signature precheck as concurrent UI edits changed
+`shared-agent/memory-browser.js`; the reviewed changes retain the same allowlisted
+localStorage key prefixes. The current inventory was reviewed/refreshed and
+`python3 scripts/configmanager.py check-inventory` passes. The Chromium fixture
+passed all 19 checks in the preceding profile portability verification.
+
+The existing explicit custom-file archive path also handles VS Code `.code-profile`
+exports: a focused test verifies `--include` / `--map` roundtrip as inert bytes and
+confirms embedded command-like text is never run. The guide now documents this
+workflow and the user's subsequent review/import step in the Profiles editor.
+`node scripts/verify-configmanager.cjs` checked 200 sources and passed 126 tests
+(3 skipped); the actual Chromium bridge fixture passed all 19 checks on this tree.
+
+VS Code's shared extension manifest lives outside its `User` directory, so the
+profile portability audit added a sanitized default ID/version recommendation
+snapshot. The archive excludes extension install paths and metadata; restore only
+reports the recommendation count and never writes an extension registry or installs
+binaries. `--vscode-extensions-dir` supports custom roots. The manifest path is
+maintained in the ConfigManager inventory, and both default/custom-root projection
+and symlink refusal have regression fixtures. An explicitly included `.code-profile`
+file remains inert data and requires user review/import in VS Code.
+
+`node scripts/verify-configmanager.cjs` checked 200 inventory sources and passed
+129 tests (3 skipped). The isolated Chromium bridge fixture passed all 19 checks.
+`python3 scripts/configmanager.py check-inventory`, Python compilation and
+`git diff --check` also passed.
+
+Windows path coverage now also asserts the default shared VS Code extension
+manifest scope and `--vscode-extensions-dir` override under the simulated Windows
+branch. The repository workflow already schedules the ConfigManager gate on
+`windows-latest` alongside Ubuntu and macOS; native Windows/DACL execution was not
+observed in this local Linux run. After reviewing a concurrent `shared-suite/ui.js`
+refactor (same persisted export-destination key), `node scripts/verify-configmanager.cjs`
+checked 200 inventory sources and passed 129 tests (3 skipped). The Chromium bridge
+fixture passed all 19 checks.
+
+Extension recommendation output now includes the validated ID/version pairs in
+inspect, dry-run and restore JSON, so the advisory data is directly usable without
+installing extensions or writing VS Code's registry. Archive validation rejects
+malformed, path-bearing or duplicate recommendation entries. `node
+scripts/verify-configmanager.cjs` checked 200 sources and passed 130 tests (3
+skipped); the actual Chromium bridge fixture passed all 19 checks.
+
+The native Windows DACL integration fixture now creates nested files and a nested
+directory before securing the parent staging directory, then checks protected DACLs
+on every item. The Linux run compiles this fixture but skips its Windows-only API
+execution. The Windows matrix gate remains configured in
+`.github/workflows/quality-gates.yml`. After reviewing the latest Memory Browser
+UI change (same allowlisted keys), inventory and `git diff --check` pass; the full
+ConfigManager gate passed 130 tests (3 skipped).
+
+Windows ACL qualification was strengthened with a Linux-executable fake-Win32 test
+that runs the real ctypes adapter and asserts its protected SDDL, current-user and
+SYSTEM DACL, SetNamedSecurityInfoW flags, and descriptor cleanup. The separate
+native Windows integration fixture also checks nested files/directories inherit
+only the restricted ACEs; this Linux host skips that API test. The ConfigManager
+gate passes 131 tests (3 skipped) with 200 inventory sources. Native Windows API
+execution against this uncommitted tree remains pending; the workflow matrix runs
+on `windows-latest` when the source is available there.
+
+## A2A v1 task listing — 2026-12-12
+
+The Python A2A v1 endpoint now implements `ListTasks` with context, task-state and
+status-timestamp filters; page sizes are bounded to 1–100 and opaque cursor tokens
+sort by newest status timestamp first. History is capped at 100 messages (20 by
+default), and artifacts are omitted unless explicitly requested. `A2AClient`
+exposes `list_tasks(...)` for protocol version 1.0 and rejects the operation for
+v0.3. The response includes the filtered total, page size, converted v1 task
+objects and the next-page token. The task registry remains in-memory, so this does
+not add durability or cross-process task discovery.
+
+Observed verification:
+
+- `python3 -m unittest codingagentlib.test_react_protocols.ReactProtocolsTests.test_a2a_v1_lists_tasks_with_filters_and_bounded_pages codingagentlib.test_react_protocols.ReactProtocolsTests.test_a2a_v1_server_assigns_task_ids_and_validates_references -v`
+  passed **2 tests**.
+
+## Portable conversation search — 2026-12-12
+
+Added bounded BM25 search over session event logs and Wisper archives to the
+Python, JavaScript and Rust SDKs. Search results carry source/index references
+and bounded, redacted previews. The shared fixture covers tool failures,
+compacted summaries, messages and secret redaction. Rust source and conformance
+coverage were added, but could not be executed in this environment.
+
+Observed verification:
+
+- `python3 -m unittest codingagentlib.test_core codingagentlib.test_sdk_packages`
+  passed **17 tests**.
+- `node codingagentlib/javascript/core-test.cjs` passed; output reported **5**
+  loop-detection, **5** tool-budget and **8** guardrail conformance cases.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **687**
+  indexed files, matching inventory, and **0** broken links.
+- `git diff --check` exited **0**.
+
+## Rust conversation-search conformance refresh — 2026-12-12
+
+The Rust BM25 implementation and shared fixture are now runtime-verified. This
+supersedes the earlier conversation-search note that Cargo could not be run;
+the directly installed stable toolchain was used because the Snap launcher is
+not usable in this environment.
+
+Observed verification:
+
+- `env RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo test --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --test core --test beyond_react --test profile_storage`
+  passed **13 tests**, including `shared_bm25_conversation_search`.
+- `python3 codingagentlib/scripts/generate_contracts.py --check` exited **0**.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **687**
+  indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+
+## VS Code saved conversation search — 2026-12-12
+
+Added **Search conversation** to the existing saved-session manager. It uses
+the SDK search implementation, shows source event locations and redacted
+previews, then opens the selected saved conversation without resuming it.
+
+Observed verification:
+
+- `node --check codingagentlib/vscode/src/extension.cjs` exited **0**.
+- `node --check codingagentlib/vscode/src/cli.cjs` exited **0**.
+- `node --test codingagentlib/vscode/test/cli-history.test.cjs` passed **2 tests**.
+- VS Code extension-host interaction was not exercised in this environment.
+
+## Saved conversation search in the headless CLI — 2026-12-12
+
+Added `sessions search SESSION_ID QUERY [--limit N]`, which searches the saved
+conversation without resuming or changing it. The CLI uses the SDK BM25
+implementation and returns source/index references with redacted previews.
+
+Observed verification:
+
+- `node --test codingagentlib/vscode/test/cli-history.test.cjs` passed **2 tests**,
+  including search against a saved session. The first sandboxed attempt could
+  not create the CLI child process; the approved unsandboxed rerun exposed an
+  incorrect relative module path, which was corrected before the passing rerun.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **687**
+  indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+
+## Stale-read notifications in portable runtimes — 2026-12-12
+
+`verificationFreshness.staleReads` now reports bounded hash changes to
+previously read workspace files and managed scripts. Python covers direct and
+batched reads; Rust covers direct, `read_files` and `parallel_read`. A successful
+agent edit clears the old read baseline, while a later read establishes a new
+baseline. The JS loop passes the freshness object through to the model request.
+Also fixed Python `read_files` receipts to retain each requested relative path,
+which is required for path-bound stale-read reporting.
+
+Observed verification:
+
+- `python3 -m unittest codingagentlib.test_verification_binding` passed **10
+  tests**.
+- `node codingagentlib/javascript/core-test.cjs` passed; output reported **11**
+  core cases, **5** loop-detection, **5** tool-budget and **8** guardrail cases.
+- `env RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo test --locked --manifest-path codingagentlib/rust/Cargo.toml --features coding --test native`
+  passed **26 tests**.
+
+## VS Code and CLI stale-read host notices — 2026-12-13
+
+The VS Code controller now emits a deduplicated `info` event when a planning
+request reports changed previously read paths. The panel displays the event,
+and the CLI's existing concise event handling prints it to stderr or JSONL.
+The bundled native worker had been older than the Rust source and omitted the
+new `staleReads` field. Rebuilding the release worker and refreshing the
+bundled binary made the real host integration exercise the current protocol.
+
+Observed verification:
+
+- `env RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo build --locked --release --features tui --target-dir codingagentlib/rust/target --manifest-path codingagentlib/rust/Cargo.toml --bin codingagent-worker` completed successfully.
+- `node --test codingagentlib/vscode/test/verification-binding.test.cjs` passed **2 tests**, including a native worker changing a previously read file and the controller emitting a host notice.
+- `node --check codingagentlib/vscode/src/controller.cjs` and `git diff --check` exited **0**.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **687** indexed files and **0** broken relative links. The first `node scripts/verify-vscode-doc-coverage.cjs` run exposed two missing command titles and package-external relative links; these were corrected in the follow-up below.
+
+## VS Code documentation coverage refresh — 2026-12-13
+
+Added the exact Agent Fleets and isolated Docker command titles with usage
+guidance in the feature playbook. Converted packaged README/playbook references
+to repository URLs when their source files live outside the VSIX, including the
+extension README itself where VSIX case normalization would break the relative
+link.
+
+Observed verification:
+
+- `node scripts/verify-vscode-doc-coverage.cjs` passed: **63/63** settings,
+  **34/34** command titles, **6/6** views, **64/64** example paths and
+  walkthroughs, and **15/15** feature workflows.
+- `git diff --check` exited **0**.
+
+## Portable tool-discovery contract — 2026-12-13
+
+Aligned on-demand catalogue lookup across JavaScript, Python and Rust under
+`codingagentlib/tool-discovery-v1`. All implementations use matching term
+ranking, exact-name filtering and page metadata, with a 4000-character query
+bound, up to 20 requested names, page size 1–20 (default 12) and offsets through
+1,000,000. The Python and Rust coding runtimes expose the same result contract
+through `discover_tools`. Discovery remains metadata-only and never grants
+execution authority. Added JavaScript/Python package exports and the public Rust
+module, plus one fixture exercised by all three implementations.
+
+Observed verification:
+
+- `python3 -m unittest codingagentlib.test_tool_discovery codingagentlib.test_sdk_packages` passed **8 tests**.
+- `node codingagentlib/javascript/tool-routing-test.cjs` passed the progressive-discovery and shared lookup fixture cases; the aggregate package also resolved `toolDiscovery.search` through `javascript/index.js`.
+- `env RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo test --locked --manifest-path codingagentlib/rust/Cargo.toml --features coding --test native` passed **27 tests**, including shared contract conformance and native runtime pagination/validation.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc node codingagentlib/vscode/scripts/build-native.cjs` bundled the current native worker and terminal binary successfully.
+- `node --test codingagentlib/vscode/test/native.test.cjs --test-name-pattern='versioned bounded tool-discovery'` passed **10 tests**, including the refreshed native worker's result shape and paging metadata.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **691** indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+
+## Streamed response loop guard — 2026-12-13
+
+Added the shared `codingagentlib/stream-loop-guard/v1` repeated-token-cycle
+contract to the generic JavaScript, Python and Rust SDK cores. Structured streams
+are rejected before parsing, output review or tool dispatch. Public incremental
+helpers let hosts guard other stream paths; transport cancellation remains
+host-owned. The package builder includes the JavaScript and Python helper modules.
+
+Observed verification:
+
+- `python3 -m unittest codingagentlib.test_core` passed **13 tests**.
+- `node codingagentlib/javascript/core-test.cjs` passed; output reported **11**
+  core cases, **5** tool-budget cases, **5** loop-detection cases and **8**
+  guardrail cases.
+- `env RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo test --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --test core` passed **10 tests**.
+- `python3 -m unittest codingagentlib.test_sdk_packages` passed **5 tests**.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **696**
+  indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+
+## Bounded tool-output context and native retrieval — 2026-12-13
+
+Generic SDK model requests now support opt-in bounded, redacted projections of
+successful tool results while retaining full session receipts. JavaScript,
+Python and Rust expose host spill callbacks; the SDK itself does not create
+storage or grant access to references. VS Code and CLI history views project
+large native observations and expose session-scoped, redacted `read_tool_output`
+pages. The native worker records SHA-256/byte metadata and a UTF-8-safe 12 KB
+preview from the same redacted serialization; retrieval resolves call IDs only
+against the current session.
+
+Observed verification:
+
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc node codingagentlib/vscode/scripts/build-native.cjs` completed: release worker and Ratatui CLI bundled for `linux-x64`; canonical host JavaScript helpers prepared.
+- `node --check codingagentlib/vscode/src/history-context.cjs` exited **0**.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 --check codingagentlib/rust/src/tools.rs codingagentlib/rust/src/runtime.rs` exited **0**.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **700** indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+- Unit and integration tests were not run for this change; native runtime, VS Code extension-host and CLI retrieval behavior remain unqualified.
+
+## Python and Rust model-collaboration orchestration — 2026-12-13
+
+Added `codingagentlib/python/collaboration.py` as a composable counterpart to
+the JavaScript solver/critic discussion module. It validates/pins policy,
+selects bounded advisors, rejects action-shaped feedback, supports cancellation,
+persists receipts through the host callback, and checks session evidence for
+changes before returning advice. Provider access and authentication remain host
+owned. `codingagentlib/rust/src/collaboration.rs` now exposes matching synchronous
+orchestration over Rust callbacks and `CancelHandle`; Rust hosts also retain the
+native event persistence operation.
+
+Observed static verification:
+
+- `python3 -m py_compile codingagentlib/python/collaboration.py` exited **0**.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc node codingagentlib/vscode/scripts/build-native.cjs` completed: release worker and Ratatui CLI bundled for `linux-x64`; canonical host JavaScript helpers prepared.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **702** indexed files and **0** broken relative links.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 --check codingagentlib/rust/src/collaboration.rs codingagentlib/rust/src/lib.rs` exited **0**.
+- `git diff --check` exited **0**.
+- Python/Rust collaboration unit/integration tests were not added or run; provider callback and runtime persistence behavior remain unqualified.
+
+## Optional collaboration in the headless CLI — 2026-12-13
+
+Headless `run`, `resume` and built-in Multiplexer runs can opt into adaptive or
+always-on solver/critic consultations using already configured purpose routes.
+The CLI accepts route names and roles only; credentials remain in the existing
+environment/host resolver. The shared `HeadlessHost` sends advisor calls through
+the normal retry, cancellation, usage and secret-handling path and records
+discussion events in the native session. The VS Code chat path now uses the
+machine-scoped `codingagent.modelCollaboration` setting and existing purpose
+routes; extension-host and CLI behavior remain unqualified.
+
+Observed static verification:
+
+- `node --check codingagentlib/vscode/src/headless-host.cjs` exited **0**.
+- `node --check codingagentlib/vscode/src/cli.cjs` exited **0**.
+- `git diff --check` exited **0**.
+- CLI collaboration behavior was not tested; provider routing, cancellation and native event retrieval remain unqualified.
+
+## Optional collaboration in VS Code chat — 2026-12-13
+
+Added the machine-scoped `codingagent.modelCollaboration` policy with route IDs,
+roles and bounded budgets. It contains no endpoint credentials and uses the
+existing `purposeModels`/SecretStorage routes. The chat host records policy and
+discussion events in the native session; canonical SDK collaboration code is
+copied into the packaged extension helper set. ConfigManager already discovers
+settings from the extension manifest and its generic bridge captures/restores
+machine settings.
+
+Observed static verification:
+
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` completed: canonical host JavaScript helpers prepared.
+- `node --check` passed for `extension.cjs`, `headless-host.cjs`, `model-collaboration-host.cjs`, generated `collaboration.cjs`, and `cli.cjs`.
+- `node -e "JSON.parse(require('node:fs').readFileSync('codingagentlib/vscode/package.json','utf8'))"` exited **0**.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **704** indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+- `node scripts/verify-configmanager.cjs` failed with “Review configmanager inventory/bridges” for 40 changed source files, including `package.json` and `extension.cjs`. Many listed sources have broader outstanding worktree drift; their source-digest baseline was not refreshed. The new setting's generic capture/restore path is confirmed by source inspection only.
+- VS Code extension-host collaboration tests were not run; provider routing, cancellation, and session event retrieval remain unqualified.
+
+## Portable cross-session peer mailbox contracts — 2026-12-13
+
+Added bounded host-callback mailbox contracts in JavaScript, Python and Rust,
+plus native Rust-worker storage and VS Code/CLI host adapters. Adapters list
+bounded summaries of paused same-workspace sessions, require confirmation for
+sends, make repeated message IDs idempotent, page untrusted inbox messages,
+record acknowledgments, and never start or resume recipient sessions. Generic
+SDK storage adapters, shared/cross-workspace mailboxes and runtime qualification
+remain open.
+
+Observed static verification:
+
+- `node --check codingagentlib/javascript/peer-messaging.js` exited **0**.
+- `python3 -m py_compile codingagentlib/python/peer_messaging.py` exited **0**.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo check --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --lib` completed successfully.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 --check codingagentlib/rust/src/peer_messaging.rs codingagentlib/rust/src/lib.rs` exited **0** after formatting the new Rust module.
+- `node --check codingagentlib/vscode/src/extension.cjs` exited **0** after adding the extension host adapter.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo check --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --lib` completed successfully after adding native mailbox operations.
+- CLI and extension host integration and native event delivery have not been behaviorally tested. Generic SDK callbacks still require host-provided storage and authorization.
+
+## Portable plan approval binding — 2026-12-13
+
+Added JavaScript, Python and Rust helpers that hash canonical plan JSON, capture
+the existing edit/command permission ceiling, bind explicit approved/rejected
+decisions to a session, and reject stale or permission-expanding Build checks.
+VS Code and CLI now use a generated host helper to persist approval events and
+validate the current plan digest and saved permissions before a Plan-to-Build
+resume. The host still owns the reviewer prompt, session event persistence and
+per-action authorization.
+
+Observed static verification:
+
+- `node --check codingagentlib/javascript/plan-approval.js` exited **0**.
+- `python3 -m py_compile codingagentlib/python/plan_approval.py` exited **0**.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo check --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --lib` completed successfully.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 --check codingagentlib/rust/src/plan_approval.rs codingagentlib/rust/src/lib.rs` exited **0**.
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` completed: canonical host JavaScript helpers prepared.
+- `node --check` passed for generated `plan-approval.cjs`, `plan-approval-host.cjs`, `headless-host.cjs`, `controller.cjs`, `extension.cjs` and `cli.cjs`.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **714** indexed files and **0** broken relative links.
+- `git diff --check` exited **0**.
+- Behavioral approval lifecycle, installed VS Code extension and CLI resume were not tested; runtime qualification remains open.
+
+## Portable background tool lifecycle contracts — 2026-12-13
+
+Added JavaScript, Python and Rust wrappers for host-owned background task
+start, inspect and cancel callbacks. Requests carry a session identity and an
+idempotency key; returned job IDs, states, output and errors are bounded and
+validated. The wrappers do not schedule work, persist jobs, grant permissions,
+or guarantee side-effect rollback. VS Code and CLI now expose confirmed,
+allowlisted background command tools in Build runs. Their native host runner
+bounds concurrency and output, scopes job lookup to the starting session, and
+terminates jobs at host shutdown; job state is in-memory and restart recovery
+remains open.
+
+Observed static verification:
+
+- `node --check codingagentlib/javascript/background-tasks.js` exited **0**.
+- `python3 -m py_compile codingagentlib/python/background_tasks.py codingagentlib/__init__.py` exited **0**.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --edition 2021 --check codingagentlib/rust/src/background_tasks.rs codingagentlib/rust/src/lib.rs` exited **0**.
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` completed: canonical host JavaScript helpers prepared; generated helper syntax check exited **0**.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo check --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --lib` completed successfully.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **721** indexed files and **0** broken relative links; `git diff --check` exited **0**.
+- No behavioral tests were added or run.
+
+Observed host-adapter static verification:
+
+- `node --check` exited **0** for `codingagentlib/vscode/src/background-command-host.cjs`, `headless-host.cjs`, `controller.cjs`, `extension.cjs`, and `cli.cjs`.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **722** indexed files and **0** broken relative links.
+- Native command launch, confirmation UX, process-group cancellation, extension-host lifecycle, and CLI runtime behavior were not behaviorally tested.
+
+## Portable session wakeup contracts — 2026-12-13
+
+Added JavaScript, Python and Rust host-callback APIs for one-shot session
+wakeups. Scheduling is session-bound, idempotent and limited to one year; due
+wakeup claims are separate and do not resume a session or change saved
+permissions. VS Code restores timers from native session events and notifies
+the user when they are due; CLI supports listing wakeups and foreground
+`sessions watch`. Neither path resumes a session automatically. Generic SDK
+storage adapters, multi-process watcher availability and runtime qualification
+remain open. Schedule, claim and cancel transitions serialize per wakeup inside
+one host process. The Rust worker also acquires an exclusive workspace lock, so
+a second native worker cannot concurrently mutate that workspace's session
+store; it fails to open until the active worker exits and must be retried.
+
+Observed static verification:
+
+- `node --check codingagentlib/javascript/session-wakeups.js` and the generated `session-wakeups.cjs` exited **0**.
+- `python3 -m py_compile codingagentlib/python/session_wakeups.py codingagentlib/__init__.py` exited **0**.
+- Rust library `cargo check` completed successfully; `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --check codingagentlib/rust/src/session_wakeups.rs codingagentlib/rust/src/lib.rs` exited **0** after formatting.
+- `node --check` exited **0** for the session wakeup host, extension, headless host, controller, CLI and generated helper.
+- Per-wakeup same-process operation serialization was added. Source inspection of `codingagentlib/rust/src/runtime.rs` confirms the native worker holds an exclusive workspace lock, preventing another worker from mutating the same workspace session store concurrently.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **728** indexed files and **0** broken relative links; `git diff --check` exited **0**.
+- No behavioral tests were added or run; timer delivery, multi-process timer coordination and host authorization are unqualified.
+
+## Portable Code Mode executor contract — 2026-12-13
+
+Added `codingagentlib/code-mode-v1` loops in JavaScript, Python and Rust. They
+pass model-produced code only to an injected host executor, return only its
+bounded explicit `modelOutput` into subsequent model history, keep receipts in
+host audit callbacks, hash code, and enforce step/code/output/receipt bounds.
+They do not evaluate code, sandbox callbacks, persist executor variables or
+grant tools. VS Code and CLI executor integrations remain open.
+
+Observed static verification:
+
+- `node --check codingagentlib/javascript/code-mode.js && node --check codingagentlib/javascript/index.js` exited **0**.
+- `python3 -m py_compile codingagentlib/python/code_mode.py codingagentlib/python/__init__.py codingagentlib/__init__.py` exited **0**.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt --check codingagentlib/rust/src/code_mode.rs codingagentlib/rust/src/lib.rs` exited **0** after formatting.
+- `env CARGO=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo check --locked --no-default-features --manifest-path codingagentlib/rust/Cargo.toml --lib` completed successfully.
+- `python3 codingagentlib/scripts/package_sdk.py --out /tmp/rabbithole-code-mode-sdk` exited **0**; the generated JS and Python packages contain the new modules and exports.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **732** indexed files and **0** broken relative links; `git diff --check` exited **0**.
+- No behavioral tests were added or run. Host executor permissions, isolation, cancellation under active execution and extension/CLI integration remain unqualified or unimplemented.
+
+## VS Code and CLI Code Mode adapters — 2026-12-13
+
+Added opt-in Code Mode to VS Code Build runs (`codingagent.codeModeEnabled`)
+and built-in CLI `run`/`resume` (`--code-mode`). Both require saved command
+permission and allowlisted Node.js. Each generated JavaScript step uses the
+existing individually confirmed background command host, with bounded output;
+Plan and command-sandbox runs cannot expose the tool. Native Rust session events
+retain code hashes and execution receipts, while model-history projection replaces
+those receipts with explicit-read placeholders. The Code Mode executor shares the
+current provider route and its configured request limits. The VS Code setting is
+owned by package.json and uses the existing manifest-discovered settings archive
+bridge; no new secret, path or environment value was added. CLI validates the
+Node.js executable allowlist before run preparation, and the extension reports a
+missing Node.js allowlist entry before invoking the controller. This implements the
+host adapter but does not qualify behavior with provider, editor-host or CLI
+end-to-end runs.
+
+Observed static verification:
+
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` completed and printed `Prepared canonical host JavaScript helpers.`
+- `node --check` exited **0** for the extension, CLI, headless host, history context, Code Mode host adapter and generated Code Mode helper.
+- `/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustfmt codingagentlib/rust/src/runtime.rs` completed.
+- `RUSTC=/home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc /home/bdug/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo check --locked --manifest-path codingagentlib/rust/Cargo.toml` completed successfully.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **734** indexed files and **0** broken relative links; `git diff --check` exited **0**.
+- `node --check codingagentlib/vscode/src/configmanager.cjs` and `python3 -m json.tool scripts/configmanager-inventory.json` exited **0**. ConfigManager behavioral tests and all other behavioral tests were not run.
+
+## Dynamic structured output — 2026-12-13
+
+Added `codingagentlib/structured-output-v1` to JavaScript, Python and Rust. It
+accepts a bounded schema and untrusted prompt/context, makes tool-free nested
+model calls through a host callback, validates returned JSON with the shared
+schema subset, retries invalid output with bounded validation feedback, and
+honors cancellation. VS Code setting `codingagent.structuredOutputEnabled` and
+CLI flag `--structured-output` expose a read-only host tool; each host caps the
+run at 20 nested model calls and each invocation at three attempts. Command
+permission is not required, and returned values remain untrusted data.
+
+Observed static verification:
+
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` printed `Prepared canonical host JavaScript helpers.`
+- `node --check` exited **0** for the JavaScript SDK entry/helper and VS Code host, CLI, headless host, and generated helper.
+- `python3 -m py_compile` exited **0** for the source Python helper/exports and generated extension-package module.
+- `python3 codingagentlib/scripts/package_sdk.py --out /tmp/rabbithole-structured-output-sdk-final` completed successfully.
+- Stable `rustfmt --check` exited **0** for the structured-output module and Rust library exports; stable `cargo check --locked` completed successfully.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **740** indexed SDK files and **0** broken relative links; package/inventory JSON parsing and `git diff --check` exited **0**.
+- Behavioral tests and VS Code/CLI end-to-end runs were not run; nested model routing and schema repair behavior remain runtime-unqualified.
+
+## Bounded untrusted-content triage — 2026-12-13
+
+Added `codingagentlib/untrusted-content-scan-v1` heuristic marker classification
+to JavaScript, Python and Rust. JavaScript and Python include bounded phrase
+patterns; Rust includes a bounded equivalent phrase set. Findings are advisory
+metadata only. VS Code exposes **RabbitHole: Scan Untrusted Content** for the
+current editor selection or pasted text, and the headless CLI exposes
+`safety scan FILE`. These do not automatically block content or claim that a
+no-match result is safe. Artifact scanning and automatic context/tool-result
+screening remain open.
+
+Observed static verification:
+
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` printed `Prepared canonical host JavaScript helpers.`
+- `node --check` exited **0** for the SDK guardrails, generated VS Code helper, extension host and CLI.
+- `python3 -m py_compile codingagentlib/python/guardrails.py codingagentlib/__init__.py` exited **0**.
+- `node codingagentlib/vscode/src/cli.cjs --help=all` listed `safety scan FILE`.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **740** indexed SDK files and **0** broken relative links; `git diff --check` exited **0**.
+- The system `rustfmt` wrapper could not run because it routes through snap; the pinned stable `rustfmt` binary formatted the Rust changes, and pinned `rustfmt --check` then exited **0**.
+- Pinned `cargo check --locked --manifest-path codingagentlib/rust/Cargo.toml` completed successfully.
+- `python3 codingagentlib/scripts/package_sdk.py --out /tmp/rabbithole-untrusted-content-sdk` completed successfully.
+- No behavioral tests or end-to-end scans were run.
+
+## Static artifact triage — 2026-12-13
+
+Extended the portable safety helpers with `codingagentlib/artifact-scan-v1` for
+bounded checks of common executable headers, Windows shortcuts, Office VBA
+markers, active SVG/HTML content and selected PDF actions. The extension's local
+scan command combines injection and artifact triage; CLI `safety scan FILE`
+reads at most 4 MiB and reports both scans. The scanner does not unpack
+archives, fully parse formats or execute content. Findings remain advisory.
+
+Observed static verification:
+
+- `node codingagentlib/vscode/scripts/build-host-helpers.cjs` printed `Prepared canonical host JavaScript helpers.`
+- `node --check` exited **0** for JavaScript SDK guardrails, generated host guardrails, extension and CLI.
+- `python3 -m py_compile codingagentlib/python/guardrails.py codingagentlib/__init__.py` exited **0**.
+- `python3 codingagentlib/scripts/package_sdk.py --out /tmp/rabbithole-artifact-scan-sdk` completed successfully.
+- Pinned stable `rustfmt --check` exited **0** and pinned `cargo check --locked --manifest-path codingagentlib/rust/Cargo.toml` completed successfully.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **740** indexed SDK files and **0** broken relative links; `python3 -m json.tool codingagentlib/vscode/package.json` and `git diff --check` exited **0**.
+- Behavioral tests and end-to-end scans were not run. Deeper format-aware scanning and automatic context/tool-result screening remain open.
+
+## Automatic tool-result triage — 2026-12-13
+
+JavaScript, Python and Rust generic SDK cores now attach the optional
+`untrustedContentScan` field to successful tool receipts when common textual
+result fields contain recognized injection markers or the bounded scan is
+truncated. The native Rust runtime applies the same advisory annotation to its
+redacted model-history prefix. The field is part of the shared `ToolResult`
+protocol schema. It does not alter tool output or policy decisions. Goal and
+context-provider scanning remain open.
+
+Observed static verification:
+
+- `python3 codingagentlib/scripts/generate_contracts.py` completed successfully.
+- JavaScript syntax checks, Python `py_compile`, SDK package generation, stable `rustfmt --check`, stable `cargo check --locked`, docs index check (**740** files; **0** broken links), and `git diff --check` all exited **0**.
+- No behavioral tests or end-to-end runs were performed.
+
+## Cross-session provider token usage — 2026-12-13
+
+Provider attempts now carry a unique request ID. VS Code and built-in CLI hosts
+write idempotent, atomically published usage receipt files under the selected
+global storage root. Each receipt contains bounded session/model/role IDs,
+attempt outcome, duration and provider-reported token counts; it stores no
+prompt/response content or credentials. VS Code exposes a last-30-day report;
+CLI `usage report --global-storage PATH` reads the same ledger when the path
+matches. Reports identify the local storage-root tenant by a short hash. Dollar
+cost remains unknown because there is no configured model price schedule, and
+web-chat models without provider-reported usage are omitted. The existing
+ConfigManager `globalStorage/bdug.rabbithole/**/*` pattern already includes the
+ledger; the maintenance review was updated without refreshing source digests.
+
+Observed static verification:
+
+- `node --check` exited **0** for the usage ledger, usage normalizer, provider, headless host, extension and CLI.
+- `python3 -c` JSON parsing exited **0** for the extension manifest and ConfigManager inventory.
+- `python3 codingagentlib/scripts/check_docs_index.py` passed with **741** indexed files and **0** broken links.
+- `node codingagentlib/vscode/src/cli.cjs --help` listed `usage report --global-storage PATH`; `git diff --check` exited **0**.
+- No behavioral tests or multi-window runtime checks were run.
+
+## Bounded provider-context triage — 2026-12-13
+
+JavaScript, Python and Rust generic cores now scan provider-supplied context
+strings before inference, with a 16 KiB text budget and 128-value traversal
+limit. A heuristic match adds an advisory instruction to treat provider context
+as reference data. Context values, permissions and the ModelRequest schema are
+unchanged. This remains a marker heuristic, not a content sanitizer or safety
+guarantee.
+
+Observed static verification:
+
+- `node --check codingagentlib/javascript/core.js`, Python `py_compile`, the SDK docs index check (**741** files; **0** broken links), and `git diff --check` exited **0**.
+- Rust formatting and compilation checks could not run because the installed `rustup` shim failed to launch (`cannot track application process`). No behavioral tests were run.
+
+## Explicit token-rate spend estimates — 2026-12-13
+
+The provider usage report accepts optional exact-model-ID schedules with
+currency and input/output price per million tokens. VS Code reads
+`codingagent.usagePriceSchedule`; CLI reads a user-selected JSON file capped at
+64 KiB. Currency totals are kept separate and models without complete rates are
+listed as unpriced. Estimates do not account for cached-token discounts,
+provider-specific billing rules, taxes or other charges. The settings archive
+already discovers manifest-declared settings; the CLI schedule is read-only
+and no credential or persistent path was added.
+
+Observed static verification:
+
+- `node --check` passed for the usage ledger, extension and CLI; JSON parsing passed for the extension manifest and ConfigManager inventory; SDK docs index check passed (**741** indexed files; **0** broken links); `git diff --check` exited **0**.
+- No behavioral tests or billing-provider runtime comparisons were run.
+
+## Portable managed-prompt resolver boundary — 2026-12-13
+
+JavaScript, Python and Rust SDKs now expose a provider-neutral callback boundary
+for managed prompts. It validates provider/prompt identity, optional exact
+version, primitive variables bounded to 16 KiB, and resolved text bounded to
+256 KiB. Provider clients, authentication, template interpolation and trust
+review remain host responsibilities. VS Code and CLI do not yet include
+provider-specific managed-prompt connections.
+
+Observed static verification:
+
+- JavaScript syntax, Python `py_compile`, the SDK docs index (**745** files; **0** broken links), and `git diff --check` exited **0**.
+- Rust formatting/compilation could not be checked because the installed `rustup` shim failed to launch (`cannot track application process`). No behavioral tests were run.
+
+## Source-controlled prompts in the VS Code host and CLI — 2026-12-13
+
+VS Code's existing prompt-workflow composer now resolves through the bounded,
+version-pinned SDK boundary and tags the unsent draft with a short content
+revision. The CLI adds `prompts list` and `prompts render ID --input FILE`, can
+read an exported local catalogue, and prints rendered text without starting an
+agent run. Variables and catalogues are inert bounded JSON. No provider-managed
+prompt endpoint is called; provider-specific remote prompt APIs remain out of
+scope for these hosts.
+
+Observed static verification:
+
+- `node --check` passed for the CLI, extension, prompt workflow module and generated managed-prompt helper; Python `py_compile` passed for the SDK module; extension manifest JSON parsed; SDK docs index passed (**746** files; **0** broken links); `node .../cli.cjs --help=all` listed the prompt commands; `git diff --check` exited **0**.
+- Rust formatting/compilation could not be checked because the installed `rustup` shim failed to launch. No behavioral tests were run.
+
+## Portable browser capability boundary — 2026-12-13
+
+JavaScript, Python and Rust SDKs now expose session-scoped host callbacks for
+browser inspection and actions. The contract bounds action and observation
+payloads, allows HTTP(S) navigation without embedded credentials, limits key
+presses to an explicit set, requires affirmative host approval for every
+action, passes cancellation through, and marks browser observations untrusted.
+Execution failures are recorded as uncertain because the browser may have
+changed state; successful execution receipts are recorded before cancellation is
+rechecked. No browser engine, cookie/profile store or desktop input is included.
+VS Code and CLI now route snapshot, navigation, click, type, supported key
+presses, back/forward history and screenshot operations through this portable
+callback interface. The hosts retain their Playwright sessions, artifact
+handling and per-action approval UI. Desktop computer-use adapters and provider
+qualification remain open.
+
+Observed static verification:
+
+- JavaScript syntax checks for the SDK module, generated host helper, shared
+  Playwright host, CLI host, VS Code extension and build helper exited **0**.
+  `node codingagentlib/vscode/scripts/build-host-helpers.cjs` completed. The
+  docs index reported 751 SDK files and 0 broken links; `git diff --check`,
+  stable Rust `cargo check --locked --no-default-features`, and stable
+  `rustfmt --check` exited **0**.
+- No behavioral tests or browser-host runtime checks were run.
+
+## Provider cache usage diagnostics — 2026-12-13
+
+JavaScript, Python and Rust OpenAI, Anthropic and Gemini tool-use response
+adapters now preserve cached-input and cache-creation token counts when the
+provider reports them. Anthropic input totals include cache-read and
+cache-creation tokens. The VS Code/CLI usage ledger aggregates cache-read and
+cache-creation counts, reports cache-hit ratio only across calls with a
+provider-reported cache-read count, and accepts optional per-model cached-input
+and cache-creation rates for estimates. Missing counts remain unknown; no
+provider billing schedule is inferred.
+
+Observed static verification:
+
+- JavaScript syntax, Python `py_compile`, stable Rust formatting and
+  `cargo check --locked --no-default-features`, `python3
+  codingagentlib/scripts/check_docs_index.py` (751 indexed SDK files; 0 broken
+  links), and `git diff --check` exited **0**.
+- No behavioral tests or live provider billing comparisons were run.
+
+## VS Code authentication-provider sessions for MCP — 2026-12-13
+
+Agent Resources can now authenticate remote MCP HTTP connections with an
+installed VS Code authentication provider. Setup shows the endpoint, provider
+ID and requested scopes before asking for user consent. RabbitHole persists
+only provider ID/scopes in its existing UUID-scoped MCP SecretStorage record;
+the provider owns the account session and access-token lifecycle. The host
+resolves a session for each HTTP exchange and uses a silent lookup during
+tool calls. A user-triggered **Refresh tools** action can request sign-in again.
+Static provider headers and local stdio remain available. Providers and
+provider/service scope combinations have not been live-qualified.
+
+ConfigManager review confirmed the existing `rabbithole.mcp.<uuid>` SecretStorage
+owner and generic editor SecretStorage exchange cover the added provider ID and
+scope fields; access tokens remain in the provider-owned session store. No new
+secret-key family or archive mapping was added. Source digests were not
+refreshed because the ConfigManager guard reports broad outstanding source
+drift, including the files being reviewed.
+
+Observed verification:
+
+- `node --check` passed for `workflow-mcp.cjs`, `workflow-mcp-ui.cjs`,
+  `extension.cjs`, and `media/resource-manager.js`. ConfigManager inventory JSON
+  parsing, SDK docs index (**751** files; **0** broken links), and
+  `git diff --check` passed.
+- `node scripts/verify-configmanager.cjs` exited **1** at its review guard and
+  listed source drift across Python/Rust SDK, VS Code, and suite files. No
+  inventory source digests were refreshed. No MCP auth or live-provider tests
+  were run.

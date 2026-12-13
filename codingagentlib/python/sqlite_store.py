@@ -6,6 +6,8 @@ import sqlite3
 import stat
 import threading
 
+MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
+
 
 class SQLiteSessionStore:
     def __init__(self, path):
@@ -47,18 +49,29 @@ class SQLiteSessionStore:
     def load(self, tenant, identity):
         with self.lock:
             row = self.db.execute('SELECT body FROM sessions WHERE tenant=? AND id=?',(tenant,identity)).fetchone()
-            return json.loads(row[0]) if row else None
+            if not row:
+                return None
+            if len(row[0].encode('utf-8')) > MAX_SNAPSHOT_BYTES:
+                raise ValueError('Session snapshot exceeds the 16 MiB storage limit')
+            return json.loads(row[0])
 
     def save(self, tenant, identity, state, revision):
         with self.lock:
-            if (tenant,identity) not in self.owners:
+            owner = self.owners.get((tenant,identity))
+            if owner is None:
                 raise ValueError('Save requires a session lease')
+            body = json.dumps({**state,'revision':revision+1},allow_nan=False,separators=(',',':'))
+            if len(body.encode('utf-8')) > MAX_SNAPSHOT_BYTES:
+                raise ValueError('Session snapshot exceeds the 16 MiB storage limit')
             self.db.execute('BEGIN IMMEDIATE')
             try:
+                lease = self.db.execute('SELECT owner FROM leases WHERE tenant=? AND id=?',(tenant,identity)).fetchone()
+                if not lease or lease[0] != owner:
+                    raise ValueError('Save requires the current session lease')
                 row = self.db.execute('SELECT revision FROM sessions WHERE tenant=? AND id=?',(tenant,identity)).fetchone()
                 if (row[0] if row else 0) != revision:
                     raise ValueError('Session revision conflict')
-                self.db.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)',(tenant,identity,revision+1,json.dumps({**state,'revision':revision+1},allow_nan=False)))
+                self.db.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)',(tenant,identity,revision+1,body))
                 self.db.execute('COMMIT')
                 return revision+1
             except BaseException:

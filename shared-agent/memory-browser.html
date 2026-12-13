@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>memoriX · Memory &amp; Session Studio</title>
-  <link rel="stylesheet" href="../shared-suite/suite.css?v=share-feedback-20261211">
-  <link rel="stylesheet" href="../shared-suite/theme.css?v=suite-touch-targets-20261211">
+  <link rel="stylesheet" href="../shared-suite/suite.css?v=suite-touch-disk-controls-20261213">
+  <link rel="stylesheet" href="../shared-suite/theme.css?v=suite-coarse-pointer-rules-20261213">
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-size: 14px; background: var(--tlal-surface, #fafafa); color: var(--tlal-ink, #343b43); }
@@ -16,50 +16,75 @@
     .brand small { display: block; font-size: 10px; color: var(--tlal-secondary, #626a73); letter-spacing: .08em; }
     .mb-tabs { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
     .mb-tabs button[aria-selected="true"] { background: #f7eef1; border-color: #dcb5c1; color: var(--tlal-maroon, #8b1e3f); font-weight: 600; }
-    main { display: grid; grid-template-columns: 270px minmax(360px, 1fr) 290px; min-height: calc(100dvh - 74px); }
+    main { display: grid; grid-template-columns: 270px minmax(360px, 1fr) 290px; min-height: calc(100vh - 74px); min-height: calc(100dvh - 74px); }
     aside { background: white; border-right: 1px solid var(--tlal-border, #d9dde1); padding: 18px; overflow: auto; }
     aside:last-child { border-right: 0; border-left: 1px solid var(--tlal-border, #d9dde1); }
     section.mb-main { padding: 20px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
     .mb-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
     .mb-fill { flex: 1; min-width: 120px; }
-    .mb-list { display: grid; gap: 6px; margin-top: 8px; }
+    .mb-list {
+      display: grid;
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 65vh;
+      overflow: auto;
+      overscroll-behavior: contain;
+      align-content: start;
+    }
     .mb-list button { text-align: left; width: 100%; background: white; }
     .mb-list button[aria-current="true"] { background: #f7eef1; border-color: #dcb5c1; color: var(--tlal-maroon, #8b1e3f); }
     .mb-list small { display: block; font-size: 11px; color: var(--tlal-secondary, #626a73); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     label { display: block; font-size: 12px; font-weight: 600; margin: 8px 0; }
     label input, label select, label textarea { display: block; width: 100%; margin-top: 4px; }
-    button, input, select, textarea { font: inherit; color: inherit; background: white; border: 1px solid var(--tlal-border, #d9dde1); border-radius: 8px; padding: 7px 10px; }
+    label.mb-checkbox-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+    .mb-checkbox-row input[type="checkbox"] { display: inline-block; flex: 0 0 24px; width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; }
+    .mb-field-help { display: block; margin-top: 4px; color: var(--tlal-secondary, #626a73); font-size: 11px; font-weight: 400; line-height: 1.45; }
+    .mb-field-count { text-align: right; }
+    .mb-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .mb-field-count.mb-over-limit { color: var(--tlal-maroon, #8b1e3f); font-weight: 600; }
+    input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--tlal-maroon, #8b1e3f); box-shadow: 0 0 0 1px var(--tlal-maroon, #8b1e3f); }
+    button, input, select, textarea { min-height: 40px; font: inherit; color: inherit; background: white; border: 1px solid var(--tlal-border, #d9dde1); border-radius: 8px; padding: 7px 10px; }
+    @media (pointer: coarse) { button, input, select, textarea { min-height: 44px; } input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; } }
     button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--tlal-maroon, #8b1e3f); outline-offset: 2px; }
+    button:disabled { cursor: default; opacity: .55; }
     button.primary { background: var(--tlal-maroon, #8b1e3f); color: white; border-color: var(--tlal-maroon, #8b1e3f); }
     details { margin-bottom: 16px; }
     summary { font-size: 13px; font-weight: 650; cursor: pointer; margin-bottom: 6px; }
     pre { background: white; border: 1px solid var(--tlal-border, #d9dde1); border-radius: 8px; padding: 10px; overflow: auto; max-height: 260px; font-size: 11.5px; margin: 6px 0; }
     #mb-status { font-size: 12px; color: var(--tlal-secondary, #626a73); }
-    @media (max-width: 1080px) { main { grid-template-columns: 240px 1fr; } aside:last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--tlal-border, #d9dde1); } }
-    @media (max-width: 700px) { main { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--tlal-border, #d9dde1); } }
+    #mb-status.mb-error { color: var(--tlal-maroon, #8b1e3f); }
+    @media (max-width: 1080px) { main { grid-template-columns: 240px minmax(0, 1fr); } aside:last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--tlal-border, #d9dde1); } }
+    @media (max-width: 700px) {
+      main { grid-template-columns: minmax(0, 1fr); }
+      aside, section.mb-main { min-width: 0; }
+      aside { border-right: 0; border-bottom: 1px solid var(--tlal-border, #d9dde1); }
+    }
   </style>
 </head>
 <body>
+<a class="suite-skip-link" href="#mb-content">Skip to content</a>
 <header>
   <a class="brand" href="../"><div><strong class="brand-name">memori<span>X</span></strong><small>Memory &amp; Session Studio</small></div></a>
-  <nav class="mb-tabs" role="tablist" aria-label="Data foundation sections">
-    <button type="button" role="tab" data-tab="sessions" aria-selected="true">Agent Sessions</button>
-    <button type="button" role="tab" data-tab="memory" aria-selected="false">Long-Term Memory</button>
-    <button type="button" role="tab" data-tab="architectures" aria-selected="false">Memory Architectures</button>
-    <button type="button" role="tab" data-tab="browser" aria-selected="false">Chat &amp; Browser Data</button>
+  <nav class="mb-tabs" role="tablist" aria-label="Data foundation sections" aria-describedby="mb-tab-help">
+    <button type="button" id="mb-tab-sessions" role="tab" data-tab="sessions" aria-controls="mb-content" aria-selected="true" tabindex="0">Agent Sessions</button>
+    <button type="button" id="mb-tab-memory" role="tab" data-tab="memory" aria-controls="mb-content" aria-selected="false" tabindex="-1">Long-Term Memory</button>
+    <button type="button" id="mb-tab-architectures" role="tab" data-tab="architectures" aria-controls="mb-content" aria-selected="false" tabindex="-1">Memory Architectures</button>
+    <button type="button" id="mb-tab-browser" role="tab" data-tab="browser" aria-controls="mb-content" aria-selected="false" tabindex="-1">Chat &amp; Browser Data</button>
   </nav>
+  <span id="mb-tab-help" class="mb-sr-only">Use Left and Right Arrow keys to move between sections. Press Enter or Space to open the focused section.</span>
   <span id="mb-status" role="status" aria-live="polite">Ready</span>
   <button type="button" id="mb-import">Import JSON</button>
   <button type="button" id="mb-export" class="primary">Export JSON</button>
   <input type="file" id="mb-file" accept=".json,application/json" hidden>
 </header>
 
-<main>
+<main id="mb-content" role="tabpanel" aria-labelledby="mb-tab-sessions" tabindex="0">
   <aside id="mb-sidebar" aria-label="Browse items"></aside>
   <section class="mb-main" id="mb-detail" aria-label="Item editor"></section>
   <aside id="mb-inspector" aria-label="Statistics and tools"></aside>
 </main>
 
-<script src="memory-browser.js"></script>
+<script src="memory-browser.js?v=memory-browser-live-region-order-20261213"></script>
 </body>
 </html>

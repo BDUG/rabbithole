@@ -13,6 +13,7 @@
       maximized = false,
       previous = null,
       geometry = null,
+      persistenceMessage = '',
       resizeFrame = 0,
       pendingSize = null;
     const clamp = (n, min, max) =>
@@ -21,7 +22,29 @@
     function save() {
       try {
         localStorage.setItem(key, JSON.stringify({ geometry, floating }));
-      } catch {}
+        persistenceMessage = '';
+      } catch {
+        persistenceMessage = 'Size changes apply until reload; browser storage is unavailable.';
+      }
+      updateSizeLabel();
+    }
+    function updateSizeLabel(height, includePersistence = true) {
+      size.classList.toggle('suite-agent-window-warning', !!persistenceMessage);
+      if (!geometry) {
+        size.textContent = persistenceMessage;
+        return;
+      }
+      const float = isFloat();
+      const visibleHeight = float
+        ? geometry.height
+        : height ?? shell.getBoundingClientRect().height;
+      size.textContent =
+        Math.round(geometry.width) +
+        ' × ' +
+        Math.round(visibleHeight);
+      if (includePersistence && persistenceMessage) {
+        size.textContent += ' · ' + persistenceMessage;
+      }
     }
     function apply(width, height, persist = false) {
       const float = isFloat(),
@@ -83,11 +106,8 @@
           floating && innerWidth > 800,
         );
       corner.hidden = !float;
-      floatButton && (floatButton.textContent = floating ? "Dock" : "Float");
-      size.textContent =
-        Math.round(geometry.width) +
-        " × " +
-        Math.round(float ? geometry.height : rect.height);
+      updateFloatButton();
+      updateSizeLabel(rect.height, persist);
       if (persist) save();
     }
     function flushResize() {
@@ -116,19 +136,37 @@
       return b;
     }
     const side = button(
-        "Resize chat width. Drag or use Left and Right arrows.",
+        "Resize assistant width. Drag or use Left and Right arrows.",
         "⋮",
       ),
       corner = button(
-        "Resize chat and coding agent. Drag or use arrow keys; Shift makes larger steps.",
+        "Resize assistant window. Drag or use arrow keys; Shift makes larger steps.",
         "⤢",
       ),
-      expand = button("Expand or restore chat window", "Expand"),
-      reset = button("Reset chat window size", "Reset size"),
+      expand = button("Expand or restore assistant window", "Expand"),
+      reset = button("Reset assistant window size", "Reset size"),
       floatButton = docked
         ? button("Float or dock the assistant window", "Float")
         : null,
       size = document.createElement("span");
+    function updateExpandButton() {
+      const action = maximized ? "Restore" : "Expand";
+      expand.textContent = action;
+      expand.setAttribute("aria-pressed", String(maximized));
+    }
+    function updateFloatButton() {
+      if (!floatButton) return;
+      const shouldHide = innerWidth <= 800;
+      if (
+        shouldHide &&
+        !floatButton.hidden &&
+        document.activeElement === floatButton
+      )
+        expand.focus({ preventScroll: true });
+      floatButton.hidden = shouldHide;
+      floatButton.textContent = floating ? "Dock" : "Float";
+      floatButton.setAttribute("aria-pressed", String(floating));
+    }
     side.className = "suite-agent-resize-side";
     corner.className = "suite-agent-resize-corner";
     size.className = "suite-agent-window-size";
@@ -138,6 +176,8 @@
     controls.append(...(floatButton ? [floatButton] : []), expand, reset);
     head.append(controls);
     shell.append(side, corner, size);
+    updateExpandButton();
+    updateFloatButton();
     corner.hidden = docked && innerWidth > 800;
     shell.style.resize = "none";
     function begin(event, both) {
@@ -197,7 +237,7 @@
         const rect = shell.getBoundingClientRect();
         floating = !floating;
         maximized = false;
-        expand.textContent = "Expand";
+        updateExpandButton();
         apply(rect.width, rect.height, true);
       });
     expand.onclick = () => {
@@ -205,7 +245,7 @@
         floating = previous.floating;
         apply(previous.width, previous.height, true);
         maximized = false;
-        expand.textContent = "Expand";
+        updateExpandButton();
         return;
       }
       const rect = shell.getBoundingClientRect();
@@ -213,14 +253,14 @@
       if (docked) floating = true;
       maximized = true;
       apply(innerWidth - 16, innerHeight - 16, true);
-      expand.textContent = "Restore";
+      updateExpandButton();
     };
     reset.onclick = () => {
       cancelResize();
       floating = false;
       maximized = false;
       geometry = null;
-      expand.textContent = "Expand";
+      updateExpandButton();
       for (const property of [
         "width",
         "height",
@@ -239,12 +279,17 @@
       document.body.classList.remove("agent-floating");
       shell.classList.remove("suite-agent-floating");
       corner.hidden = docked && innerWidth > 800;
-      floatButton && (floatButton.textContent = "Float");
+      updateFloatButton();
       try {
         localStorage.removeItem(key);
-      } catch {}
+        persistenceMessage = '';
+      } catch {
+        persistenceMessage = 'Default size applies until reload; it could not be saved.';
+      }
+      updateSizeLabel();
     };
     root.addEventListener("resize", () => {
+      updateFloatButton();
       if (geometry)
         scheduleResize(
           maximized ? innerWidth - 16 : geometry.width,
@@ -261,7 +306,10 @@
         floating = !!value.floating;
         apply(value.geometry.width, value.geometry.height);
       }
-    } catch {}
+    } catch {
+      persistenceMessage = 'Saved size could not be read; using the default window size.';
+      updateSizeLabel();
+    }
     return {
       resize: (w, h) => {
         cancelResize();

@@ -1,0 +1,16 @@
+{
+  "format": "rabbithole-profile-recipe/v1",
+  "id": "bug-fix",
+  "name": "Bug Fix",
+  "description": "Reproduce, diagnose, fix, and verify a reported defect.",
+  "profiles": {
+    "resource": "bug-fix",
+    "workflow": "bug-fix",
+    "agentConfiguration": "bug-fix",
+    "runtime": "standard-local"
+  },
+  "mcpServers": [
+    "suite-code-hosting",
+    "suite-task-trackers"
+  ]
+}

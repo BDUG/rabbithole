@@ -13,3 +13,5 @@
 
 # Canonical result judge copied during native/package builds.
 /src/result-judge.cjs
+/src/internet-research.cjs
+/src/cache-diagnostics.cjs

@@ -62,8 +62,7 @@
         "server.agent_skills_test",
         "server.skill_catalog_test",
         "server.remote_control_test",
-        "server.mcp_http_test",
-        "desktop-tauri/scripts/test_prepare.py"
+        "server.mcp_http_test"
       ],
       "cwd": ".",
       "timeout": 120000

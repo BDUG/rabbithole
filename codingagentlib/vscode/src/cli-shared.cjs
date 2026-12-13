@@ -17,7 +17,9 @@ function defaultStorageRoot() {
 }
 
 function scopeId(workspace, config) {
-  return crypto.createHash('sha256').update(JSON.stringify({ workspace, provider: config.provider, endpoint: config.endpoint, collection: config.collection, tenantId: config.tenantId, workspaceId: config.workspaceId })).digest('hex');
+  const identity = { workspace, provider: config.provider, endpoint: config.endpoint, collection: config.collection, tenantId: config.tenantId, workspaceId: config.workspaceId };
+  if (config.provider === 'surrealdb') Object.assign(identity, { namespace: config.namespace, database: config.database });
+  return crypto.createHash('sha256').update(JSON.stringify(identity)).digest('hex');
 }
 
 async function privateDirectory(directory) {
@@ -71,8 +73,8 @@ async function acquireStateLock(file, workspace, config) {
 
 function normalizeConfigInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Shared database configuration must be a JSON object.');
-  const allowed = ['provider', 'endpoint', 'collection', 'tenantId', 'workspaceId', 'apiKeyEnv'];
-  if (Object.keys(value).some(key => !allowed.includes(key)) || Object.hasOwn(value, 'apiKey')) throw Error('Shared database config accepts provider, endpoint, collection, tenantId, workspaceId and apiKeyEnv; credentials must come from the named environment variable.');
+  const allowed = ['provider', 'endpoint', 'collection', 'namespace', 'database', 'tenantId', 'workspaceId', 'apiKeyEnv'];
+  if (Object.keys(value).some(key => !allowed.includes(key)) || Object.hasOwn(value, 'apiKey')) throw Error('Shared database config accepts provider, endpoint, collection, namespace, database, tenantId, workspaceId and apiKeyEnv; credentials must come from the named environment variable.');
   const config = normalizedConfig(value);
   const apiKeyEnv = value.apiKeyEnv || 'RABBITHOLE_SHARED_API_KEY';
   if (typeof apiKeyEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(apiKeyEnv)) throw Error('Shared database API-key environment variable name is invalid.');
@@ -168,6 +170,7 @@ function targetSummary(config) {
     'Provider: ' + config.provider,
     'Endpoint: ' + config.endpoint,
     'Collection/index: ' + config.collection,
+    ...(config.provider === 'surrealdb' ? ['Namespace: ' + config.namespace, 'Database: ' + config.database] : []),
     'Tenant ID: ' + config.tenantId,
     'Workspace ID: ' + config.workspaceId,
     'API key variable: ' + config.apiKeyEnv + (process.env[config.apiKeyEnv] ? ' (set)' : ' (not set)'),
@@ -260,8 +263,9 @@ async function readSharedSession(store, sessionId) {
     if (records.length !== 1) throw Error('A shared session event page is missing or duplicated.');
     const body = records[0].payload;
     if (!Array.isArray(body.events)) throw Error('A shared session event page does not contain an event array.');
-    const hash = crypto.createHash('sha256').update(JSON.stringify(body.events)).digest('hex');
-    if (body.sessionId !== sessionId || body.snapshotRevision !== (page.snapshotRevision || head.revision) || body.pageIndex !== pageIndex || body.events.length !== page.count || body.eventsHash !== page.eventsHash || (body.eventsHash !== undefined || page.eventsHash !== undefined) && hash !== page.eventsHash) throw Error('A shared session event page failed validation.');
+    const legacyHash = crypto.createHash('sha256').update(JSON.stringify(body.events)).digest('hex');
+    const canonicalHash = crypto.createHash('sha256').update(canonicalJson(body.events)).digest('hex');
+    if (body.sessionId !== sessionId || body.snapshotRevision !== (page.snapshotRevision || head.revision) || body.pageIndex !== pageIndex || body.events.length !== page.count || body.eventsHash !== page.eventsHash || (body.eventsHash !== undefined || page.eventsHash !== undefined) && ![legacyHash, canonicalHash].includes(page.eventsHash)) throw Error('A shared session event page failed validation.');
     events.push(...body.events);
   }
   if (events.length !== head.payload.eventCount) throw Error('Shared session event count does not match its manifest.');
@@ -279,7 +283,8 @@ async function appendSharedSessionRevision(store, actorId, session, parentRevisi
   const flush = () => {
     if (!pageEvents.length) return;
     const pageIndex = pages.length, recordId = session.id + '.' + revision + '.' + pageIndex, pageRevision = revision + '.' + pageIndex;
-    const eventsHash = crypto.createHash('sha256').update(JSON.stringify(pageEvents)).digest('hex');
+    const eventsJson = store.config.provider === 'surrealdb' ? canonicalJson(pageEvents) : JSON.stringify(pageEvents);
+    const eventsHash = crypto.createHash('sha256').update(eventsJson).digest('hex');
     pageWrites.push({ recordType: 'session_page', recordId, revision: pageRevision, parentRevision: null, actorId, payload: { sessionId: session.id, snapshotRevision: revision, pageIndex, events: pageEvents, eventsHash } });
     pages.push({ recordId, revision: pageRevision, count: pageEvents.length, snapshotRevision: revision, eventsHash });
     pageEvents = []; pageBytes = 2;
@@ -425,7 +430,7 @@ async function sharedBoard(action, rest, { root, storage, config, store, values,
       local: { taskCount: local.length, revision: taskBoardRevision(local) },
       shared: branches.map(branch => ({ revision: branch.revision, actorId: branch.actorId, createdAt: branch.createdAt, taskCount: branch.payload.tasks.length })),
       conflictFingerprint: branches.length > 1 ? boardFingerprint(branches) : null,
-      localMatchesShared: branches.length === 1 && JSON.stringify(MultiplexerModel.normalizeTasks(branches[0].payload.tasks)) === JSON.stringify(local),
+      localMatchesShared: branches.length === 1 && canonicalJson(MultiplexerModel.normalizeTasks(branches[0].payload.tasks)) === canonicalJson(local),
     };
   }
   if (action === 'migrate') {
@@ -444,14 +449,14 @@ async function sharedBoard(action, rest, { root, storage, config, store, values,
       if (branches.length > 1) throw Error('The shared task board already has conflicting revisions; resolve it before migration.');
       if (branches.length === 1) {
         const current = MultiplexerModel.normalizeTasks(branches[0].payload.tasks);
-        if (JSON.stringify(current) !== JSON.stringify(local)) throw Error('The shared task board contains different data. Local and remote boards were both retained; resolve the difference before migrating.');
+        if (canonicalJson(current) !== canonicalJson(local)) throw Error('The shared task board contains different data. Local and remote boards were both retained; resolve the difference before migrating.');
         if (store.supportsCoordinationHeadCas?.() && !boardState.head) boardState = await store.readCoordinationBoard({ createIfMissing: true, initialRevision: branches[0].revision });
         return { migrated: false, alreadyPresent: true, taskCount: local.length, revision: branches[0].revision };
       }
       const revision = crypto.randomUUID();
       await commitSharedBoard(store, { expectedRevision: null, revision, actorId, tasks: local });
       const verifiedState = await sharedBoardState(store), verified = visibleBoardHeads(verifiedState);
-      if (verified.length !== 1 || verified[0].revision !== revision || JSON.stringify(MultiplexerModel.normalizeTasks(verified[0].payload.tasks)) !== JSON.stringify(local)) throw Error('Board migration verification found a concurrent writer or mismatched data. The local board and all remote revisions remain available.');
+      if (verified.length !== 1 || verified[0].revision !== revision || canonicalJson(MultiplexerModel.normalizeTasks(verified[0].payload.tasks)) !== canonicalJson(local)) throw Error('Board migration verification found a concurrent writer or mismatched data. The local board and all remote revisions remain available.');
       return { migrated: true, taskCount: local.length, revision };
     } finally { await release(); }
   }
@@ -483,7 +488,7 @@ async function sharedBoard(action, rest, { root, storage, config, store, values,
     const boardState = await sharedBoardState(store), branches = visibleBoardHeads(boardState);
     if (branches.length !== 1 || branches[0].revision !== values.expectedRevision) throw Error('The shared board is not at the reviewed base revision. Run shared board status/conflicts and retry with the current revision.');
     const sharedTasks = MultiplexerModel.normalizeTasks(branches[0].payload.tasks);
-    if (JSON.stringify(sharedTasks) === JSON.stringify(local)) return { published: false, alreadyPresent: true, taskCount: local.length, revision: branches[0].revision };
+    if (canonicalJson(sharedTasks) === canonicalJson(local)) return { published: false, alreadyPresent: true, taskCount: local.length, revision: branches[0].revision };
     const proposal = { title: 'Publish local Multiplexer board changes', detail: targetSummary(config) + '\nWorkspace: ' + root + '\nLocal revision: ' + localRevision + ' (' + local.length + ' tasks)\nReviewed shared base: ' + branches[0].revision + ' (' + sharedTasks.length + ' tasks)\nA new immutable shared child revision will contain the complete local board. Task goals, history, receipts and external CLI configuration are project data; review the target and board contents before publishing.', prompt: 'Publish this local board as a child of the reviewed shared revision?' };
     if (!await confirm(proposal)) throw Error('Shared board publish was not approved.');
     const release = await acquireLocalBoardLock(root);
@@ -496,7 +501,7 @@ async function sharedBoard(action, rest, { root, storage, config, store, values,
       const revision = crypto.randomUUID();
       await commitSharedBoard(store, { expectedRevision: branches[0].revision, revision, actorId, tasks: local });
       const verifiedState = await sharedBoardState(store), verified = visibleBoardHeads(verifiedState);
-      if (verified.length !== 1 || verified[0].revision !== revision || JSON.stringify(MultiplexerModel.normalizeTasks(verified[0].payload.tasks)) !== JSON.stringify(local)) throw Error('Board publish verification found a concurrent writer or mismatched data. All shared revisions were retained; inspect and resolve the board before retrying.');
+      if (verified.length !== 1 || verified[0].revision !== revision || canonicalJson(MultiplexerModel.normalizeTasks(verified[0].payload.tasks)) !== canonicalJson(local)) throw Error('Board publish verification found a concurrent writer or mismatched data. All shared revisions were retained; inspect and resolve the board before retrying.');
       return { published: true, taskCount: local.length, parentRevision: branches[0].revision, revision, localRevision };
     } finally { await release(); }
   }
@@ -683,4 +688,4 @@ async function run(args, { workspace, storageRoot = defaultStorageRoot(), values
   throw Error('Unknown shared command: ' + (action || '(missing)') + '. Use shared configure|status|connect|verify|sync|migrate-files|conflicts|resolve|factory list|factory inspect|recover-lock.');
 }
 
-module.exports = { run, normalizeConfigInput, defaultStorageRoot, scopeId, openTaskWorkspaceMirror, openTaskWorkspaceMirrors };
+module.exports = { run, normalizeConfigInput, defaultStorageRoot, scopeId, loadConfiguration, openTaskWorkspaceMirror, openTaskWorkspaceMirrors };

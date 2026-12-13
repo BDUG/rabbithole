@@ -206,6 +206,8 @@ pub fn parse_provider_response(provider: &str, result: &Value) -> Result<Value, 
     let mut raw_stop: Option<String>;
     let mut input_tokens: i64 = 0;
     let mut output_tokens: i64 = 0;
+    let mut cached_input_tokens: Option<i64> = None;
+    let mut cache_creation_input_tokens: Option<i64> = None;
 
     match provider {
         "openai" => {
@@ -257,6 +259,9 @@ pub fn parse_provider_response(provider: &str, result: &Value) -> Result<Value, 
                     .get("completion_tokens")
                     .and_then(|v| v.as_i64())
                     .unwrap_or(0);
+                cached_input_tokens = u
+                    .pointer("/prompt_tokens_details/cached_tokens")
+                    .and_then(|v| v.as_i64());
             }
         }
         "anthropic" => {
@@ -300,8 +305,15 @@ pub fn parse_provider_response(provider: &str, result: &Value) -> Result<Value, 
                 }
             }
             if let Some(u) = result.get("usage") {
-                input_tokens = u.get("input_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
+                let raw_input = u.get("input_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
                 output_tokens = u.get("output_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
+                cached_input_tokens = u.get("cache_read_input_tokens").and_then(|v| v.as_i64());
+                cache_creation_input_tokens = u
+                    .get("cache_creation_input_tokens")
+                    .and_then(|v| v.as_i64());
+                input_tokens = raw_input
+                    .saturating_add(cached_input_tokens.unwrap_or(0))
+                    .saturating_add(cache_creation_input_tokens.unwrap_or(0));
             }
         }
         "gemini" => {
@@ -359,6 +371,7 @@ pub fn parse_provider_response(provider: &str, result: &Value) -> Result<Value, 
                     .get("candidatesTokenCount")
                     .and_then(|v| v.as_i64())
                     .unwrap_or(0);
+                cached_input_tokens = u.get("cachedContentTokenCount").and_then(|v| v.as_i64());
             }
         }
         _ => {
@@ -369,6 +382,13 @@ pub fn parse_provider_response(provider: &str, result: &Value) -> Result<Value, 
     }
 
     let stop_reason = map_stop_reason(raw_stop.as_deref(), !tool_calls.is_empty());
+    let mut usage = json!({ "input_tokens": input_tokens, "output_tokens": output_tokens });
+    if let Some(value) = cached_input_tokens {
+        usage["cached_input_tokens"] = json!(value);
+    }
+    if let Some(value) = cache_creation_input_tokens {
+        usage["cache_creation_input_tokens"] = json!(value);
+    }
     Ok(json!({
         "provider": provider,
         "text": text_parts.join(""),
@@ -376,7 +396,7 @@ pub fn parse_provider_response(provider: &str, result: &Value) -> Result<Value, 
         "tool_calls": tool_calls,
         "stop_reason": stop_reason,
         "raw_stop_reason": raw_stop,
-        "usage": { "input_tokens": input_tokens, "output_tokens": output_tokens }
+        "usage": usage
     }))
 }
 

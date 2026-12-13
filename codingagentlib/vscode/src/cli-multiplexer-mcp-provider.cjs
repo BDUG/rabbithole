@@ -63,7 +63,7 @@ class CliMultiplexerMcpProvider {
           .flatMap(message => [message.senderTitle, message.senderAgentName, message.text]);
         const comments = task.comments.flatMap(comment => [comment.senderTitle, comment.senderAgentName, comment.text]);
         return [task.title, task.goal, task.status, task.lastMessage, owner(task), ...(task.labels || []), ...inboxText, ...comments]
-          .join('\n').toLocaleLowerCase().includes(input.query);
+          .join('\n').normalize('NFKC').toLocaleLowerCase().includes(input.query);
       });
       return {
         format: 'rabbithole/task-board-list/v1', boardRevision,

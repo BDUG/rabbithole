@@ -13,7 +13,18 @@
  function post(command,extra={}){api.postMessage({command,...extra});}
  function beginBrowserSave(form,button,validation,command,payload){if(pendingBrowserSave)return false;pendingBrowserSave={form,button,validation,buttonText:button.textContent,controls:[...form.querySelectorAll('input,textarea,select,button')].map(control=>[control,control.disabled])};for(const [control]of pendingBrowserSave.controls)control.disabled=true;button.textContent='Saving…';button.setAttribute('aria-busy','true');validation.textContent='Saving…';validation.classList?.remove('is-error');post(command,payload);return true;}
  function settleBrowserSave(errorText=''){if(!pendingBrowserSave)return;const pending=pendingBrowserSave;pendingBrowserSave=null;if(!errorText)return;for(const [control,disabled]of pending.controls)if(control.isConnected)control.disabled=disabled;if(pending.button.isConnected){pending.button.textContent=pending.buttonText;pending.button.removeAttribute('aria-busy');}pending.validation.textContent=errorText;pending.validation.classList?.add('is-error');pending.validation.tabIndex=-1;pending.validation.focus({preventScroll:true});}
- function settleMultiAgentSave(errorText=''){if(!pendingMultiAgentSave)return;const pending=pendingMultiAgentSave;pendingMultiAgentSave=null;if(errorText){for(const [control,disabled]of pending.controls)if(control.isConnected)control.disabled=disabled;if(pending.button.isConnected){pending.button.textContent=pending.buttonText;pending.button.removeAttribute('aria-busy');}const status=$('ma-save-status');if(status){status.hidden=false;status.textContent=errorText;status.classList.add('is-error');status.tabIndex=-1;status.focus({preventScroll:true});}return;}pending.drawer.hidden=true;$('multi-agent-btn')?.focus?.({preventScroll:true});}
+ function settleMultiAgentSave(errorText=''){
+  if(!pendingMultiAgentSave)return;
+  const pending=pendingMultiAgentSave;pendingMultiAgentSave=null;
+  for(const [control,disabled]of pending.controls)if(control.isConnected)control.disabled=disabled;
+  if(pending.button.isConnected){pending.button.textContent=pending.buttonText;pending.button.removeAttribute('aria-busy');}
+  if(errorText){
+   const status=$('ma-save-status');
+   if(status){status.hidden=false;status.textContent=errorText;status.classList.add('is-error');status.tabIndex=-1;status.focus({preventScroll:true});}
+   return;
+  }
+  pending.drawer.hidden=true;$('multi-agent-btn')?.focus?.({preventScroll:true});
+ }
  function settleSnapshotCreate(){if(!pendingSnapshotCreate)return;pendingSnapshotCreate=false;const button=$('create-snapshot');if(button){button.textContent=button.dataset.originalText||'+ New snapshot';delete button.dataset.originalText;button.removeAttribute('aria-busy');button.disabled=running||preparing;}}
  function settleResourceToggle(){if(!pendingResourceToggle)return;const list=$('browser-list'),restoreFocus=!!list?.contains(document.activeElement),key=document.activeElement?.dataset?.resourceToggleKey||pendingResourceToggle.key;pendingResourceToggle=null;renderBrowser();if(restoreFocus){const target=[...document.querySelectorAll('[data-resource-toggle]')].find(button=>button.dataset.resourceToggleKey===key);(target||$('browser-filter'))?.focus({preventScroll:true});}}
  function setLocalStatusError(message){const status=$('status');if(!status)return;status.textContent=message;status.dataset.localErrorText=message;delete status.dataset.failureText;status.classList?.remove('is-actionable');status.classList?.add('has-error');}
@@ -210,30 +221,192 @@
   post('run',{goal,resume,session,providerId:$('provider-select')?.value||'default',edits:!!$('edits').checked,commands:!!$('commands').checked,multiAgent:!!$('multi-agent')?.checked,webResponseReview:!!$('web-response-review')?.checked});
  }
 
+ function focusPodTitle(id){const input=[...document.querySelectorAll('#ma-limits input[type="text"]')].find(item=>item.getAttribute('aria-label')==='Pod name '+id);input?.focus();input?.select();}
+ function focusRoleTitle(id){const input=[...document.querySelectorAll('#ma-roles input[data-role-id]')].find(item=>item.dataset.roleId===String(id));if(input){input.focus();input.select();}else $('ma-add-btn')?.focus();}
+ function renderMultiAgentBudgets(limits){
+  const budgets=[
+   ['maxConcurrency','Concurrent agents',8,3],
+   ['maxModelCalls','Model turns incl reviews',10000,500],
+   ['maxChildSteps','Total child steps',1000,60],
+  ];
+  for(const [name,label,max,fallback]of budgets){
+   const wrap=document.createElement('label'),input=document.createElement('input'),hint=document.createElement('small');
+   wrap.className='ma-budget';
+   wrap.textContent=label+' ';input.type='number';input.min='1';input.max=String(max);
+   input.value=String(maConfig[name]??fallback);input.setAttribute('aria-label',label);
+   hint.className='session-meta';hint.id=`ma-budget-${name}-hint`;hint.textContent=`Allowed: 1 to ${max}.`;
+   input.setAttribute('aria-describedby',hint.id);
+   input.onchange=()=>{
+    const text=input.value.trim(),parsed=text?Number(text):fallback;
+    const value=Number.isFinite(parsed)?Math.round(parsed):fallback;
+    const bounded=Math.max(1,Math.min(max,value));
+    hint.textContent=String(bounded)!==text
+     ?`Adjusted to ${bounded}. Allowed range: 1 to ${max}.`
+     :`Allowed: 1 to ${max}.`;
+    input.value=String(bounded);maConfig[name]=bounded;
+   };
+   wrap.append(input,hint);limits.append(wrap);
+  }
+ }
+ function renderMultiAgentPods(limits,roleList){
+  maConfig.pods=Array.isArray(maConfig.pods)&&maConfig.pods.length
+   ?maConfig.pods:[{id:'default',title:'Default pod',enabled:true}];
+  const heading=document.createElement('strong');heading.textContent=`Pods (${maConfig.pods.length}/8)`;limits.append(heading);
+  for(const pod of maConfig.pods){
+   const row=document.createElement('span'),title=document.createElement('input');
+   const enabled=document.createElement('input'),remove=document.createElement('button');
+   title.type='text';title.maxLength=80;title.value=pod.title||pod.id;title.setAttribute('aria-label',`Pod name ${pod.id}`);
+   title.oninput=()=>{
+    pod.title=title.value;
+    enabled.setAttribute('aria-label',`Enable pod ${pod.title||pod.id}`);
+    remove.setAttribute('aria-label',`Remove pod ${pod.title||pod.id}`);
+    for(const select of roleList.querySelectorAll('select.pod-selector')){
+     const option=[...select.options].find(item=>item.value===pod.id);
+     if(option)option.textContent=pod.title||pod.id;
+    }
+   };
+   enabled.type='checkbox';enabled.checked=pod.enabled!==false;
+   enabled.setAttribute('aria-label',`Enable pod ${pod.title||pod.id}`);
+   enabled.onchange=()=>{
+    pod.enabled=enabled.checked;
+    for(const control of roleList.querySelectorAll('input[data-role-pod-id]')){
+     if(control.dataset.rolePodId===pod.id)control.disabled=!pod.enabled;
+    }
+    for(const warning of roleList.querySelectorAll('[data-role-pod-status]')){
+     if(warning.dataset.rolePodStatus===pod.id)warning.hidden=pod.enabled;
+    }
+    for(const select of roleList.querySelectorAll('select.pod-selector')){
+     const option=[...select.options].find(item=>item.value===pod.id);
+     if(option)option.disabled=!pod.enabled;
+    }
+   };
+   remove.type='button';remove.className='mini-btn';remove.textContent='×';
+   remove.disabled=maConfig.pods.length<2;
+   remove.title=remove.disabled?'At least one pod is required.':'';
+   remove.setAttribute('aria-label',`Remove pod ${pod.title||pod.id}`);
+   remove.onclick=()=>{
+    const remainingPods=maConfig.pods.filter(item=>item!==pod);
+    const replacement=remainingPods.find(item=>(item.enabled!==false)===(pod.enabled!==false))
+     ||remainingPods[0];
+    const movedRoles=maConfig.roles.filter(role=>role.podId===pod.id);
+    const changesAvailability=(replacement.enabled!==false)!==(pod.enabled!==false);
+    if(movedRoles.length&&changesAvailability){
+     const count=movedRoles.length;
+     const destination=replacement.title||replacement.id;
+     if(!confirm(`Removing this pod will move ${count} role${count===1?'':'s'} to ${destination}, changing whether they are available. Continue?`))return;
+    }
+    maConfig.roles=maConfig.roles.map(role=>role.podId===pod.id?{...role,podId:replacement.id}:role);
+    maConfig.pods=remainingPods;
+    renderMultiAgentConfig();focusPodTitle(replacement.id);
+   };
+   row.append(title,enabled,remove);limits.append(row);
+  }
+  const add=document.createElement('button');add.type='button';add.className='mini-btn';
+  add.textContent='+ Add Pod';add.disabled=maConfig.pods.length>=8;
+  add.title=add.disabled?'The maximum of 8 pods has been reached. Remove a pod before adding another.':'';
+  add.onclick=()=>{
+   let index=maConfig.pods.length+1,id='pod_'+index;
+   while(maConfig.pods.some(pod=>pod.id===id))id='pod_'+(++index);
+   maConfig.pods.push({id,title:'Pod '+index,enabled:true});
+   renderMultiAgentConfig();focusPodTitle(id);
+  };
+  limits.append(add);
+ }
+ function renderMultiAgentRole(role,list){
+  const row=document.createElement('div');row.className='browser-row';
+  const top=document.createElement('div');top.className='wf-insp-row';
+  const roleName=()=>String(role.title||role.id||'Custom role').trim()||'Custom role';
+  const rolePodId=role.podId||maConfig.pods?.[0]?.id||'default';
+  const podEnabled=id=>maConfig.pods?.some(pod=>pod.id===id&&pod.enabled!==false)===true;
+  const enabled=document.createElement('input');enabled.type='checkbox';
+  enabled.dataset.rolePodId=String(rolePodId);enabled.disabled=!podEnabled(rolePodId);
+  enabled.checked=role.enabled!==false;enabled.setAttribute('aria-label',`Enable ${roleName()}`);
+  enabled.onchange=()=>{role.enabled=enabled.checked;};
+
+  const title=document.createElement('input');title.type='text';
+  title.maxLength=80;title.dataset.roleId=String(role.id||'');title.value=role.title||role.id||'';
+  title.placeholder='Role title';title.setAttribute('aria-label',`Role title for ${roleName()}`);
+  title.oninput=()=>{role.title=title.value;updateRoleLabels();};
+  const model=document.createElement('input');model.type='text';model.maxLength=120;model.value=role.model||'';
+  model.placeholder='Model (optional)';model.setAttribute('aria-label',`Model for ${roleName()} (optional)`);
+  model.oninput=()=>{role.model=model.value;};
+
+  const pod=document.createElement('select');pod.className='pod-selector';
+  pod.setAttribute('aria-label',`Pod for ${roleName()}`);
+  for(const item of maConfig.pods||[]){
+   const option=document.createElement('option');option.value=item.id;
+   option.textContent=item.title||item.id;option.disabled=item.enabled===false;pod.append(option);
+  }
+  pod.value=rolePodId;
+  const podStatus=element('span','toggle-state','Unavailable while this role’s pod is disabled.');
+  podStatus.dataset.rolePodStatus=String(rolePodId);podStatus.hidden=podEnabled(rolePodId);
+  pod.onchange=()=>{
+   role.podId=pod.value;enabled.dataset.rolePodId=role.podId;
+   const available=podEnabled(role.podId);enabled.disabled=!available;
+   podStatus.dataset.rolePodStatus=role.podId;podStatus.hidden=available;
+  };
+
+  const remove=document.createElement('button');remove.type='button';remove.className='mini-btn';
+  remove.textContent='×';remove.setAttribute('aria-label',`Remove ${roleName()}`);
+  remove.onclick=()=>{
+   const index=maConfig.roles.indexOf(role),next=maConfig.roles[index+1]||maConfig.roles[index-1];
+   maConfig.roles=maConfig.roles.filter(item=>item!==role);
+   renderMultiAgentConfig();focusRoleTitle(next?.id);
+  };
+  const permissionControls=[];
+  for(const [name,label]of [['allowEdits','Edits'],['allowCommands','Commands']]){
+   const wrapper=document.createElement('label'),input=document.createElement('input');
+   input.type='checkbox';input.checked=role[name]===true;
+   input.setAttribute('aria-label',`${roleName()} ${label}`);
+   input.onchange=()=>{role[name]=input.checked;};
+   wrapper.append(input,document.createTextNode(label));top.append(wrapper);
+   permissionControls.push([input,label]);
+  }
+  const instructions=document.createElement('input');instructions.type='text';
+  instructions.maxLength=1000;instructions.value=role.instructions||'';instructions.placeholder='Role instructions';
+  instructions.setAttribute('aria-label',`Instructions for ${roleName()}`);
+  instructions.oninput=()=>{role.instructions=instructions.value;};
+  function updateRoleLabels(){
+   enabled.setAttribute('aria-label',`Enable ${roleName()}`);
+   title.setAttribute('aria-label',`Role title for ${roleName()}`);
+   model.setAttribute('aria-label',`Model for ${roleName()} (optional)`);
+   pod.setAttribute('aria-label',`Pod for ${roleName()}`);
+   remove.setAttribute('aria-label',`Remove ${roleName()}`);
+   instructions.setAttribute('aria-label',`Instructions for ${roleName()}`);
+   for(const [input,label]of permissionControls)input.setAttribute('aria-label',`${roleName()} ${label}`);
+  }
+  top.prepend(enabled,title,model,pod);top.append(remove);
+  row.append(top,instructions,podStatus);list.append(row);
+ }
+ function renderMultiAgentRoles(list){
+  for(const role of maConfig.roles||[])renderMultiAgentRole(role,list);
+ }
  function renderMultiAgentConfig(){
   const list=$('ma-roles');if(!list)return;
+  const heading=$('multi-agent-drawer')?.querySelector('.sessions-header span');if(heading)heading.textContent='Multi-Agent Group Roles & Pods';
   list.replaceChildren();
-  const limits=$('ma-limits');if(limits){limits.replaceChildren();for(const [name,label,max,fallback] of [['maxConcurrency','Concurrent agents',8,3],['maxModelCalls','Model turns incl reviews',10000,500],['maxChildSteps','Total child steps',1000,60]]){const wrap=document.createElement('label'),input=document.createElement('input');wrap.textContent=label+' ';input.type='number';input.min='1';input.max=String(max);input.value=String(maConfig[name]??fallback);input.setAttribute('aria-label',label);input.onchange=()=>{maConfig[name]=Number(input.value);};wrap.append(input);limits.append(wrap);}}
-  for(const role of maConfig.roles||[]){
-   const row=document.createElement('div');row.className='browser-row';
-   const top=document.createElement('div');top.className='wf-insp-row';
-   const roleName=()=>String(role.title||role.id||'Custom role').trim()||'Custom role';
-   const cb=document.createElement('input');cb.type='checkbox';cb.checked=role.enabled!==false;cb.setAttribute('aria-label',`Enable ${roleName()}`);cb.onchange=()=>{role.enabled=cb.checked;};
-   const titleIn=document.createElement('input');titleIn.type='text';titleIn.value=role.title||role.id||'';titleIn.placeholder='Role title';titleIn.setAttribute('aria-label',`Role title for ${roleName()}`);titleIn.oninput=()=>{role.title=titleIn.value;updateRoleLabels();};
-   const modelIn=document.createElement('input');modelIn.type='text';modelIn.value=role.model||'';modelIn.placeholder='Model (optional)';modelIn.setAttribute('aria-label',`Model for ${roleName()} (optional)`);modelIn.oninput=()=>{role.model=modelIn.value;};
-   const rm=document.createElement('button');rm.type='button';rm.className='mini-btn';rm.textContent='×';rm.setAttribute('aria-label',`Remove ${roleName()}`);rm.onclick=()=>{maConfig.roles=maConfig.roles.filter(r=>r!==role);renderMultiAgentConfig();};
-   const ceilings=[],ceilingInputs=[];for(const [name,label] of [['allowEdits','Edits'],['allowCommands','Commands']]){const wrap=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=role[name]===true;input.setAttribute('aria-label',`${roleName()} ${label}`);input.onchange=()=>{role[name]=input.checked;};wrap.append(input,document.createTextNode(label));ceilings.push(wrap);ceilingInputs.push([input,label]);}
-   top.append(cb,titleIn,modelIn,...ceilings,rm);
-   const instIn=document.createElement('input');instIn.type='text';instIn.value=role.instructions||'';instIn.placeholder='Role instructions';instIn.setAttribute('aria-label',`Instructions for ${roleName()}`);instIn.oninput=()=>{role.instructions=instIn.value;};
-   const updateRoleLabels=()=>{cb.setAttribute('aria-label',`Enable ${roleName()}`);titleIn.setAttribute('aria-label',`Role title for ${roleName()}`);modelIn.setAttribute('aria-label',`Model for ${roleName()} (optional)`);rm.setAttribute('aria-label',`Remove ${roleName()}`);instIn.setAttribute('aria-label',`Instructions for ${roleName()}`);for(const [input,label]of ceilingInputs)input.setAttribute('aria-label',`${roleName()} ${label}`);};
-   row.append(top,instIn);list.append(row);
+  const limits=$('ma-limits');
+  if(limits){limits.replaceChildren();renderMultiAgentBudgets(limits);renderMultiAgentPods(limits,list);}
+  renderMultiAgentRoles(list);
+  const addRole=$('ma-add-btn');
+  const roleCountStatus=$('ma-role-count')||(()=>{
+   const status=document.createElement('p');status.id='ma-role-count';status.className='session-meta';
+   status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+   $('ma-save-status')?.after(status);return status;
+  })();
+  const roleCount=(maConfig.roles||[]).length;
+  const roleCountText=`${roleCount} of 16 roles`;
+  if(roleCountStatus&&roleCountStatus.textContent!==roleCountText)roleCountStatus.textContent=roleCountText;
+  if(addRole){
+   addRole.disabled=roleCount>=16;
+   addRole.title=roleCount>=16?'The maximum of 16 roles has been reached. Remove a role before adding another.':'';
   }
  }
  if($('multi-agent-btn'))$('multi-agent-btn').onclick=()=>{const d=$('multi-agent-drawer');if(!d||!confirmBrowserDrawerExit())return;for(const id of ['sessions-drawer','snapshots-drawer','browser-drawer','reviewer-drawer'])if($(id))$(id).hidden=true;const opening=d.hidden;drawerReturnFocus=opening?$('multi-agent-btn'):null;d.hidden=!opening;if(opening){renderMultiAgentConfig();focusDrawer('multi-agent-drawer');}};
  if($('multi-agent'))$('multi-agent').onchange=()=>{maConfig.enabled=!!$('multi-agent').checked;post('saveMultiAgentConfig',{config:maConfig});};
- if($('ma-add-btn'))$('ma-add-btn').onclick=()=>{maConfig.roles=maConfig.roles||[];maConfig.roles.push({id:'role_'+(maConfig.roles.length+1),title:'Custom Role',enabled:true,model:'',instructions:'Handle assigned subtask.'});renderMultiAgentConfig();};
+ if($('ma-add-btn'))$('ma-add-btn').onclick=()=>{maConfig.roles=maConfig.roles||[];if(maConfig.roles.length>=16)return;let index=maConfig.roles.length+1,id='role_'+index;while(maConfig.roles.some(role=>role.id===id))id='role_'+(++index);const role={id,podId:maConfig.pods?.[0]?.id||'default',title:'Custom Role',enabled:true,model:'',instructions:'Handle assigned subtask.'};maConfig.roles.push(role);renderMultiAgentConfig();focusRoleTitle(role.id);};
  if($('ma-reset-btn'))$('ma-reset-btn').onclick=()=>{post('saveMultiAgentConfig',{config:null});};
- if($('ma-save-btn'))$('ma-save-btn').onclick=()=>{if(pendingMultiAgentSave)return;const drawer=$('multi-agent-drawer'),button=$('ma-save-btn'),status=$('ma-save-status');if(!drawer||!button)return;pendingMultiAgentSave={drawer,button,buttonText:button.textContent,controls:[...drawer.querySelectorAll('input,button')].map(control=>[control,control.disabled])};for(const [control]of pendingMultiAgentSave.controls)control.disabled=true;button.textContent='Saving…';button.setAttribute('aria-busy','true');if(status){status.hidden=false;status.textContent='Saving…';status.classList.remove('is-error');}post('saveMultiAgentConfig',{config:maConfig});};
+ if($('ma-save-btn'))$('ma-save-btn').onclick=()=>{if(pendingMultiAgentSave)return;const drawer=$('multi-agent-drawer'),button=$('ma-save-btn'),status=$('ma-save-status');if(!drawer||!button)return;pendingMultiAgentSave={drawer,button,buttonText:button.textContent,controls:[...new Set([...drawer.querySelectorAll('input,select,button'),$('multi-agent')].filter(Boolean))].map(control=>[control,control.disabled])};for(const [control]of pendingMultiAgentSave.controls)control.disabled=true;button.textContent='Saving…';button.setAttribute('aria-busy','true');if(status){status.hidden=false;status.textContent='Saving…';status.classList.remove('is-error');}post('saveMultiAgentConfig',{config:maConfig});};
 
  $('goal').oninput=()=>{updateInputCount();if(followupSuggestions.length&&followupPreview){followupPreview=false;followupAccepted=false;followupOriginalDraft='';$('status').textContent='Suggested prompt edited. The previous draft is no longer available from this preview.';$('status').classList?.remove('has-error','is-actionable');renderFollowupSuggestions();}saveDraft();updateMenu();};
  const SLASH_ARG_LIST={mcp:['login','logout','status','list','restart'],review:['changes','staged','diagnostics'],snapshots:['create','list'],goal:['--multi-agent','--verify']};
@@ -350,7 +523,7 @@
   const note=document.createElement('p');note.className='session-meta';note.textContent=item?.source==='global'?'Skills are saved in the RabbitHole global library for use across workspaces. Imported instructions are never executed; relevant skills may be included as model context, so review them before saving.':'Skills are saved as workspace SKILL.md files. Imported instructions are never executed; relevant skills may be included as model context, so review them before saving.';
   const actions=document.createElement('div');actions.className='snapshot-actions';
   const save=document.createElement('button');save.type='button';save.className='mini-btn';save.textContent=item?.source==='global'?'Save global changes':'Save workspace skill';save.setAttribute('aria-label',`Save skill ${id.value||'draft'}${item?.source==='global'?' to global library':' to workspace'}`);save.onclick=()=>{syncDraft();const problems=skillDraftProblems();if(problems.length){validation.textContent=problems[0].message;validation.classList.add('is-error');problems[0].field.focus();return;}const global=item?.source==='global';beginBrowserSave(form,save,validation,global?'saveGlobalResource':'saveWorkspaceSkill',global?{category:'skills',id:id.value.trim(),source:item.source,expectedHash:item.expectedHash,description:desc.value,content:content.value}:{id:id.value.trim(),path:item?.path,expectedHash:item?.expectedHash,description:desc.value,content:content.value});};actions.append(save);
-  const exp=document.createElement('button');exp.type='button';exp.className='mini-btn';exp.textContent='Export SKILL.md';exp.onclick=()=>{const markdown=`---\nname: ${JSON.stringify(id.value.trim())}\ndescription: ${JSON.stringify(desc.value)}\n---\n\n${content.value.trim()}\n`;const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown'})),a=document.createElement('a');a.href=url;a.download=(id.value.trim()||'skill')+'.SKILL.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);};actions.append(exp);
+  const exp=document.createElement('button');exp.type='button';exp.className='mini-btn';exp.textContent='Export SKILL.md';exp.onclick=()=>{const markdown=`---\nname: ${JSON.stringify(id.value.trim())}\ndescription: ${JSON.stringify(desc.value)}\n---\n\n${content.value.trim()}\n`;const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown'})),a=document.createElement('a');a.href=url;a.download=(id.value.trim()||'skill')+'.SKILL.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);};actions.append(exp);
   const cancel=document.createElement('button');cancel.type='button';cancel.className='mini-btn';cancel.textContent='Cancel';cancel.onclick=()=>{if(!discardBrowserDraft())return;renderBrowser();};actions.append(cancel);
   function skillDraftProblems(){const markdown=`---\nname: ${JSON.stringify(id.value.trim())}\ndescription: ${JSON.stringify(desc.value)}\n---\n\n${content.value.trim()}\n`,bytes=new TextEncoder().encode(markdown).length;return !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(id.value.trim())?[{field:id,message:'Skill ID must use 1–80 letters, numbers, dots, underscores or hyphens.'}]:!desc.value.trim()||desc.value.length>1000?[{field:desc,message:'Skill description must contain 1–1000 characters.'}]:!content.value.trim()||bytes>65536?[{field:content,message:!content.value.trim()?'Skill instructions must contain text.':'The complete SKILL.md file must stay within 64 KB.'}]:[];}
   const refreshValidation=()=>{const hasDraftInput=!!(id.value.trim()||desc.value.trim()||content.value.trim()),problems=hasDraftInput?skillDraftProblems():[],problem=problems[0];validation.textContent=hasDraftInput?(problem?.message||'Skill draft is ready to save.'):'Enter a skill ID, short description and instructions to enable Save.';validation.classList.toggle('is-error',hasDraftInput&&problems.length>0);for(const field of [id,desc,content]){const invalid=hasDraftInput&&problems.some(item=>item.field===field);field.setAttribute('aria-invalid',String(invalid));if(problem?.field===field)field.setAttribute('aria-describedby',validation.id);else field.removeAttribute('aria-describedby');}save.disabled=!hasDraftInput||problems.length>0;save.setAttribute('aria-label',`Save skill ${id.value||'draft'}`);};
