@@ -3086,7 +3086,7 @@ async function main(argv = process.argv.slice(2)) {
         if (selectsBrowser && !(values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE)) throw Error('Headless browser tools require --global-storage (or RABBITHOLE_GLOBAL_STORAGE) to retain browser flows and screenshots.');
       }
       const ragProfile = values.rag ? await require('./cli-rag.cjs').getRunProfile({ workspace, values }) : null;
-      if (ragProfile && preparedContext.disabledTools.includes('rag_search_' + ragProfile.provider)) throw Error('This RAG search tool is disabled in global RabbitHole resources: ' + ragProfile.provider);
+      if (ragProfile && preparedContext.disabledTools.includes(ragProfile.profile.toolName || ('rag_search_' + ragProfile.provider))) throw Error('This RAG search tool is disabled in global RabbitHole resources: ' + ragProfile.provider);
       let mcpRun = null;
       if (values.mcp.length) {
         if (mode === 'plan') throw Error('MCP connections are unavailable in Plan mode.');
@@ -3207,7 +3207,7 @@ async function main(argv = process.argv.slice(2)) {
         }
       };
       if (ragProfile) {
-        await host.worker.dispatch({ op: 'configure_research', config: { enabled: true, rag: { enabled: true, provider: ragProfile.provider, profiles: { [ragProfile.provider]: ragProfile.profile } } } });
+        await host.worker.dispatch({ op: 'configure_research', config: { enabled: true, rag: { enabled: true, provider: ragProfile.provider, profiles: { [ragProfile.profile.toolName || ragProfile.provider]: ragProfile.profile } } } });
         try { result = await runWithRecoveryReport(); }
         finally { await host.worker.dispatch({ op: 'configure_research', config: { rag: { enabled: false, profiles: {} } } }).catch(() => {}); }
       } else result = await runWithRecoveryReport();

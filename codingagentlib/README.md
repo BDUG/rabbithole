@@ -886,6 +886,15 @@ UI is not necessary when all you want is an HTML assistant with a few editor too
 | Workspace skills and guidance | Python `agent_skills.py` and `agent_instructions.py`; read pinned skill pages and scoped `AGENTS.md` before reuse/editing. |
 | Persistent coding working memory | Python `agent_memory.py`, `agent_memory_manager.py`, `agent_memory_architectures.py`; runtime storage and optional learned embeddings. |
 
+Repository agent profiles can also guide work on an SDK integration. For
+example, when implementing a Python SDK feature, load the repository's
+`sdk-integration-docs` profile as task guidance, then follow its instructions to
+read this HOWTO and the linked Python references, preserve the host/SDK boundary,
+and update the relevant examples and source index. Profiles under
+`.agents/agents/` guide the coding agent; they are distinct from the portable
+Agent Profile documents accepted by the SDK at runtime. A repository profile
+does not grant filesystem, command, or network permissions.
+
 A snapshot is not automatically durable storage. Store leases, pending effects,
 revision guards and permissions remain important on resume. Memories, graph links,
 skills and model summaries are reference material, not executed verification.

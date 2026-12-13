@@ -374,7 +374,7 @@ async function serve({ host, values, workspace, confirmRemoteRun, confirmToolDef
           editorContext,
         };
         const ragProfile = values.rag ? await require('./cli-rag.cjs').getRunProfile({ workspace, values }) : null;
-        if (ragProfile && preparedContext.disabledTools.includes('rag_search_' + ragProfile.provider)) throw Error('This RAG search tool is disabled in global RabbitHole resources: ' + ragProfile.provider);
+        if (ragProfile && preparedContext.disabledTools.includes(ragProfile.profile.toolName || ('rag_search_' + ragProfile.provider))) throw Error('This RAG search tool is disabled in global RabbitHole resources: ' + ragProfile.provider);
         let mcpRun = null, mcpDefinitions = [];
         if (values.mcp?.length) {
           if (currentMode === 'plan') throw Error('MCP connections are unavailable in Plan mode.');
@@ -399,7 +399,7 @@ async function serve({ host, values, workspace, confirmRemoteRun, confirmToolDef
         host.requestTimeoutMs = requestTimeout * 1000;
         const result = ragProfile
           ? await (async () => {
-            await host.worker.dispatch({ op: 'configure_research', config: { enabled: true, rag: { enabled: true, provider: ragProfile.provider, profiles: { [ragProfile.provider]: ragProfile.profile } } } });
+            await host.worker.dispatch({ op: 'configure_research', config: { enabled: true, rag: { enabled: true, provider: ragProfile.provider, profiles: { [ragProfile.profile.toolName || ragProfile.provider]: ragProfile.profile } } } });
             try { return await host.run(options); }
             finally { await host.worker.dispatch({ op: 'configure_research', config: { rag: { enabled: false, profiles: {} } } }).catch(() => {}); }
           })()

@@ -1469,6 +1469,35 @@ fn saved_rag_profile_tools_are_bound_and_discovered_only_when_configured() -> Re
     assert_eq!(visible["ok"], true);
     assert_eq!(visible["result"]["tools"][0]["name"], "rag_search_qdrant");
 
+    let configured_many = agent.dispatch(json!({
+        "op":"configure_research",
+        "config":{"enabled":true,"rag":{"profiles":{
+            "rag_search_qdrant__handbook":{"id":"handbook","name":"Handbook","provider":"qdrant","endpoint":"https://rag.example","collection":"handbook"},
+            "rag_search_qdrant__incidents":{"id":"incidents","name":"Incidents","provider":"qdrant","endpoint":"https://incidents.example","collection":"incidents"}
+        }}}
+    }))?;
+    assert!(configured_many["rag"]["profiles"]["rag_search_qdrant__handbook"].is_object());
+    let aliases = tool(
+        &mut agent,
+        &session,
+        "discover_tools",
+        "rag-visible-multiple",
+        json!({"names":["rag_search_qdrant__handbook","rag_search_qdrant__incidents"]}),
+    )?;
+    let names = aliases["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value["name"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "rag_search_qdrant__handbook",
+            "rag_search_qdrant__incidents"
+        ]
+    );
+
     agent.dispatch(json!({
         "op":"configure_research",
         "config":{"rag":{"profiles":{}}}

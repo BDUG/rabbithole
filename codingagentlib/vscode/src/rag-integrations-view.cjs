@@ -67,6 +67,7 @@ class RagIntegrationsViewProvider {
   <section class="panel config-panel">
     <div class="section-heading"><div><div class="eyebrow">CONNECTION</div><h2 id="provider-title">Provider settings</h2></div><span id="profile-state" class="muted"></span></div>
     <form id="profile-form">
+      <label class="field"><span>Connection name</span><input id="profile-name" name="name" maxlength="120" placeholder="Team knowledge base" autocomplete="off"></label>
       <label class="field"><span>Endpoint</span><input id="endpoint" name="endpoint" type="url" placeholder="https://… or a local service URL" autocomplete="url"></label>
       <div class="field-row"><label class="field"><span>Collection or index</span><input id="collection" name="collection" maxlength="200" placeholder="default"></label><label class="field"><span>Namespace or partition</span><input id="namespace" name="namespace" maxlength="200" placeholder="Optional"></label></div>
       <label class="field"><span>Retrieval API key <small>stored in VS Code SecretStorage</small></span><input id="api-key" name="apiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved key"></label>
@@ -82,7 +83,7 @@ class RagIntegrationsViewProvider {
       <label class="field"><span>Content management API</span><select id="content-mode"><option value="native">Provider REST API</option><option value="gateway">HTTP gateway adapter</option></select></label>
       <p id="content-mode-hint" class="hint">Provider REST calls use the configured endpoint and saved credentials.</p>
       <p id="provider-capability" class="hint"></p>
-      <p class="hint">The native agent uses one active provider at a time. Switching providers saves each provider’s connection profile.</p>
+      <p class="hint">Save multiple named connections for each provider. Activate one connection for generic RAG search; saved connections are also available individually as read-only Agent Resources.</p>
       <div class="form-actions"><button class="secondary" type="submit">Save profile</button><button id="activate-profile" class="primary" type="button">Activate provider</button></div>
     </form>
   </section>

@@ -262,7 +262,7 @@
     $('config-summary').textContent = included ? `${included} non-secret settings are included. Loading the profile does not apply them.` : 'This profile does not include a settings snapshot.';
     $('apply-config').hidden = !included;
     $('remove-config').hidden = !included;
-    $('status').textContent = (sourcePath ? `Loaded from ${sourcePath}` : active ? 'Active in this workspace' : 'Starter profile · save to activate') + (dirty ? ' · unsaved changes' : '');
+    $('status').textContent = (active ? 'Active in this workspace' : (sourcePath ? `Loaded from ${sourcePath} · not active` : 'Starter profile · save or activate')) + (dirty ? ' · unsaved changes' : '');
     $('status').classList.remove('error');
   }
   function collect() {
@@ -322,7 +322,7 @@
     if (!profile) return;
     dirty = true;
     $('status').classList.remove('error');
-    $('status').textContent = (sourcePath ? `Loaded from ${sourcePath}` : active ? 'Active in this workspace' : 'Starter profile') + ' · unsaved changes';
+    $('status').textContent = (active ? 'Active in this workspace' : sourcePath ? `Loaded from ${sourcePath} · not active` : 'Starter profile') + ' · unsaved changes';
   }
   function setStatus(message, error = false) {
     $('status').textContent = message;
@@ -427,6 +427,13 @@
     setStatus('Choose where to save this profile…');
     send('saveProfile', { profile: collect(), saveAs: true });
   });
+  $('activate-profile').addEventListener('click', () => {
+    if (pendingOperation) return;
+    if (!validateAliases()) return;
+    setPendingOperation('activateProfile');
+    setStatus('Activating profile…');
+    send('activateProfile', { profile: collect() });
+  });
   $('add-term').addEventListener('click', () => {
     profile = collect();
     profile.ontology.terms.push({ id: nextRowId(profile.ontology.terms, 'concept'), preferred: '', aliases: [], definition: '' });
@@ -480,7 +487,7 @@
         if (dirty && !confirm('Discard unsaved profile edits and open the AI generated draft?')) return;
         profile = generated.profile; sourcePath = ''; active = false; draftId = generated.id; dirty = true;
         resourceCatalog = message.state.resourceCatalog || resourceCatalog; renderAll();
-        setStatus('AI generated draft · review and save it to activate this profile.');
+        setStatus('AI generated draft · review, then activate it when ready.');
         send('acceptGeneratedProfileDraft', { draftId });
         return;
       }
@@ -493,14 +500,15 @@
       if (message.command === 'captureConfiguration' && message.result?.settings) {
         profile.configuration = { settings: message.result.settings }; dirty = true; renderAll();
         setStatus('Current non-secret settings added to this profile. Save the profile to keep them.');
-      } else if (['saveProfile', 'loadProfile'].includes(message.command) && message.result?.ok) {
+      } else if (['saveProfile', 'loadProfile', 'activateProfile'].includes(message.command) && message.result?.ok) {
         dirty = false;
         draftId = '';
         if (message.result.profile) profile = message.result.profile;
         if (message.result.sourcePath) sourcePath = message.result.sourcePath;
+        active = message.command === 'activateProfile';
         renderAll();
-      } else if (['saveProfile', 'loadProfile'].includes(message.command) && message.result?.cancelled) {
-        setStatus(`${message.command === 'loadProfile' ? 'Load' : 'Save'} canceled. Your profile edits are still open.`);
+      } else if (['saveProfile', 'loadProfile', 'activateProfile'].includes(message.command) && message.result?.cancelled) {
+        setStatus(`${message.command === 'loadProfile' ? 'Load' : message.command === 'activateProfile' ? 'Activation' : 'Save'} canceled. Your profile edits are still open.`);
       } else if (message.command === 'applyConfiguration' && message.result?.applied !== undefined) {
         setStatus(`Applied ${message.result.applied} settings. Permission grants and approval controls were not changed.`);
       } else if (message.command === 'applyConfiguration' && message.result?.cancelled) {

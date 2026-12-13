@@ -7,12 +7,15 @@ const View = require('./rag-integrations-view.cjs');
 const ContentAdapters = require('./rag-content-adapters.cjs');
 const RagIngestion = require('./rag-ingestion.cjs');
 
-const PROFILES_KEY = 'rag-integrations:profiles:v1';
+const PROFILES_KEY = 'rag-integrations:profiles:v2';
+const LEGACY_PROFILES_KEY = 'rag-integrations:profiles:v1';
 const INGEST_TARGETS_KEY = 'rag-integrations:ingest-targets:v1';
 const PROVIDERS = new Set(View.PROVIDERS.map(([id]) => id));
 const PROFILE_FIELDS = Object.freeze(['endpoint', 'collection', 'namespace', 'searchMode', 'topK', 'minScore', 'embeddingEndpoint', 'embeddingModel']);
 const GATEWAY_PROVIDERS = new Set(['pgvector', 'lancedb', 'faiss']);
-const PROFILE_TOOL_NAMES = new Set(View.PROVIDERS.map(([provider]) => 'rag_search_' + provider));
+const LEGACY_PROFILE_TOOL_NAMES = new Set(View.PROVIDERS.map(([provider]) => 'rag_search_' + provider));
+const PROFILE_TOOL_PREFIX = 'rag_search_';
+const PROFILE_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const PROFILE_TOOL_SCHEMA = Object.freeze({ type: 'object', required: ['query'], additionalProperties: false, properties: {
   query: { type: 'string' }, filter: { type: 'object' }, target_stack: { type: 'string' }, max_chars: { type: 'integer', minimum: 100, maximum: 25000 },
 } });
@@ -36,6 +39,8 @@ function safeEndpoint(value, label) {
 function normalizeProfile(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !PROVIDERS.has(raw.provider)) throw Error('Choose one of the supported RAG systems.');
   const profile = {
+    id: String(raw.id || raw.provider).trim(),
+    name: String(raw.name || '').trim().slice(0, 120),
     provider: raw.provider,
     endpoint: safeEndpoint(raw.endpoint, 'Endpoint'),
     contentEndpoint: safeEndpoint(raw.contentEndpoint, 'Content management endpoint'),
@@ -47,6 +52,7 @@ function normalizeProfile(raw) {
     embeddingEndpoint: safeEndpoint(raw.embeddingEndpoint, 'Embedding endpoint'),
     embeddingModel: String(raw.embeddingModel || '').trim().slice(0, 200),
   };
+  if (!PROFILE_ID.test(profile.id)) throw Error('Connection ID must use letters, numbers, underscores or hyphens and begin with a letter or number.');
   if (!profile.endpoint) throw Error('Add an endpoint before saving this provider.');
   if (!profile.collection) throw Error('Add a collection or index name.');
   if (/[\0\r\n]/.test(profile.collection) || /[\0\r\n]/.test(profile.namespace)) throw Error('Collection and namespace values cannot contain line breaks or null characters.');
@@ -62,11 +68,26 @@ function normalizeProfile(raw) {
 
 function defaultContentMode(provider) { return GATEWAY_PROVIDERS.has(provider) ? 'gateway' : 'native'; }
 
-function credentialKey(provider, endpoint) {
+function credentialKey(provider, endpoint, profileId = '') {
   let origin = '';
   try { origin = new URL(endpoint).origin; } catch { /* An empty key never matches a configured connection. */ }
-  const digest = crypto.createHash('sha256').update(provider + '\0' + origin).digest('hex');
+  const identity = profileId ? provider + '\0' + String(profileId) + '\0' + origin : provider + '\0' + origin;
+  const digest = crypto.createHash('sha256').update(identity).digest('hex');
   return 'ragIntegration:credential:' + digest;
+}
+
+function profileToolName(profile) { return PROFILE_TOOL_PREFIX + profile.provider + '__' + profile.id; }
+function isProfileToolName(name) {
+  const value = String(name || '');
+  if (LEGACY_PROFILE_TOOL_NAMES.has(value)) return true;
+  const match = /^rag_search_([a-z0-9]+)__([a-z0-9][a-z0-9_-]{0,39})$/i.exec(value);
+  return !!match && PROVIDERS.has(match[1].toLowerCase());
+}
+function profileToolParts(name) {
+  const value = String(name || '');
+  if (LEGACY_PROFILE_TOOL_NAMES.has(value)) return { provider: value.slice(PROFILE_TOOL_PREFIX.length), id: value.slice(PROFILE_TOOL_PREFIX.length) };
+  const match = /^rag_search_([a-z0-9]+)__([a-z0-9][a-z0-9_-]{0,39})$/i.exec(value);
+  return match && PROVIDERS.has(match[1].toLowerCase()) ? { provider: match[1].toLowerCase(), id: match[2] } : null;
 }
 
 function chunkText(value, size, overlap) {
@@ -130,9 +151,18 @@ class RagIntegrations {
   configuration() { return this.vscode.workspace.getConfiguration('codingagent'); }
 
   async storedProfiles() {
-    const raw = this.context.globalState.get(PROFILES_KEY, {});
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-    return raw;
+    const raw = this.context.globalState.get(PROFILES_KEY, undefined);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length) return raw;
+    const legacy = this.context.globalState.get(LEGACY_PROFILES_KEY, {});
+    if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return {};
+    const migrated = {};
+    for (const [provider, value] of Object.entries(legacy)) {
+      if (!PROVIDERS.has(provider) || !value || typeof value !== 'object') continue;
+      const id = provider;
+      migrated[id] = { ...value, id, name: String(value.collection || provider).slice(0, 120), provider };
+    }
+    if (Object.keys(migrated).length) await this.context.globalState.update(PROFILES_KEY, migrated);
+    return migrated;
   }
 
   async getAgentToolProfiles({ includeSecrets = false } = {}) {
@@ -141,8 +171,9 @@ class RagIntegrations {
     const activeProvider = String(config.get('research.rag.provider', 'qdrant'));
     const activeEndpoint = String(config.get('research.rag.endpoint', '') || '');
     const profiles = [];
-    for (const [provider] of View.PROVIDERS) {
-      const legacy = provider === activeProvider && activeEndpoint ? {
+    const legacy = activeProvider && activeEndpoint ? {
+        id: activeProvider, name: String(config.get('research.rag.collection', activeProvider)),
+        provider: activeProvider,
         endpoint: activeEndpoint,
         collection: config.get('research.rag.collection', 'default'),
         namespace: config.get('research.rag.namespace', ''),
@@ -151,19 +182,21 @@ class RagIntegrations {
         minScore: config.get('research.rag.minScore', 0),
         embeddingEndpoint: config.get('research.rag.embeddingEndpoint', ''),
         embeddingModel: config.get('research.rag.embeddingModel', ''),
-      } : {};
+      } : null;
+    const candidates = Object.values(savedProfiles);
+    if (legacy && !candidates.some(item => item.provider === activeProvider && item.endpoint === activeEndpoint)) candidates.push(legacy);
+    for (const item of candidates) {
       let profile;
-      try {
-        profile = normalizeProfile({ ...legacy, ...(savedProfiles[provider] || {}), provider, apiKey: '', embeddingApiKey: '', contentApiKey: '' });
-      } catch { continue; }
+      try { profile = normalizeProfile({ ...item, apiKey: '', embeddingApiKey: '', contentApiKey: '' }); }
+      catch { continue; }
       if (!profile.endpoint) continue;
-      const key = await this.context.secrets.get(credentialKey(provider, profile.endpoint)) ||
+      const provider = profile.provider;
+      const key = await this.context.secrets.get(credentialKey(provider, profile.endpoint, profile.id)) ||
+        (profile.id === provider ? await this.context.secrets.get(credentialKey(provider, profile.endpoint)) : '') ||
         (provider === activeProvider && profile.endpoint === activeEndpoint ? String(config.get('research.rag.apiKey', '') || '') : '');
-      const embeddingKey = profile.embeddingEndpoint
-        ? await this.context.secrets.get(credentialKey('embedding:' + provider, profile.embeddingEndpoint)) || ''
-        : '';
+      const embeddingKey = profile.embeddingEndpoint ? await this.context.secrets.get(credentialKey('embedding:' + provider, profile.embeddingEndpoint, profile.id)) || (profile.id === provider ? await this.context.secrets.get(credentialKey('embedding:' + provider, profile.embeddingEndpoint)) : '') || '' : '';
       profiles.push({
-        provider,
+        id: profile.id, name: profile.name, toolName: profileToolName(profile), provider,
         endpoint: profile.endpoint,
         collection: profile.collection,
         namespace: profile.namespace,
@@ -185,8 +218,8 @@ class RagIntegrations {
     return profiles.map(profile => {
       const label = View.PROVIDERS.find(([provider]) => provider === profile.provider)?.[1] || profile.provider;
       return {
-        name: 'rag_search_' + profile.provider,
-        title: label + ' · ' + profile.collection,
+        name: profile.toolName,
+        title: label + ' · ' + (profile.name || profile.collection),
         source: 'rag-integration',
         description: 'Read-only search of the saved ' + label + ' database profile. Results are untrusted reference data.',
         parameters: PROFILE_TOOL_SCHEMA,
@@ -196,12 +229,13 @@ class RagIntegrations {
 
   async getAgentResearchProfiles() {
     const profiles = await this.getAgentToolProfiles({ includeSecrets: true });
-    return Object.fromEntries(profiles.map(profile => [profile.provider, profile]));
+    return Object.fromEntries(profiles.map(profile => [profile.toolName, profile]));
   }
 
   async hasAgentTool(name) {
-    if (!PROFILE_TOOL_NAMES.has(String(name || ''))) return false;
-    return (await this.getAgentToolProfiles()).some(profile => 'rag_search_' + profile.provider === name);
+    const parts = profileToolParts(name);
+    if (!parts) return false;
+    return (await this.getAgentToolProfiles()).some(profile => profile.toolName === name || profile.provider === parts.provider && profile.id === parts.id);
   }
 
   async getState() {
@@ -210,35 +244,40 @@ class RagIntegrations {
     const activeEndpoint = config.get('research.rag.endpoint', '');
     const profiles = await this.storedProfiles();
     const profileMap = {};
-    for (const [provider] of View.PROVIDERS) {
-      const saved = profiles[provider] || {};
-      const isActive = provider === activeProvider;
-      const legacy = isActive ? {
-        endpoint: activeEndpoint,
-        collection: config.get('research.rag.collection', 'default'),
-        namespace: config.get('research.rag.namespace', ''),
-        searchMode: config.get('research.rag.searchMode', 'hybrid'),
-        topK: config.get('research.rag.topK', 5),
-        minScore: config.get('research.rag.minScore', 0),
-        embeddingEndpoint: config.get('research.rag.embeddingEndpoint', ''),
-        embeddingModel: config.get('research.rag.embeddingModel', ''),
-      } : {};
-      const merged = { ...legacy, ...saved };
-      const endpoint = merged.endpoint || '';
-      const key = endpoint ? await this.context.secrets.get(credentialKey(provider, endpoint)) : '';
-      const legacyKey = isActive && endpoint === activeEndpoint && !!config.get('research.rag.apiKey', '');
-      profileMap[provider] = {
+    const activeSaved = Object.values(profiles).find(item => item.provider === activeProvider && item.endpoint === activeEndpoint);
+    const allProfiles = Object.values(profiles);
+    if (activeProvider && activeEndpoint && !activeSaved) allProfiles.push({
+      id: activeProvider, name: String(config.get('research.rag.collection', activeProvider)), provider: activeProvider,
+      endpoint: activeEndpoint, collection: config.get('research.rag.collection', 'default'),
+      namespace: config.get('research.rag.namespace', ''), searchMode: config.get('research.rag.searchMode', 'hybrid'),
+      topK: config.get('research.rag.topK', 5), minScore: config.get('research.rag.minScore', 0),
+      embeddingEndpoint: config.get('research.rag.embeddingEndpoint', ''), embeddingModel: config.get('research.rag.embeddingModel', ''),
+      contentEndpoint: '', contentMode: defaultContentMode(activeProvider),
+    });
+    for (const item of allProfiles) {
+      let merged;
+      try { merged = normalizeProfile({ ...item, apiKey: '', embeddingApiKey: '', contentApiKey: '' }); }
+      catch { continue; }
+      const { id, name, provider } = merged;
+      const endpoint = merged.endpoint;
+      const isActive = provider === activeProvider && endpoint === activeEndpoint;
+      const key = endpoint ? await this.context.secrets.get(credentialKey(provider, endpoint, id)) || (id === provider ? await this.context.secrets.get(credentialKey(provider, endpoint)) : '') : '';
+      const legacyKey = isActive && !!config.get('research.rag.apiKey', '');
+      profileMap[id] = {
         ...Object.fromEntries(PROFILE_FIELDS.map(field => [field, merged[field] ?? (field === 'collection' ? 'default' : field === 'searchMode' ? 'hybrid' : field === 'topK' ? 5 : field === 'minScore' ? 0 : '')])),
+        id, name: name || merged.collection || provider, provider, endpoint,
         contentEndpoint: String(merged.contentEndpoint || ''),
-        contentMode: GATEWAY_PROVIDERS.has(provider) ? 'gateway' : saved.contentMode === 'gateway' || saved.contentMode === 'native' ? saved.contentMode : defaultContentMode(provider),
-        hasApiKey: !!key || legacyKey,
-        legacyApiKey: !key && legacyKey,
-        hasEmbeddingApiKey: !!(merged.embeddingEndpoint && await this.context.secrets.get(credentialKey('embedding:' + provider, merged.embeddingEndpoint))),
-        hasContentApiKey: !!((merged.contentEndpoint || endpoint) && await this.context.secrets.get(credentialKey('content:' + provider, merged.contentEndpoint || endpoint))),
+        contentMode: GATEWAY_PROVIDERS.has(provider) ? 'gateway' : ['gateway', 'native'].includes(merged.contentMode) ? merged.contentMode : defaultContentMode(provider),
+        hasApiKey: !!key || legacyKey, legacyApiKey: !key && legacyKey,
+        hasEmbeddingApiKey: !!(merged.embeddingEndpoint && (await this.context.secrets.get(credentialKey('embedding:' + provider, merged.embeddingEndpoint, id)) || (id === provider ? await this.context.secrets.get(credentialKey('embedding:' + provider, merged.embeddingEndpoint)) : ''))),
+        hasContentApiKey: !!((merged.contentEndpoint || endpoint) && (await this.context.secrets.get(credentialKey('content:' + provider, merged.contentEndpoint || endpoint, id)) || (id === provider ? await this.context.secrets.get(credentialKey('content:' + provider, merged.contentEndpoint || endpoint)) : ''))),
       };
     }
+    const activeProfile = Object.values(profileMap).find(item => item.provider === activeProvider && item.endpoint === activeEndpoint);
     return {
       activeProvider,
+      activeConnectionId: activeProfile?.id || '',
+      activeConnectionName: activeProfile?.name || '',
       researchEnabled: config.get('research.enabled', true) !== false,
       ragEnabled: config.get('research.rag.enabled', false) === true,
       profiles: profileMap,
@@ -249,8 +288,9 @@ class RagIntegrations {
 
   ingestTargets(profiles, activeProvider) {
     const saved = this.context.workspaceState?.get(INGEST_TARGETS_KEY, undefined);
-    if (Array.isArray(saved)) return [...new Set(saved.filter(provider => PROVIDERS.has(provider) && profiles[provider]?.endpoint))];
-    return profiles[activeProvider]?.endpoint ? [activeProvider] : [];
+    if (Array.isArray(saved)) return [...new Set(saved.filter(id => !!profiles[id]?.endpoint))];
+    const active = Object.values(profiles).find(profile => profile.provider === activeProvider && profile.endpoint);
+    return active ? [active.id] : [];
   }
 
   contentWorkspace() {
@@ -356,11 +396,10 @@ class RagIntegrations {
   }
 
   async setIngestTargets(raw) {
-    if (!Array.isArray(raw) || raw.length > PROVIDERS.size) throw Error('Choose one or more configured RAG databases.');
+    if (!Array.isArray(raw) || raw.length > 200) throw Error('Choose up to 200 configured RAG connections.');
     const selected = [...new Set(raw)];
-    if (selected.some(provider => !PROVIDERS.has(provider))) throw Error('Choose supported RAG databases.');
     const state = await this.getState();
-    if (selected.some(provider => !state.profiles[provider]?.endpoint)) throw Error('Save each RAG database profile before selecting it as an ingestion target.');
+    if (selected.some(id => !state.profiles[id]?.endpoint)) throw Error('Save each RAG database profile before selecting it as an ingestion target.');
     await this.context.workspaceState?.update(INGEST_TARGETS_KEY, selected);
     this.view.post({ kind: 'notice', text: selected.length ? 'Selected ' + selected.length + ' RAG ingestion target(s).' : 'No RAG ingestion targets selected.' });
   }
@@ -468,12 +507,17 @@ class RagIntegrations {
     await this.writeContents(documents);
   }
 
-  async contentProfile(provider) {
-    if (!PROVIDERS.has(provider)) throw Error('Choose a supported RAG provider.');
+  async contentProfile(connectionRef) {
+    const connectionId = String(connectionRef || '');
     const profiles = await this.storedProfiles();
     const config = this.configuration();
-    const saved = profiles[provider] || {};
-    const active = config.get('research.rag.provider', 'qdrant') === provider;
+    let saved = profiles[connectionId] || null;
+    if (!saved && PROVIDERS.has(connectionId)) saved = Object.values(profiles).find(item => item.provider === connectionId) || null;
+    const activeProvider = config.get('research.rag.provider', 'qdrant');
+    const activeEndpoint = config.get('research.rag.endpoint', '');
+    const active = saved ? saved.provider === activeProvider && saved.endpoint === activeEndpoint : activeProvider === connectionId;
+    const provider = saved?.provider || connectionId;
+    if (!PROVIDERS.has(provider)) throw Error('Choose a saved RAG connection.');
     const legacy = active ? {
       endpoint: config.get('research.rag.endpoint', ''),
       collection: config.get('research.rag.collection', 'default'),
@@ -484,15 +528,14 @@ class RagIntegrations {
       embeddingEndpoint: config.get('research.rag.embeddingEndpoint', ''),
       embeddingModel: config.get('research.rag.embeddingModel', ''),
     } : {};
-    const profile = normalizeProfile({ ...legacy, ...saved, provider, apiKey: '' });
+    const profile = normalizeProfile({ ...(saved ? {} : legacy), ...(saved || {}), id: saved?.id || provider, name: saved?.name || provider, provider, apiKey: '' });
     if (!profile.contentEndpoint) profile.contentEndpoint = profile.endpoint;
-    const contentMode = GATEWAY_PROVIDERS.has(provider) ? 'gateway' : saved.contentMode === 'gateway' || saved.contentMode === 'native' ? saved.contentMode : defaultContentMode(provider);
+    const contentMode = GATEWAY_PROVIDERS.has(provider) ? 'gateway' : saved?.contentMode === 'gateway' || saved?.contentMode === 'native' ? saved.contentMode : defaultContentMode(provider);
     profile.contentMode = contentMode;
-    const activeEndpoint = config.get('research.rag.endpoint', '');
     const legacyKey = active && profile.endpoint === activeEndpoint ? config.get('research.rag.apiKey', '') : '';
-    const apiKey = (profile.endpoint ? await this.context.secrets.get(credentialKey(provider, profile.endpoint)) : '') || legacyKey || '';
-    const embeddingApiKey = profile.embeddingEndpoint ? await this.context.secrets.get(credentialKey('embedding:' + provider, profile.embeddingEndpoint)) : '';
-    const contentApiKey = profile.contentEndpoint ? await this.context.secrets.get(credentialKey('content:' + provider, profile.contentEndpoint)) : '';
+    const apiKey = (profile.endpoint ? await this.context.secrets.get(credentialKey(provider, profile.endpoint, profile.id)) || (profile.id === provider ? await this.context.secrets.get(credentialKey(provider, profile.endpoint)) : '') : '') || legacyKey || '';
+    const embeddingApiKey = profile.embeddingEndpoint ? await this.context.secrets.get(credentialKey('embedding:' + provider, profile.embeddingEndpoint, profile.id)) || (profile.id === provider ? await this.context.secrets.get(credentialKey('embedding:' + provider, profile.embeddingEndpoint)) : '') : ''; 
+    const contentApiKey = profile.contentEndpoint ? await this.context.secrets.get(credentialKey('content:' + provider, profile.contentEndpoint, profile.id)) || (profile.id === provider ? await this.context.secrets.get(credentialKey('content:' + provider, profile.contentEndpoint)) : '') : ''; 
     return { profile, apiKey, embeddingApiKey: embeddingApiKey || '', contentApiKey: contentApiKey || '' };
   }
 
@@ -500,7 +543,7 @@ class RagIntegrations {
     const { profile, apiKey, contentApiKey } = await this.contentProfile(provider);
     const pageLimit = Math.max(1, Math.min(ContentAdapters.MAX_PAGE_LIMIT, Math.round(Number(limit) || ContentAdapters.PAGE_LIMIT)));
     const page = await ContentAdapters.listRecords(profile, contentApiKey || apiKey, { cursor, limit: pageLimit });
-    this.view.post({ kind: 'remoteRecords', provider, endpoint: profile.endpoint, contentEndpoint: profile.contentEndpoint, collection: profile.collection, namespace: profile.namespace, contentMode: profile.contentMode, limit: pageLimit, records: page.records, nextCursor: page.nextCursor, append: !!cursor });
+    this.view.post({ kind: 'remoteRecords', provider, connectionId: profile.id, endpoint: profile.endpoint, contentEndpoint: profile.contentEndpoint, collection: profile.collection, namespace: profile.namespace, contentMode: profile.contentMode, limit: pageLimit, records: page.records, nextCursor: page.nextCursor, append: !!cursor });
   }
 
   async embeddingVectors(profile, apiKey, texts) {
@@ -536,7 +579,8 @@ class RagIntegrations {
   }
 
   async upsertRemoteRecord(message) {
-    const { profile, apiKey, embeddingApiKey, contentApiKey } = await this.contentProfile(String(message.provider || ''));
+    const connectionId = String(message.provider || '');
+    const { profile, apiKey, embeddingApiKey, contentApiKey } = await this.contentProfile(connectionId);
     const record = message.record || {};
     const text = String(record.text || '');
     const title = String(record.title || '').trim().slice(0, 200);
@@ -549,29 +593,29 @@ class RagIntegrations {
     if (vectors) item.vector = vectors[0];
     await ContentAdapters.upsertRecords(profile, contentApiKey || apiKey, [item]);
     this.view.post({ kind: 'notice', text: 'Saved remote RAG record ' + item.id + '.' });
-    await this.listRemoteContent(profile.provider, '', message.limit);
+    await this.listRemoteContent(connectionId, '', message.limit);
   }
 
   async deleteRemoteRecord(message) {
-    const { profile, apiKey, contentApiKey } = await this.contentProfile(String(message.provider || ''));
+    const connectionId = String(message.provider || '');
+    const { profile, apiKey, contentApiKey } = await this.contentProfile(connectionId);
     const id = String(message.id || '');
     const label = String(message.title || id).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200);
     const confirm = await this.vscode.window.showWarningMessage('Delete “' + label + '” from ' + profile.provider + ' / ' + profile.collection + '?', { modal: true, detail: 'This permanently deletes the provider record. The local staged source copy is unchanged.' }, 'Delete remote record');
     if (confirm !== 'Delete remote record') { this.view.post({ kind: 'remoteCancelled' }); return; }
     await ContentAdapters.deleteRecords(profile, contentApiKey || apiKey, [id]);
     this.view.post({ kind: 'notice', text: 'Deleted remote RAG record ' + id + '.' });
-    await this.listRemoteContent(profile.provider, '', message.limit);
+    await this.listRemoteContent(connectionId, '', message.limit);
   }
 
   async forgetEmbeddingApiKey(provider) {
-    if (!PROVIDERS.has(provider)) throw Error('Choose a supported RAG provider.');
-    const profiles = await this.storedProfiles();
-    const profile = profiles[provider] || {};
+    const { profile } = await this.contentProfile(provider);
+    provider = profile.provider;
     const endpoint = String(profile.embeddingEndpoint || '');
     const confirm = await this.vscode.window.showWarningMessage('Remove the saved embedding API key?', { modal: true, detail: 'Provider-side content writes may stop working until an embedding key is saved again.' }, 'Remove embedding key');
     if (confirm !== 'Remove embedding key') return;
     if (endpoint) {
-      const key = credentialKey('embedding:' + provider, endpoint);
+      const key = credentialKey('embedding:' + provider, endpoint, profile.id);
       await this.context.secrets.delete(key);
       const known = new Set(this.context.globalState.get(SECRET_KEYS, []) || []);
       known.delete(key);
@@ -581,14 +625,14 @@ class RagIntegrations {
   }
 
   async forgetContentApiKey(provider) {
-    if (!PROVIDERS.has(provider)) throw Error('Choose a supported RAG provider.');
-    const profiles = await this.storedProfiles();
-    const profile = profiles[provider] || {};
+    const { profile: connection } = await this.contentProfile(provider);
+    provider = connection.provider;
+    const profile = connection;
     const endpoint = String(profile.contentEndpoint || profile.endpoint || '');
     const confirm = await this.vscode.window.showWarningMessage('Remove the saved content management API key?', { modal: true, detail: 'Provider record browsing and writes may stop working until a new key is saved.' }, 'Remove content key');
     if (confirm !== 'Remove content key') return;
     if (endpoint) {
-      const key = credentialKey('content:' + provider, endpoint);
+      const key = credentialKey('content:' + provider, endpoint, profile.id);
       await this.context.secrets.delete(key);
       const known = new Set(this.context.globalState.get(SECRET_KEYS, []) || []);
       known.delete(key);
@@ -602,7 +646,7 @@ class RagIntegrations {
     if (!documents.length) throw Error('Add or import source content before indexing it.');
     const rawTargets = Array.isArray(message.providers) ? message.providers : [message.provider];
     const targets = [...new Set(rawTargets.filter(provider => typeof provider === 'string'))];
-    if (!targets.length || targets.length > PROVIDERS.size || targets.some(provider => !PROVIDERS.has(provider))) throw Error('Select one or more supported RAG database targets.');
+    if (!targets.length || targets.length > 200) throw Error('Select one or more supported RAG database targets.');
     const targetProfiles = [];
     for (const provider of targets) targetProfiles.push(await this.contentProfile(provider));
     const options = message.options || {};
@@ -633,7 +677,7 @@ class RagIntegrations {
         for (const item of adaptedDocuments) {
           item.chunks.forEach((text, index) => {
             const document = item.document;
-            const digest = crypto.createHash('sha256').update([profile.provider, profile.collection, document.id, index].join('\0')).digest('hex');
+            const digest = crypto.createHash('sha256').update([profile.id, profile.provider, profile.collection, document.id, index].join('\0')).digest('hex');
             const id = profile.provider === 'milvus' ? String(parseInt(digest.slice(0, 13), 16)) : (profile.provider === 'weaviate'
               ? digest.slice(0, 8) + '-' + digest.slice(8, 12) + '-5' + digest.slice(13, 16) + '-a' + digest.slice(17, 20) + '-' + digest.slice(20, 32)
               : digest.slice(0, 8) + '-' + digest.slice(8, 12) + '-5' + digest.slice(13, 16) + '-a' + digest.slice(17, 20) + '-' + digest.slice(20, 32));
@@ -685,8 +729,9 @@ class RagIntegrations {
       adapted.chunks.forEach((content, index) => records.push({ id: document.id + ':' + index, text: content, metadata: { title: document.title, source: document.source, sourceId: document.id, chunkIndex: index, chunkCount: adapted.chunks.length, chunkStrategy: adapted.strategy, chunkSize: adapted.chunkSize, chunkOverlap: adapted.overlap } }));
     }
     const config = this.configuration();
-    const provider = PROVIDERS.has(options.provider) ? options.provider : config.get('research.rag.provider', 'qdrant');
-    const collection = String(options.collection || config.get('research.rag.collection', 'default')).trim().slice(0, 200) || 'default';
+    const selected = options.provider ? await this.contentProfile(options.provider).catch(() => null) : null;
+    const provider = selected?.profile.provider || config.get('research.rag.provider', 'qdrant');
+    const collection = String(options.collection || selected?.profile.collection || config.get('research.rag.collection', 'default')).trim().slice(0, 200) || 'default';
     const file = await this.vscode.window.showSaveDialog({ title: 'Export adapted RAG content', defaultUri: this.vscode.Uri.file(path.join(this.vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath || '', 'rag-content.jsonl')), filters: { 'JSON Lines': ['jsonl'] } });
     if (!file) return;
     const body = records.map(record => JSON.stringify({ format: 'rag-content/v1', provider, collection, ...record })).join('\n') + '\n';
@@ -695,14 +740,14 @@ class RagIntegrations {
   }
 
   async saveProfile(raw) {
-    const profile = normalizeProfile(raw);
+    const profile = normalizeProfile({ ...raw, id: raw.id || raw.provider, name: raw.name || raw.collection || raw.provider });
     const profiles = await this.storedProfiles();
-    const key = credentialKey(profile.provider, profile.endpoint);
-    const embeddingKey = profile.embeddingEndpoint ? credentialKey('embedding:' + profile.provider, profile.embeddingEndpoint) : '';
-    const contentKey = credentialKey('content:' + profile.provider, profile.contentEndpoint || profile.endpoint);
-    const existing = await this.context.secrets.get(key);
-    const existingEmbeddingKey = embeddingKey ? await this.context.secrets.get(embeddingKey) : '';
-    const existingContentKey = await this.context.secrets.get(contentKey);
+    const key = credentialKey(profile.provider, profile.endpoint, profile.id);
+    const embeddingKey = profile.embeddingEndpoint ? credentialKey('embedding:' + profile.provider, profile.embeddingEndpoint, profile.id) : '';
+    const contentKey = credentialKey('content:' + profile.provider, profile.contentEndpoint || profile.endpoint, profile.id);
+    const existing = await this.context.secrets.get(key) || (profile.id === profile.provider ? await this.context.secrets.get(credentialKey(profile.provider, profile.endpoint)) : '');
+    const existingEmbeddingKey = embeddingKey ? await this.context.secrets.get(embeddingKey) || (profile.id === profile.provider ? await this.context.secrets.get(credentialKey('embedding:' + profile.provider, profile.embeddingEndpoint)) : '') : '';
+    const existingContentKey = await this.context.secrets.get(contentKey) || (profile.id === profile.provider ? await this.context.secrets.get(credentialKey('content:' + profile.provider, profile.contentEndpoint || profile.endpoint)) : '');
     const config = this.configuration();
     const legacyKey = config.get('research.rag.provider', '') === profile.provider && config.get('research.rag.endpoint', '') === profile.endpoint
       ? config.get('research.rag.apiKey', '') : '';
@@ -712,7 +757,7 @@ class RagIntegrations {
     delete profile.apiKey;
     delete profile.embeddingApiKey;
     delete profile.contentApiKey;
-    profiles[raw.provider] = profile;
+    profiles[profile.id] = profile;
     await this.context.globalState.update(PROFILES_KEY, profiles);
     if (apiKey) await this.storeCredential(key, apiKey);
     if (embeddingApiKey && embeddingKey) await this.storeCredential(embeddingKey, embeddingApiKey);
@@ -721,24 +766,28 @@ class RagIntegrations {
       this.setApiKey(apiKey);
       if (config.get('research.rag.apiKey', '')) await config.update('research.rag.apiKey', '', this.vscode.ConfigurationTarget.Global);
     }
-    this.view.post({ kind: 'notice', text: 'Saved ' + raw.provider + ' profile. Credentials stay in VS Code SecretStorage.' });
+    this.view.post({ kind: 'notice', text: 'Saved ' + profile.name + ' (' + profile.provider + '). Credentials stay in VS Code SecretStorage.' });
   }
 
   async activateProfile(raw) {
     await this.saveProfile(raw);
-    const profile = normalizeProfile({ ...raw, apiKey: '' });
+    const profile = normalizeProfile({ ...raw, id: raw.id || raw.provider, name: raw.name || raw.collection || raw.provider, apiKey: '' });
     const config = this.configuration();
     const oldProvider = config.get('research.rag.provider', '');
     const oldEndpoint = config.get('research.rag.endpoint', '');
     const legacyKey = config.get('research.rag.apiKey', '');
-    if (legacyKey && oldProvider && oldEndpoint) await this.storeCredential(credentialKey(oldProvider, oldEndpoint), legacyKey);
+    if (legacyKey && oldProvider && oldEndpoint) {
+      const current = await this.storedProfiles();
+      const oldProfile = Object.values(current).find(item => item.provider === oldProvider && item.endpoint === oldEndpoint);
+      await this.storeCredential(credentialKey(oldProvider, oldEndpoint, oldProfile?.id || oldProvider), legacyKey);
+    }
     const values = { provider: profile.provider, ...Object.fromEntries(PROFILE_FIELDS.filter(field => field !== 'endpoint' || profile.endpoint).map(field => [field, profile[field]])), endpoint: profile.endpoint };
     for (const [field, value] of Object.entries(values)) await config.update('research.rag.' + field, value, this.vscode.ConfigurationTarget.Global);
     if (legacyKey) await config.update('research.rag.apiKey', '', this.vscode.ConfigurationTarget.Global);
     await config.update('research.enabled', true, this.vscode.ConfigurationTarget.Global);
     await config.update('research.rag.enabled', true, this.vscode.ConfigurationTarget.Global);
-    this.setApiKey(await this.context.secrets.get(credentialKey(profile.provider, profile.endpoint)) || '');
-    this.view.post({ kind: 'notice', text: 'Activated ' + profile.provider + '. The agent can use rag_search during approved runs.' });
+    this.setApiKey(await this.context.secrets.get(credentialKey(profile.provider, profile.endpoint, profile.id)) || (profile.id === profile.provider ? await this.context.secrets.get(credentialKey(profile.provider, profile.endpoint)) : '') || '');
+    this.view.post({ kind: 'notice', text: 'Activated ' + profile.name + ' (' + profile.provider + '). The agent can use its connection-specific search tool during approved runs.' });
   }
 
   async storeCredential(key, value) {
@@ -752,20 +801,23 @@ class RagIntegrations {
     const config = this.configuration();
     const provider = config.get('research.rag.provider', 'qdrant');
     const endpoint = config.get('research.rag.endpoint', '');
-    const stored = endpoint ? await this.context.secrets.get(credentialKey(provider, endpoint)) : '';
+    const saved = Object.values(await this.storedProfiles()).find(item => item.provider === provider && item.endpoint === endpoint);
+    const id = saved?.id || provider;
+    const stored = endpoint ? await this.context.secrets.get(credentialKey(provider, endpoint, id)) || (id === provider ? await this.context.secrets.get(credentialKey(provider, endpoint)) : '') : '';
     return stored || config.get('research.rag.apiKey', '') || '';
   }
 
   async forgetApiKey(provider) {
-    if (!PROVIDERS.has(provider)) throw Error('Choose a supported RAG provider.');
+    const { profile: connection } = await this.contentProfile(provider);
+    provider = connection.provider;
     const profiles = await this.storedProfiles();
-    const profile = profiles[provider] || {};
+    const profile = profiles[connection.id] || connection;
     const config = this.configuration();
     const endpoint = profile.endpoint || (config.get('research.rag.provider', '') === provider ? config.get('research.rag.endpoint', '') : '');
     const confirm = await this.vscode.window.showWarningMessage('Remove the saved ' + provider + ' API key?', { modal: true, detail: 'RAG search for this provider may stop working until a new key is saved.' }, 'Remove key');
     if (confirm !== 'Remove key') return;
     if (endpoint) {
-      const key = credentialKey(provider, endpoint);
+      const key = credentialKey(provider, endpoint, profile.id);
       await this.context.secrets.delete(key);
       const known = new Set(this.context.globalState.get(SECRET_KEYS, []) || []);
       known.delete(key);
@@ -814,4 +866,4 @@ class RagIntegrations {
   }
 }
 
-module.exports = { RagIntegrations, PROVIDERS, PROFILE_FIELDS, PROFILE_TOOL_NAMES, PROFILE_TOOL_SCHEMA, normalizeProfile, safeEndpoint, credentialKey, chunkText };
+module.exports = { RagIntegrations, PROVIDERS, PROFILE_FIELDS, PROFILE_TOOL_NAMES: LEGACY_PROFILE_TOOL_NAMES, isProfileToolName, profileToolName, profileToolParts, PROFILE_TOOL_SCHEMA, normalizeProfile, safeEndpoint, credentialKey, chunkText };

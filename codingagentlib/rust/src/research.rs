@@ -129,20 +129,19 @@ pub fn normalize_research_config(config: &Value) -> Result<Value> {
         json!({})
     };
     let raw_profiles = raw_rag["profiles"].as_object().cloned().unwrap_or_default();
-    if raw_profiles.len() > RAG_PROVIDERS.len() {
+    if raw_profiles.len() > 200 {
         return Err("Too many configured RAG database profiles".into());
     }
     let mut profiles = serde_json::Map::new();
     for (profile_provider, profile) in raw_profiles {
-        let provider = profile_provider.trim().to_ascii_lowercase();
+        let profile_key = profile_provider.trim();
+        let provider = profile["provider"]
+            .as_str()
+            .unwrap_or(profile_key)
+            .trim()
+            .to_ascii_lowercase();
         if !RAG_PROVIDERS.contains(&provider.as_str()) || !profile.is_object() {
             return Err(format!("Invalid RAG profile {profile_provider}").into());
-        }
-        if profile["provider"]
-            .as_str()
-            .is_some_and(|value| value.trim().to_ascii_lowercase() != provider)
-        {
-            return Err(format!("RAG profile provider does not match {provider}").into());
         }
         let endpoint = profile["endpoint"].as_str().unwrap_or("").trim();
         if endpoint.is_empty() || endpoint.len() > 2048 {
@@ -190,8 +189,10 @@ pub fn normalize_research_config(config: &Value) -> Result<Value> {
             .take(200)
             .collect::<String>();
         profiles.insert(
-            provider.clone(),
+            profile_key.to_string(),
             json!({
+            "id": profile["id"].as_str().unwrap_or(profile_key),
+            "name": profile["name"].as_str().unwrap_or(profile_key),
             "provider": provider,
             "endpoint": endpoint,
             "collection": collection,

@@ -144,7 +144,9 @@ async function getRunProfile(options) {
   if (state.researchEnabled === false || state.ragEnabled !== true) throw Error('RAG search is disabled. Enable it with `rag tool on` first.');
   const provider = state.activeProvider;
   const current = await instance.integration.getAgentResearchProfiles();
-  const profile = current[provider];
+  const active = Object.values(state.profiles).find(item => item.provider === provider && item.endpoint);
+  const toolName = active ? require('./rag-integrations.cjs').profileToolName(active) : 'rag_search_' + provider;
+  const profile = current[toolName];
   if (!profile) throw Error('The active RAG provider has no saved profile: ' + provider);
   return { provider, profile, summary: publicProfile(profile), ragStorage: instance.root };
 }
@@ -240,7 +242,7 @@ async function run({ args = [], workspace, values = {}, confirm = async () => fa
     }
     if (action === 'activate') {
       const provider = rest[0];
-      if (!provider) throw Error('Usage: rag profiles activate PROVIDER.');
+      if (!provider) throw Error('Usage: rag profiles activate CONNECTION_ID.');
       const existing = await integration.contentProfile(provider);
       if (!await approve('RabbitHole RAG profile activation', safeTarget(existing.profile), 'Activate this provider for future runs?')) throw Error('RAG profile activation was not approved.');
       await integration.activateProfile({ ...existing.profile, apiKey: existing.apiKey, embeddingApiKey: existing.embeddingApiKey, contentApiKey: existing.contentApiKey });
@@ -248,7 +250,7 @@ async function run({ args = [], workspace, values = {}, confirm = async () => fa
     }
     if (action === 'forget-key' || action === 'forget-embedding-key' || action === 'forget-content-key') {
       const provider = rest[0];
-      if (!provider) throw Error('rag profiles ' + action + ' requires PROVIDER.');
+      if (!provider) throw Error('rag profiles ' + action + ' requires CONNECTION_ID.');
       const method = action === 'forget-key' ? 'forgetApiKey' : action === 'forget-embedding-key' ? 'forgetEmbeddingApiKey' : 'forgetContentApiKey';
       await integration[method](provider);
       return { provider, removed: action };
@@ -260,7 +262,7 @@ async function run({ args = [], workspace, values = {}, confirm = async () => fa
     if (!['on', 'off'].includes(action)) throw Error('Use rag tool on|off.');
     const enabled = action === 'on';
     const state = await integration.getState();
-    const profile = state.profiles[state.activeProvider];
+    const profile = Object.values(state.profiles).find(item => item.provider === state.activeProvider && item.endpoint);
     if (enabled && !profile?.endpoint) throw Error('Save and activate a RAG provider profile before enabling rag_search.');
     if (!await approve('RabbitHole RAG search setting', { enabled, ...(enabled ? { provider: state.activeProvider, endpoint: profile.endpoint, collection: profile.collection } : {}) }, 'Update the local RAG search setting?')) throw Error('RAG setting change was not approved.');
     await integration.setToolEnabled(enabled);

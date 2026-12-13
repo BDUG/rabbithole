@@ -2,7 +2,7 @@
   "format": "rabbithole-agent-profile/v1",
   "id": "team-surrealdb",
   "name": "Team SurrealDB Coding Agent",
-  "description": "Coding agent harness configuration; resource IDs refer to the matching bundled resource profile.",
+  "description": "Team coding harness profile; resource IDs refer to the team-coding resource pack.",
   "ontology": {
     "terms": []
   },

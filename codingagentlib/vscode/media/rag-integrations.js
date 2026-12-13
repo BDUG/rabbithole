@@ -29,7 +29,9 @@
 
   function profileForm() {
     return {
-      provider: selected,
+      id: selected.startsWith('new:') ? connectionId($('profile-name').value, selected.slice(4)) : selected,
+      name: $('profile-name').value.trim(),
+      provider: selectedProfile().provider || (selected.startsWith('new:') ? selected.slice(4) : selected),
       endpoint: $('endpoint').value.trim(),
       collection: $('collection').value.trim(),
       namespace: $('namespace').value.trim(),
@@ -46,14 +48,23 @@
     };
   }
 
+  function connectionId(name, provider) {
+    const base = (String(name || provider).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || provider);
+    if (!state?.profiles?.[base] || selected === base) return base;
+    let suffix = 2;
+    while (state.profiles[`${base}-${suffix}`] && selected !== `${base}-${suffix}`) suffix++;
+    return `${base}-${suffix}`.slice(0, 40);
+  }
+
   function remoteKeyFor(value) {
     return [value.provider, value.endpoint, value.contentEndpoint || '', value.collection, value.namespace || '', value.contentMode || 'native'].join('\u0000');
   }
 
   function selectedProfile() { return state?.profiles?.[selected] || {}; }
+  function selectedProvider() { return selectedProfile().provider || (selected.startsWith('new:') ? selected.slice(4) : selected); }
 
   function renderContentApiInfo() {
-    const gatewayOnly = ['pgvector', 'lancedb', 'faiss'].includes(selected);
+    const gatewayOnly = ['pgvector', 'lancedb', 'faiss'].includes(selectedProvider());
     const gatewayMode = $('content-mode').value === 'gateway';
     $('content-mode-hint').textContent = gatewayMode
       ? 'The content endpoint must be a gateway root exposing POST /records/list, /records/upsert and /records/delete with the provider, collection, namespace and JSON records contract. Set a separate content endpoint when retrieval uses a different API.'
@@ -71,20 +82,22 @@
       weaviate: 'Weaviate direct writes use the collection as a class name; a configured server-side vectorizer may create vectors automatically. Namespace is used as the tenant.',
     };
     $('provider-capability').textContent = gatewayMode
-      ? (gatewayOnly ? capabilities[selected] + ' ' : '') + 'Gateway operations receive the configured provider, collection and namespace; the gateway may handle embedding and schema adaptation.'
-      : (capabilities[selected] || '') + (['pinecone', 'weaviate', 'milvus'].includes(selected) ? '' : ' Namespace is not applied by this provider adapter.');
+      ? (gatewayOnly ? capabilities[selectedProvider()] + ' ' : '') + 'Gateway operations receive the configured provider, collection and namespace; the gateway may handle embedding and schema adaptation.'
+      : (capabilities[selectedProvider()] || '') + (['pinecone', 'weaviate', 'milvus'].includes(selectedProvider()) ? '' : ' Namespace is not applied by this provider adapter.');
   }
 
   function currentRemoteKey() {
     const profile = selectedProfile();
-    return remoteKeyFor({ provider: selected, endpoint: profile.endpoint || '', contentEndpoint: profile.contentEndpoint || profile.endpoint || '', collection: profile.collection || 'default', namespace: profile.namespace || '', contentMode: profile.contentMode });
+    return profile.id || remoteKeyFor({ provider: profile.provider || selectedProvider(), endpoint: profile.endpoint || '', contentEndpoint: profile.contentEndpoint || profile.endpoint || '', collection: profile.collection || 'default', namespace: profile.namespace || '', contentMode: profile.contentMode });
   }
 
   function selectProvider(id) {
     selected = id;
     const profile = state?.profiles?.[id] || {};
-    const provider = providers.find(item => item[0] === id);
+    const providerId = profile.provider || (id.startsWith('new:') ? id.slice(4) : id);
+    const provider = providers.find(item => item[0] === providerId);
     $('provider-title').textContent = provider ? provider[1] : 'Provider settings';
+    $('profile-name').value = profile.name || '';
     $('endpoint').value = profile.endpoint || '';
     $('collection').value = profile.collection || 'default';
     $('namespace').value = profile.namespace || '';
@@ -100,7 +113,7 @@
     $('content-endpoint').value = profile.contentEndpoint || '';
     $('content-api-key').value = '';
     $('content-api-key').placeholder = profile.hasContentApiKey ? 'Saved securely · leave blank to keep' : 'Optional · leave blank to use database key';
-    const gatewayOnly = ['pgvector', 'lancedb', 'faiss'].includes(id);
+    const gatewayOnly = ['pgvector', 'lancedb', 'faiss'].includes(providerId);
     $('content-mode').querySelector('option[value="native"]').disabled = gatewayOnly;
     $('content-mode').value = gatewayOnly ? 'gateway' : profile.contentMode || 'native';
     $('profile-state').textContent = profile.endpoint ? (profile.legacyApiKey ? 'Legacy key' : profile.hasApiKey ? 'Saved · key stored' : 'Saved') : 'Not configured';
@@ -109,9 +122,9 @@
     $('forget-content-api-key').hidden = !profile.hasContentApiKey;
     $('activate-profile').disabled = !profile.endpoint && !profileForm().endpoint;
     renderContentApiInfo();
-    for (const button of $('provider-list').querySelectorAll('[data-provider]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.provider === selected));
-      button.classList.toggle('active', state?.activeProvider === button.dataset.provider);
+    for (const button of $('provider-list').querySelectorAll('[data-connection]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.connection === selected));
+      button.classList.toggle('active', profile.id === state?.activeConnectionId);
     }
     renderRemoteInfo();
   }
@@ -119,30 +132,38 @@
   function renderProviderCards() {
     const list = $('provider-list');
     list.replaceChildren();
-    for (const [id, name, kind] of providers) {
-      const profile = state.profiles?.[id] || {};
+    for (const [providerId, name, kind] of providers) {
+      const saved = Object.values(state.profiles || {}).filter(profile => profile.provider === providerId && profile.endpoint);
+      if (!saved.length) appendProviderCard(list, `new:${providerId}`, providerId, name, kind, null);
+      else {
+        for (const profile of saved) appendProviderCard(list, profile.id, providerId, name, profile.name || profile.collection || kind, profile);
+        appendProviderCard(list, `new:${providerId}`, providerId, name, '＋ Add connection', kind, null);
+      }
+    }
+  }
+
+  function appendProviderCard(list, connectionId, providerId, providerName, sublabel, profile) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'provider-card';
-      button.dataset.provider = id;
-      button.setAttribute('aria-pressed', String(id === selected));
+      button.dataset.connection = connectionId;
+      button.setAttribute('aria-pressed', String(connectionId === selected));
       const icon = document.createElement('span');
       icon.className = 'provider-mark';
-      icon.textContent = name.slice(0, 1).toUpperCase();
+      icon.textContent = providerName.slice(0, 1).toUpperCase();
       const labels = document.createElement('span');
       labels.className = 'provider-labels';
       const title = document.createElement('strong');
-      title.textContent = name;
+      title.textContent = profile ? (profile.name || profile.collection || providerName) : providerName;
       const detail = document.createElement('small');
-      detail.textContent = profile.endpoint ? (id === state.activeProvider ? 'Active' : 'Configured') : kind;
+      detail.textContent = profile ? `${providerName} · ${profile.id === state.activeConnectionId ? 'Active' : 'Configured'}` : sublabel;
       labels.append(title, detail);
       const indicator = document.createElement('span');
       indicator.className = 'provider-indicator';
-      indicator.textContent = id === state.activeProvider ? '●' : profile.endpoint ? '○' : '＋';
+      indicator.textContent = profile?.id === state.activeConnectionId ? '●' : profile ? '○' : '＋';
       button.append(icon, labels, indicator);
-      button.addEventListener('click', () => selectProvider(id));
+      button.addEventListener('click', () => selectProvider(connectionId));
       list.append(button);
-    }
   }
 
   function renderContents(documents) {
@@ -226,7 +247,7 @@
     const list = $('ingest-target-list');
     list.replaceChildren();
     const targets = new Set(state?.ingestTargets || []);
-    const configured = providers.filter(([id]) => state?.profiles?.[id]?.endpoint);
+    const configured = Object.values(state?.profiles || {}).filter(profile => profile.endpoint);
     if (!configured.length) {
       const empty = document.createElement('p');
       empty.className = 'hint';
@@ -234,8 +255,8 @@
       list.append(empty);
       return;
     }
-    for (const [id, name] of configured) {
-      const profile = state.profiles[id];
+    for (const profile of configured) {
+      const id = profile.id;
       const label = document.createElement('label');
       label.className = 'ingest-target';
       const checkbox = document.createElement('input');
@@ -248,7 +269,7 @@
       checkbox.value = id;
       const text = document.createElement('span');
       const title = document.createElement('strong');
-      title.textContent = name + ' · ' + (profile.collection || 'default');
+      title.textContent = (providers.find(item => item[0] === profile.provider)?.[1] || profile.provider) + ' · ' + (profile.name || profile.collection || 'default');
       const detail = document.createElement('small');
       try { detail.textContent = new URL(profile.contentEndpoint || profile.endpoint).origin + (profile.namespace ? ' · ' + profile.namespace : ''); }
       catch { detail.textContent = profile.endpoint; }
@@ -424,7 +445,7 @@
   function render(next) {
     state = next;
     if (!state) return;
-    if (!selected || !state.profiles?.[selected]) selected = state.activeProvider || 'qdrant';
+    if (!selected || !state.profiles?.[selected] && !selected.startsWith('new:')) selected = state.activeConnectionId || `new:${state.activeProvider || 'qdrant'}`;
     renderProviderCards();
     renderIngestTargets();
     const enabled = state.researchEnabled && state.ragEnabled;
@@ -432,7 +453,7 @@
     $('tool-toggle').classList.toggle('on', enabled);
     $('tool-state').textContent = enabled ? 'RAG tool on' : 'RAG tool off';
     $('tool-state').classList.toggle('on', enabled);
-    const activeName = providers.find(item => item[0] === state.activeProvider)?.[1] || 'No provider';
+    const activeName = state.activeConnectionName || providers.find(item => item[0] === state.activeProvider)?.[1] || 'No provider';
     $('summary-copy').textContent = state.ragEnabled
       ? `${activeName} is selected for agent retrieval${state.researchEnabled ? '.' : ', but Research tools are disabled.'}`
       : 'RAG search is disabled. Turn it on when the active provider is ready.';
@@ -451,11 +472,13 @@
 
   $('profile-form').addEventListener('submit', event => {
     event.preventDefault();
-    vscode.postMessage({ kind: 'saveProfile', profile: profileForm() });
+    const profile = profileForm(); selected = profile.id;
+    vscode.postMessage({ kind: 'saveProfile', profile });
     status('Saving provider profile…');
   });
   $('activate-profile').addEventListener('click', () => {
-    vscode.postMessage({ kind: 'activateProfile', profile: profileForm() });
+    const profile = profileForm(); selected = profile.id;
+    vscode.postMessage({ kind: 'activateProfile', profile });
     status('Saving profile and activating RAG search…');
   });
   $('tool-toggle').addEventListener('click', () => {
@@ -603,7 +626,7 @@
     }
     if (message?.kind === 'chunkPreview') renderChunkPreview(message.preview);
     if (message?.kind === 'remoteRecords') {
-      const key = remoteKeyFor(message);
+      const key = message.connectionId || remoteKeyFor(message);
       const previous = message.append ? remoteLists.get(key)?.records || [] : [];
       const combined = new Map(previous.map(record => [record.id, record]));
       for (const record of message.records || []) combined.set(record.id, record);

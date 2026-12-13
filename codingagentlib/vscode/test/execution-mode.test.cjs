@@ -19,7 +19,7 @@ test('Plan restriction is checked again after asynchronous host review',async t=
  assert.equal((await controller.run('Plan',{},3,false,[],[],'run',0,'plan')).reason,'plan_action_blocked');
  const saved=await worker.dispatch({op:'session',session:controller.session});assert.equal(saved.events.filter(e=>e.kind==='observation').length,0);
 });
-test('unknown modes fail closed and legacy sessions retain Build behavior',()=>{assert.throws(()=>Mode.normalize('automatic'));assert.equal(Mode.saved({events:[]}),'build');assert.equal(Mode.blocked({sessionId:'s',step:1,status:'act',action:{tool:'write_file'}},{sessionId:'s',step:2},'plan'),null);const tools=Mode.context({tools:[{name:'rag_search_qdrant'},{name:'write_file'}]},'plan').allowedTools;assert.deepEqual(tools.map(tool=>tool.name),['rag_search_qdrant']);});
+test('unknown modes fail closed and legacy sessions retain Build behavior',()=>{assert.throws(()=>Mode.normalize('automatic'));assert.equal(Mode.saved({events:[]}),'build');assert.equal(Mode.blocked({sessionId:'s',step:1,status:'act',action:{tool:'write_file'}},{sessionId:'s',step:2},'plan'),null);const tools=Mode.context({tools:[{name:'rag_search_qdrant'},{name:'rag_search_qdrant__team_docs'},{name:'write_file'}]},'plan').allowedTools;assert.deepEqual(tools.map(tool=>tool.name),['rag_search_qdrant','rag_search_qdrant__team_docs']);});
 
 test('persisted Plan mode survives native worker replacement and fresh Controller resume',async t=>{
  const {root,worker,workers}=await fixture(t);const first=new Controller(worker,async r=>reply(r,{tool:'read_file',args:{path:'source.txt'}}));

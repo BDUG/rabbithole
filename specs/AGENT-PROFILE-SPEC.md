@@ -108,10 +108,12 @@ used by RabbitHole and Agent Multiplexer model turns.
   skill limits and a selected agent is a fallback when no task/session agent is
   already chosen. Workflow and tool references are model guidance; their
   existing availability, enablement and approval rules remain in force.
-- Opening a profile validates and activates it for the selected workspace.
-  Saving writes the profile JSON and activates that copy. The active profile is
-  retained in the extension's existing workspace-state memento, which is
-  already covered by the generic configuration archive bridge.
+- Loading a profile validates it into the editor without changing the active
+  profile. Saving writes the profile JSON without activating it. The explicit
+  **Activate profile** action validates and activates the current editor
+  contents for the selected workspace, whether or not they have been saved.
+  The active profile is retained in the extension's existing workspace-state
+  memento, which is already covered by the generic configuration archive bridge.
 - Included settings are not applied by loading the profile. The editor offers a
   separate reviewed action to apply supported settings to VS Code User or
   workspace settings. It cannot change excluded permission or approval values.
@@ -126,13 +128,14 @@ used by RabbitHole and Agent Multiplexer model turns.
   from an intent. The tool-free model request receives bounded chat/current
   draft data and bounded metadata for enabled resources; returned resource IDs
   are validated against that catalog. The generated profile opens as an
-  unsaved draft in Agent Profile and activates only after the user saves it.
+  unsaved draft in Agent Profile and activates only after the user explicitly
+  chooses Activate profile.
 
 ## Editor and persistence
 
 - A dedicated **Agent Profile** Activity Bar container hosts the ontology and
   harness profile editor.
-- The editor supports new, load, save, save-as, term mapping, semantic stages,
+- The editor supports new, load, save, save-as, explicit activation, term mapping, semantic stages,
   transitions, constraints, preferred resource references, task worktree
   storage selection, and optional configuration capture.
 - Loading and saving use VS Code file dialogs. A profile loaded from a file may
@@ -153,7 +156,7 @@ used by RabbitHole and Agent Multiplexer model turns.
 3. Validation rejects malformed formats, duplicate IDs, ambiguous aliases,
    dangling workflow transitions, excessive sizes and invalid constraint
    strengths.
-4. Loading a profile changes model context for RabbitHole and Multiplexer runs.
+4. Explicitly activating a profile changes model context for RabbitHole and Multiplexer runs. Loading and saving alone do not change the active profile.
    Its run defaults preselect RabbitHole's new-run controls; Multiplexer tasks
    retain task-level permission settings. Defaults do not bypass run confirmation,
    command allowlists, approval checks, role ceilings, or Plan mode's read-only

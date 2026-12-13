@@ -72,10 +72,12 @@ Open the **Agent Profile** Activity Bar view or run **RabbitHole: Open Agent
 Profile**. The editor maps preferred ontology terms to aliases (for example,
 “work item” and “task”), describes semantic workflow stages and transitions,
 records scoped `must` rules and `should` preferences, and selects preferred
-skills, workflows, agent personas and tools. Save or load a portable
-`rabbithole-agent-profile/v1` JSON file. The active profile is stored per
-workspace and supplies bounded context to RabbitHole and Agent Multiplexer model
-turns. Both VS Code views show its name in the workspace header (or `none`), and
+skills, workflows, agent personas and tools. These selections add quoted
+resource IDs as model guidance; they do not enable or filter resources or grant
+capabilities. Actual tools and permissions remain controlled by the active
+host and run settings. Save or load a portable `rabbithole-agent-profile/v1`
+JSON file. The active profile is stored per workspace and supplies bounded
+context to RabbitHole and Agent Multiplexer model turns. Both VS Code views show its name in the workspace header (or `none`), and
 headless CLI runs print the selected profile name and ID to stderr. New profiles default new Build runs to edits and commands enabled. These run defaults preselect the normal controls; the start confirmation, command allowlist and approval checks still apply, and Plan mode remains read-only. The [profile examples](examples/agent-profiles/README.md) cover the default harness, a Node.js web game developer, a RAG-backed game target, Python SDK maintenance, multi-agent flow design, browser quality work, and API documentation migrations.
 
 To apply a profile to both the Coding Agent and Agent Multiplexer in VS Code,
@@ -120,7 +122,9 @@ Agent Resources includes a multi-turn AI chat for creating and refining a
 profile from an intent. The bounded, tool-free request receives the chat,
 current draft and IDs/names/descriptions for available resources; the extension
 validates selected IDs against that catalog. Review and edit the unsaved draft
-in Agent Profile, then save it to activate it. Selected skills are supplied as
+in Agent Profile, then choose **Activate profile** when it is ready. Saving and
+activation are separate actions; loading or saving does not change the active
+profile. Selected skills are supplied as
 run context within the existing skill limit, and a selected agent is a
 preferred default when no task or session agent is already selected. Workflow
 and tool selections are model guidance; they do not enable resources or bypass
@@ -1859,7 +1863,7 @@ Built-in Multiplexer tasks use enabled profiles reported by the local Suite rela
 
 ### RAG Integrations view
 
-Open the **RAG Integrations** Activity Bar view or run **RabbitHole: Open RAG Integrations**. It manages saved connection profiles for Qdrant, Pinecone, Weaviate, Chroma, Milvus, pgvector, Elasticsearch, OpenSearch, LanceDB and FAISS. The generic native `rag_search` tool still uses one active provider at a time; **Activate provider** switches that existing Coding Agent connection and enables research plus generic RAG search. Every configured saved profile also appears in **Agent Resources → Tools** as its own read-only `rag_search_<provider>` tool. Each profile tool is bound to the saved endpoint, collection and namespace; its schema does not accept a replacement endpoint or provider. Use the per-tool global switch in Agent Resources to enable or disable it across workspaces. API keys entered in this view are stored in VS Code SecretStorage and associated with the provider endpoint origin. Profile retrieval and embedding keys are loaded into the worker for a run, removed from its runtime configuration when the run ends, and redacted from configuration inspection. Existing `codingagent.research.rag.apiKey` settings are migrated to SecretStorage when their provider is activated.
+Open the **RAG Integrations** Activity Bar view or run **RabbitHole: Open RAG Integrations**. It manages multiple named connection profiles for each of Qdrant, Pinecone, Weaviate, Chroma, Milvus, pgvector, Elasticsearch, OpenSearch, LanceDB and FAISS. The generic native `rag_search` tool still uses one active provider at a time; **Activate provider** switches that existing Coding Agent connection and enables research plus generic RAG search. Every configured saved connection also appears in **Agent Resources → Tools** as its own read-only `rag_search_<provider>__<connection-id>` tool. Each connection tool is bound to the saved endpoint, collection and namespace; its schema does not accept a replacement endpoint or provider. Use the per-tool global switch in Agent Resources to enable or disable it across workspaces. API keys entered in this view are stored in VS Code SecretStorage and isolated by connection ID and endpoint origin. Profile retrieval and embedding keys are loaded into the worker for a run, removed from its runtime configuration when the run ends, and redacted from configuration inspection. Existing `codingagent.research.rag.apiKey` settings are migrated to SecretStorage when their provider is activated.
 
 RAG search treats retrieved text as untrusted reference material. The view configures endpoint, collection/index, namespace, search mode, result count, score threshold and an optional OpenAI-compatible embedding endpoint/model. Retrieval, content-management and content-write embedding keys are stored separately in VS Code SecretStorage; native agent retrieval uses the retrieval key. The content endpoint and content key are optional and default to the provider endpoint and retrieval key; the content-write embedding key also defaults to the retrieval key. Provider record pages can be reduced from 100 to 10 records to fit large chunks within the 4 MiB response limit; requests time out after 30 seconds.
 
@@ -1869,7 +1873,7 @@ pgvector, LanceDB and FAISS use **HTTP gateway adapter** mode by default because
 
 The **Content Preparation** panel keeps editable source copies in private VS Code extension storage for the selected workspace. **Add files or folders** reads local UTF-8 text files only; it skips symlinks, generated/dependency directories, unsupported formats and files larger than 800 KB, and stages at most 100 sources of 200,000 characters each within the 8 MiB library limit. Folder discovery is capped at 5,000 candidates. No imported file is executed. Staged entries retain a workspace-safe display path and a private hash of the source path so later imports refresh the same source.
 
-Choose one or more saved provider profiles under **Index into**; this selection is independent of the single active provider used by `rag_search`. **Ask Coding Agent to propose** sends bounded excerpts (up to 18,000 characters per file and 42,000 characters per analysis batch) to the configured Research & RAG model. It has no tools and returns per-file strategy, size, overlap and rationale. Markdown headings, code declarations and paragraphs are split deterministically by the host; model output never supplies chunk text or boundaries. Review and accept the proposal before previewing or indexing. Changed sources invalidate their saved proposal. The fallback character chunk settings remain available without model advice.
+Choose one or more saved connections under **Index into**; this selection is independent of the single active provider used by `rag_search`. **Ask Coding Agent to propose** sends bounded excerpts (up to 18,000 characters per file and 42,000 characters per analysis batch) to the configured Research & RAG model. It has no tools and returns per-file strategy, size, overlap and rationale. Markdown headings, code declarations and paragraphs are split deterministically by the host; model output never supplies chunk text or boundaries. Review and accept the proposal before previewing or indexing. Changed sources invalidate their saved proposal. The fallback character chunk settings remain available without model advice.
 
 Selecting **Run read-only workers on the local Suite relay** creates one read-only relay Coding Agent session per analysis batch, with edits and commands disabled and no tools supplied to the model request. A modal confirmation explains that selected excerpts are sent to the relay and retained in its session history. Worker sessions are saved by the relay; cancelling or failing analysis requests cancellation and does not index content. Direct model analysis uses the configured Research & RAG model without creating a relay session.
 
@@ -2883,6 +2887,12 @@ canonical JavaScript module. See [the assessment ledger](https://github.com/BDUG
 for the implementation and qualification boundaries.
 
 ## Bounded role groups
+
+The single-child `spawn_agent` tool is available by default in normal top-level
+agent runs, including when no role group is configured. It creates a bounded
+native child session and caps child permissions at the parent run. Consortia
+Mode uses its required multi-role group tool; nested group children and
+delegation beyond the supported depth do not receive either delegation tool.
 
 Enable the multi-agent group in the top bar and configure roles in its drawer.
 Saving configuration never starts work. `spawn_agents` accepts 1..16 tasks with

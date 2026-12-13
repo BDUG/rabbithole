@@ -31,21 +31,34 @@ interfaces.
   IDs to supported first-party servers. A recipe does not activate or import
   any referenced profile.
 
+Run `node scripts/verify-agent-resource-pairs.cjs` to confirm that every
+bundled Agent Profile matches the skills, personas and workflows in its recipe
+resource pack and selects a workflow from that pack. The check is also included
+in `node scripts/verify-suite.cjs`. Tool references are checked as Agent Profile
+IDs because resource packs do not contain tool definitions.
+
 ## Recipes
 
 ### Standard Local Coding Agent
 
 `recipes/standard-local.recipe.json` composes the standard local resource pack,
-Agent Configuration and runtime profiles. File edits and command execution
+Agent Configuration and runtime profiles. Its resource IDs include every bundled
+skill, persona and workflow. An empty tool preference list adds no tool guidance
+and does not select or enable host tools. File edits and command execution
 default to enabled, task worktree/session storage stays local, and the runtime
 profile opens VS Code without starting a database or managed service.
 
 ### Team Coding Agent · SurrealDB
 
-`recipes/team-surrealdb.recipe.json` composes the team resource pack, Agent
-Configuration and runtime profiles. The Agent Configuration selects the
-maximum supported references (4 agents, 8 skills, 8 workflows), enables file
-edits and command execution, and selects database-backed task storage. The
+`recipes/team-surrealdb.recipe.json` composes the `team-coding` resource pack,
+Agent Configuration and runtime profiles. Its Agent Configuration resource
+IDs cover every skill, persona and workflow in that pack, within the Agent
+Profile reference limits. Resource packs do not package tools. This team profile has an empty tool
+preference list, which adds no tool guidance and does not select or enable host
+tools. Tool availability, edit and command permissions, and approvals remain
+controlled by VS Code. The Agent Configuration selects the maximum supported references
+(4 agents, 8 skills, 8 workflows), enables file edits and command execution,
+and selects database-backed task storage. The
 runtime profile starts the RabbitHole relay and local SurrealDB service, then
 opens VS Code. Configure each collaborator's database token through the normal
 VS Code Shared Database setup; credentials are never stored in these files.
@@ -70,7 +83,7 @@ not bypass those controls.
 
 `recipes/docs-maintenance.recipe.json` combines source tracing, documentation consistency, and verification guidance with researcher, writer, and reviewer personas. The workflow traces claims before edits, reviews claims against source, then checks links and examples.
 
-The four focused recipes use native RabbitHole tool IDs in Agent Configuration resource preferences. These references select preferences only: native tool availability, edit and command permissions, approval gates, and review remain controlled by the active host. Resource profile import, Agent Configuration activation, and runtime startup are separate explicit actions. The selected skills, personas, and workflows are packaged in each matching resource profile; native tools are not bundled or installed by recipes.
+The four focused recipes list native RabbitHole tool IDs in Agent Configuration resource preferences. Those IDs add prompt guidance only; they do not filter available tools or grant capability. Native tool availability, edit and command permissions, approval gates, and review remain controlled by the active host. Resource profile import, Agent Configuration activation, and runtime startup are separate explicit actions. The selected skills, personas, and workflows are packaged in each matching resource profile; native tools are not bundled or installed by recipes.
 
 Feature Delivery and Bug Fix also select `suite-task-trackers`; all four
 focused recipes select the read-only `suite-code-hosting` server. In the native
