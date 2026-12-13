@@ -268,7 +268,20 @@ const { MultiplexerViewProvider } = require('../src/multiplexer-view.cjs');
       { id: 'mux_attention', title: 'Needs approval', status: 'failed', workspace: 'Project B', workspaceRoot: '/project-b', lastMessage: 'Provider needs attention', hasSession: true, updatedAt: 20 },
       { id: 'mux_question', title: 'Needs answer', status: 'paused', pendingQuestion: 'Which module should I inspect?', workspace: 'Project C', workspaceRoot: '/project-c', hasSession: true, updatedAt: 15 },
       { id: 'mux_review', title: 'Review API', status: 'completed', workspace: 'Project A', workspaceRoot: '/project-a', lastMessage: 'Ready to review', hasSession: true, updatedAt: 10 },
+      { id: 'mux_interrupted_handoff', title: 'Interrupted handoff', status: 'interrupted', workspace: 'Project D', workspaceRoot: '/project-d', hasSession: true, pendingHandoffDetails: [{ id: 'handoff_interrupt', kind: 'handoff', status: 'pending', text: 'Use the reviewed API contract.', senderTitle: 'API planner' }], updatedAt: 9 },
     ], tasks: [{ id: 'mux_1', title: 'Review API', goal: 'Inspect the API change', agentId: 'reviewer', providerId: 'relay', skillNames: [], status: 'queued', dependsOn: [], edits: false, commands: false, multiAgent: true, multiAgentRoles: ['reviewer'], reviewRequired: true, maxRunSeconds: 30, sessionId: '', lastMessage: '' }] } })));
+    const interruptedHandoff = page.locator('.fleet-card').filter({ hasText: 'Interrupted handoff' });
+    assert.equal(await interruptedHandoff.getByRole('button', { name: /Accept .*handoff.*next explicit run/ }).isEnabled(), true, 'an interrupted task can accept a handoff for its next explicit resume');
+    await interruptedHandoff.getByRole('button', { name: /Accept .*handoff.*next explicit run/ }).click();
+    assert.deepEqual(await page.evaluate(() => window.__posted.at(-1)), { command: 'updateFleetInboxMessage', id: 'mux_interrupted_handoff', messageId: 'handoff_interrupt', workspaceRoot: '/project-d', status: 'accepted' });
+    await page.evaluate(() => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, fleet: [{ id: 'mux_interrupted_handoff', title: 'Interrupted handoff', status: 'interrupted', workspace: 'Project D', workspaceRoot: '/project-d', hasSession: true, pendingHandoffDetails: [{ id: 'handoff_interrupt', kind: 'handoff', status: 'pending', text: 'Use the reviewed API contract.', senderTitle: 'API planner' }], updatedAt: 9 }], tasks: [] } })));
+    await page.locator('.fleet-card').filter({ hasText: 'Interrupted handoff' }).getByRole('button', { name: /Dismiss handoff/ }).click();
+    assert.deepEqual(await page.evaluate(() => window.__posted.at(-1)), { command: 'updateFleetInboxMessage', id: 'mux_interrupted_handoff', messageId: 'handoff_interrupt', workspaceRoot: '/project-d', status: 'dismissed' });
+    await page.evaluate(() => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, fleet: [
+      { id: 'mux_attention', title: 'Needs approval', status: 'failed', workspace: 'Project B', workspaceRoot: '/project-b', lastMessage: 'Provider needs attention', hasSession: true, updatedAt: 20 },
+      { id: 'mux_question', title: 'Needs answer', status: 'paused', pendingQuestion: 'Which module should I inspect?', workspace: 'Project C', workspaceRoot: '/project-c', hasSession: true, updatedAt: 15 },
+      { id: 'mux_review', title: 'Review API', status: 'completed', workspace: 'Project A', workspaceRoot: '/project-a', lastMessage: 'Ready to review', hasSession: true, updatedAt: 10 },
+    ], tasks: [] } })));
     await page.locator('#tab-board').click();
     await page.locator('#kanban-view-button').click();
     await page.evaluate(() => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, tasks: [] } })));
@@ -337,20 +350,20 @@ const { MultiplexerViewProvider } = require('../src/multiplexer-view.cjs');
     assert.deepEqual(await page.evaluate(() => window.__posted.at(-1)), { command: 'acceptTaskMessage', id: 'board_visible_0', messageId: 'board_handoff_0' }, 'accepting an inbox message from Kanban does not start a task');
     await page.locator('.kanban-task[data-task-id="board_visible_1"]').focus();
     const agentRecoveryTasks = manyDrafts.map((task, index) => index === 1 ? { ...task, status: 'failed', executor: 'builtin', attemptHistory: [] } : task);
-    await page.evaluate((tasks) => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, taskRecoveryLimit: 3, taskAttemptLimit: 20, tasks } })), agentRecoveryTasks);
+    await page.evaluate((tasks) => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, taskRecoveryLimit: 3, taskAttemptLimit: 20, multiAgentRoles: [{ id: 'reviewer', title: 'Reviewer', enabled: true }, { id: 'tester', title: 'Tester', enabled: true }], tasks } })), agentRecoveryTasks);
     const agentRecoveryButton = page.locator('.kanban-task[data-task-id="board_visible_1"] .kanban-failure-summary [data-task-recovery]');
-    assert.equal(await agentRecoveryButton.textContent(), 'Let agent try to resolve', 'failed built-in task cards expose bounded agent recovery separately from retry');
-    assert.match(await agentRecoveryButton.getAttribute('title'), /up to 3 corrective attempts.*permissions and run approval settings still apply/);
+    assert.equal(await agentRecoveryButton.textContent(), 'Auto resolve', 'failed built-in task cards expose bounded agent recovery separately from retry');
+    assert.match(await agentRecoveryButton.getAttribute('title'), /Resolution Board.*up to 3 corrections.*existing permissions and approvals/);
     await agentRecoveryButton.click();
     assert.deepEqual(await page.evaluate(() => window.__posted.at(-1)), { command: 'autoResolveTask', id: 'board_visible_1', limit: 3 });
     const recoveryState = { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, taskRecoveryLimit: 3, taskAttemptLimit: 20, recoveringTaskIds: ['board_visible_1'], taskRecoveryProgress: { board_visible_1: { attempt: 1, limit: 3 } }, tasks: agentRecoveryTasks };
     await page.evaluate((data) => window.dispatchEvent(new MessageEvent('message', { data })), recoveryState);
-    assert.equal(await page.locator('.kanban-task[data-task-id="board_visible_1"] .kanban-failure-summary strong').textContent(), 'Agent recovery · attempt 1 of 3');
+    assert.equal(await page.locator('.kanban-task[data-task-id="board_visible_1"] .kanban-failure-summary strong').first().textContent(), 'Resolution Board · attempt 1 of 3');
     assert.equal(await page.locator('.kanban-task[data-task-id="board_visible_1"] .kanban-failure-summary [data-task-control="stopTask"]').textContent(), 'Stop recovery', 'the stop action stays visible between attempts');
     await page.evaluate((tasks) => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, recoveringTaskIds: [], taskRecoveryProgress: {}, tasks } })), agentRecoveryTasks);
     await page.evaluate(() => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'taskRecoverySettled', id: 'board_visible_1', status: 'failed', attemptsMade: 1, limit: 3, text: 'Agent recovery stopped.' } })));
-    assert.equal(await page.locator('.kanban-task[data-task-id="board_visible_1"] .kanban-failure-summary [data-task-recovery]').textContent(), 'Let agent try to resolve', 'a failed recovery can be started again after its summary is shown');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.taskId), 'board_visible_1', 'live lane changes preserve focus on the same task');
+    assert.equal(await page.locator('.kanban-task[data-task-id="board_visible_1"] .kanban-failure-summary [data-task-recovery]').textContent(), 'Auto resolve', 'a failed recovery can be started again after its summary is shown');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('.kanban-task')?.dataset.taskId), 'board_visible_1', 'live lane changes preserve focus on the same task');
     assert.ok(await page.locator('.kanban-task[data-task-id="board_visible_1"]').evaluate(node => { const board = node.closest('#kanban-board').getBoundingClientRect(), card = node.getBoundingClientRect(); return card.left >= board.left && card.right <= board.right; }), 'restored task focus scrolls its new lane into view');
     await page.evaluate((tasks) => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, tasks } })), manyDrafts);
     await page.locator('#kanban-search').fill('no task can match this query');

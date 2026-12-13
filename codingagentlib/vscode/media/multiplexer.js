@@ -5509,10 +5509,10 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
         if (request.status === 'uncertain') { const uncertainty = document.createElement('small'); uncertainty.className = 'fleet-note'; uncertainty.textContent = 'The prior host stopped while delivering this accepted message. The agent may already have received it. Confirm to include it again on the next explicit run; that run still needs approval.'; inbox.append(uncertainty); }
         const inboxActions = document.createElement('div'); inboxActions.className = 'actions';
         const accept = document.createElement('button'); accept.type = 'button'; accept.textContent = request.status === 'uncertain' ? 'Confirm retry for next run' : 'Accept for next run';
-        const recipientCanRun = ['queued', 'paused', 'failed'].includes(task.status);
+        const recipientCanRun = ['queued', 'paused', 'failed', 'interrupted'].includes(task.status);
         accept.disabled = taskWorkBusy() || !recipientCanRun;
         accept.setAttribute('aria-label', `${request.status === 'uncertain' ? 'Confirm retry of' : 'Accept'} ${request.kind === 'status_request' ? 'status request' : 'handoff'} for ${task.title} for its next explicit run`);
-        if (taskWorkBusy()) accept.title = activeWorkWaitLabel(); else if (!recipientCanRun) accept.title = `The task is ${taskStatusLabel(task)}; inbox messages can be accepted only for queued, paused, or failed tasks.`;
+        if (taskWorkBusy()) accept.title = activeWorkWaitLabel(); else if (!recipientCanRun) accept.title = `The task is ${taskStatusLabel(task)}; inbox messages can be accepted only for queued, paused, failed, or interrupted tasks.`;
         if (accept.title) accept.setAttribute('aria-description', accept.title);
         const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.textContent = 'Dismiss'; dismiss.disabled = taskWorkBusy();
         dismiss.setAttribute('aria-label', `Dismiss ${request.kind === 'status_request' ? 'status request' : 'handoff'} for ${task.title}`);
