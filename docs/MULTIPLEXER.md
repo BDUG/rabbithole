@@ -1,8 +1,10 @@
 # Agent Multiplexer concepts
 
-The Agent Multiplexer organizes work across projects, tasks, and agents. This page describes how its terms fit together; a project is a workspace folder that owns a task board and its prepared worktrees.
+The Agent Multiplexer organizes work across projects, tasks, and agents. A
+project is an opened workspace folder with a task board; tasks may have prepared
+worktrees. This page explains how the terms fit together.
 
-![Agent Multiplexer relationships](../assets/MULTIPLEXER.drawio.svg)
+![Diagram showing how Kanban, Queue, and Flow display project tasks and how tasks connect to agents, worktrees, run attempts, verification, review, chat history, Evals suites, agent pods, and Agent Trails. Task discussion remains separate from agent chat, and merging worktree changes is a separate action.](../assets/MULTIPLEXER.drawio.svg)
 
 ## Concepts
 
@@ -14,7 +16,28 @@ The Agent Multiplexer organizes work across projects, tasks, and agents. This pa
 - **Kanban** groups all non-archived project tasks by lifecycle status or owner. Lanes scroll with the page so task cards are not hidden in short nested scroll areas; active filters expose shown and total counts.
 - **Queue** presents task records in a top-to-bottom order and provides direct task editing. Running the queue respects task prerequisites and configured review gates.
 - **Flow** shows task prerequisites as a graph. Edges represent dependency relationships; the flow uses the same tasks as Kanban and Queue.
+- **Verification and review** attach check receipts and optional human approval to a run attempt. Approval may unblock dependent tasks, but it does not merge worktree changes or start the next task by itself.
+- **Integration** is separate from task completion. Review and explicitly merge or apply worktree changes when they are ready; a completed task does not imply that its changes are in the base workspace.
+- **Evals** stores reusable suites of task prompts and declared checks. Launching a suite creates ordinary case tasks, each with a distinct worktree from a pinned commit; Evals groups their run and verification results.
+- **Agent pods** group configured agent roles inside a portable fleet definition. A task may delegate to roles assigned to a pod; pod membership does not grant tools, permissions, or shared file merging.
+- **Agent Trail** is an exportable ordered chain of bounded run metadata. Hash verification can detect chain changes, but a trail is not the full chat history, a signature, or proof that an event is true.
 
 ## Relationships
 
-Fleet and Attention needed are cross-project tabs. Each project owns a task board. The board can be viewed as Kanban lanes, an ordered Queue, or a dependency Flow. Tasks may point to prepared worktrees and saved agent sessions. Prerequisites connect tasks into a flow and constrain queue execution. Kanban, Queue, and Flow are alternate ways to inspect and edit the same project tasks, not separate copies.
+Fleet and Attention needed are cross-project tabs. Each project owns a task
+board. The board can be viewed as Kanban lanes, an ordered Queue, or a dependency
+Flow. These views show the same task records. A task may have an agent
+assignment, a prepared worktree, and multiple run attempts. An attempt records
+the executor and session it used; resuming can reuse the same session and
+continue its ordered chat and tool-event history. The chat panel displays that
+session history. Task comments, answers, and handoffs belong to task discussion
+and remain separate from agent chat. Prerequisites connect tasks into a flow
+and constrain queue execution. Evals suites produce ordinary case tasks and
+worktrees. Agent pods organize roles used by delegated runs; the resulting run
+events can be exported as a separate Agent Trail. Verification receipts and
+review decisions are tied to attempts; integration into the base workspace is
+a later, explicit action.
+
+See the [logical entity model](ENTITY-MODEL.md) for the relationships among a
+project workspace, its board and tasks, run attempts, sessions, verification
+results and task worktrees.
