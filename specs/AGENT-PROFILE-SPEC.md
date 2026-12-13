@@ -171,6 +171,10 @@ used by RabbitHole and Agent Multiplexer model turns.
    resources or grant capabilities.
 8. Configuration archive memento exchange retains the active profile without a
    new secret namespace, file inventory entry or external persistence service.
+9. The VS Code Coding Agent and Agent Multiplexer workspace headers identify
+   the active Agent Profile by name, or show `none`; headless CLI run and
+   Multiplexer task invocations report a selected profile name and ID on stderr
+   without corrupting JSONL stdout.
 
 ## Agent Resources ontology
 

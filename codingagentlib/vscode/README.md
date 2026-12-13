@@ -75,7 +75,27 @@ records scoped `must` rules and `should` preferences, and selects preferred
 skills, workflows, agent personas and tools. Save or load a portable
 `rabbithole-agent-profile/v1` JSON file. The active profile is stored per
 workspace and supplies bounded context to RabbitHole and Agent Multiplexer model
-turns. New profiles default new Build runs to edits and commands enabled. These run defaults preselect the normal controls; the start confirmation, command allowlist and approval checks still apply, and Plan mode remains read-only. The [profile examples](examples/agent-profiles/README.md) cover the default harness, a Node.js web game developer, a RAG-backed game target, Python SDK maintenance, multi-agent flow design, browser quality work, and API documentation migrations.
+turns. Both VS Code views show its name in the workspace header (or `none`), and
+headless CLI runs print the selected profile name and ID to stderr. New profiles default new Build runs to edits and commands enabled. These run defaults preselect the normal controls; the start confirmation, command allowlist and approval checks still apply, and Plan mode remains read-only. The [profile examples](examples/agent-profiles/README.md) cover the default harness, a Node.js web game developer, a RAG-backed game target, Python SDK maintenance, multi-agent flow design, browser quality work, and API documentation migrations.
+
+To apply a profile to both the Coding Agent and Agent Multiplexer in VS Code,
+save it in the Agent Profile editor; the active workspace profile is included in
+their model context. For a single headless run, pass the portable profile file
+with `--profile` to either command:
+
+```sh
+rabbithole --workspace /path/to/project run \
+  --profile ./maintenance.agent-profile.json \
+  --goal "Update the SDK documentation"
+
+rabbithole --workspace /path/to/project multiplexer run TASK_ID \
+  --expected-revision REV \
+  --profile ./team.agent-profile.json
+```
+
+The profile contributes validated guidance and preferences. Run defaults only
+preselect controls; normal approvals and command allowlists still apply. In
+Multiplexer runs, the profile also selects the task worktree storage preference.
 
 Loading or refreshing a profile asks before replacing unsaved edits. The editor
 locks while save, load, refresh or settings operations are pending so edits cannot

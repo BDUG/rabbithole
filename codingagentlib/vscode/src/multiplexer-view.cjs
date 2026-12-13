@@ -305,10 +305,11 @@ function worktreeTaskAttention(task) {
 }
 
 class MultiplexerViewProvider {
-  constructor({ vscode, context, getWorkspaceRoot, getWorkspaceChoices = () => [], getModelChoices, getMultiAgentConfig = () => null, getSuiteServerUrl = () => 'http://127.0.0.1:8000', fetchImpl = globalThis.fetch, suggestTaskFollowups = async () => [], suggestTaskResolution = async () => '', chatTaskResolution = null, planTeam = async () => null, runSoftwareFactoryWorkflow = async () => {}, runTask, stopTask, pauseTask, stopCliTask = async () => false, focusCliTask = async () => false, getCliRuntimeState = async () => null, approveCli = async () => false, canAutoRestartCli = async () => false, confirmRemoteTaskRecovery = async () => false, closeBrowserTask = async () => false, newSession = async () => {}, manageSessions = async () => {}, configureProvider = async () => {}, openMultiplexer, openSession, worktrees = require('./task-worktrees.cjs'), openTaskDiff = async () => {}, openTaskFile = async () => {}, discoverTools = async () => [], getWorkspaceStore = async () => null, getWorkspaceActor = () => 'local', getRunOwnerId = () => 'local-host', commitWorkspaceChanges = async () => null, writeWorkspaceExport = async () => false }) {
+  constructor({ vscode, context, getWorkspaceRoot, getWorkspaceChoices = () => [], getModelChoices, getMultiAgentConfig = () => null, getSuiteServerUrl = () => 'http://127.0.0.1:8000', fetchImpl = globalThis.fetch, suggestTaskFollowups = async () => [], suggestTaskResolution = async () => '', chatTaskResolution = null, planTeam = async () => null, runSoftwareFactoryWorkflow = async () => {}, runTask, stopTask, pauseTask, stopCliTask = async () => false, focusCliTask = async () => false, getCliRuntimeState = async () => null, approveCli = async () => false, canAutoRestartCli = async () => false, confirmRemoteTaskRecovery = async () => false, closeBrowserTask = async () => false, newSession = async () => {}, manageSessions = async () => {}, configureProvider = async () => {}, openMultiplexer, openSession, worktrees = require('./task-worktrees.cjs'), openTaskDiff = async () => {}, openTaskFile = async () => {}, discoverTools = async () => [], getWorkspaceStore = async () => null, getWorkspaceActor = () => 'local', getRunOwnerId = () => 'local-host', getActiveAgentProfile = () => null, commitWorkspaceChanges = async () => null, writeWorkspaceExport = async () => false }) {
     this.vscode = vscode;
     this.context = context;
     this.getWorkspaceRoot = getWorkspaceRoot;
+    this.getActiveAgentProfile = getActiveAgentProfile;
     this.getWorkspaceChoices = getWorkspaceChoices;
     this.getModelChoices = getModelChoices;
     this.getSuiteServerUrl = getSuiteServerUrl;
@@ -1636,7 +1637,7 @@ class MultiplexerViewProvider {
     const queueInputSchemaBlockedIds = this.tasks.filter((task) => ['queued', 'failed', 'paused', 'interrupted'].includes(task.status) && !task.archived && task.inputSchema && task.dependsOn.every((id) => this.task(id).status === 'completed') && !Model.validateStructuredData(task.inputSchema, Object.fromEntries(task.dependsOn.map((id) => [id, this.task(id).resultData]).filter(([, value]) => value !== null)))).map((task) => task.id);
     const permissionSettings = this.permissionSettings();
     this.post({
-      kind: 'multiplexerState', workspace: root ? (choices.find((item) => item.root === root)?.name || path.basename(root)) : '', workspaceRoot: root, workspaceIdentityKey: workspaceIdentityKey(root), maxTaskComments: Model.MAX_TASK_COMMENTS, maxTaskCommentBytes: Model.MAX_TASK_COMMENT_BYTES,
+      kind: 'multiplexerState', workspace: root ? (choices.find((item) => item.root === root)?.name || path.basename(root)) : '', agentProfile: root ? await this.getActiveAgentProfile(root) : null, workspaceRoot: root, workspaceIdentityKey: workspaceIdentityKey(root), maxTaskComments: Model.MAX_TASK_COMMENTS, maxTaskCommentBytes: Model.MAX_TASK_COMMENT_BYTES,
       runOwnerId: await this.getRunOwnerId(),
       autoApproveRuns: this.autoApproveRuns,
       autoApproveDefault: this.autoApproveDefault,

@@ -1178,6 +1178,7 @@ async function runSpecificationCommand(positional, values) {
 
   const Specification = require('../media/specification.js');
   const workspace = path.resolve(values.workspace);
+  const jsonl = values.jsonl === true;
   const raw = await readJsonFile(path.resolve(workspace, values.input), 64 * 1024, 'Specification request');
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)
       || Object.keys(raw).some(key => !['command', 'answers'].includes(key))) throw Error('Specification request must be a JSON object with only command and answers fields.');
@@ -1392,6 +1393,7 @@ async function main(argv = process.argv.slice(2)) {
   if (command === 'telegram' && positional.length !== 1) throw Error('Use telegram serve.');
   if ((values.telegramStorage || values.telegramTokenEnv) && command !== 'telegram') throw Error('--telegram-storage and --telegram-token-env are available only with telegram commands.');
   const workspace = path.resolve(values.workspace);
+  const jsonl = values.jsonl === true;
   if (command === 'prompts') {
     const action=positional[0],PromptWorkflows=require('./prompt-workflows.cjs');
     const unsupported=[...args.provided].filter(key=>!['workspace','jsonl','promptCatalogue','input','promptVersion'].includes(key));
@@ -1565,9 +1567,11 @@ async function main(argv = process.argv.slice(2)) {
   const profileStorageTaskCommand = multiplexerRunCommand || factoryTaskRunCommand;
   if (values.profilePath && profileStorageTaskCommand) {
     const profile = AgentProfile.normalizeProfile(await readJsonFile(path.resolve(workspace, values.profilePath), AgentProfile.MAX_PROFILE_BYTES, 'Agent Profile'));
+    if (!jsonl) stderr.write('Agent Profile: ' + profile.name + ' (' + profile.id + ')\n');
     values.taskStorageBackend = profile.worktreeManagement.backend;
   } else {
     values.taskStorageBackend = 'inherit';
+    if (multiplexerRunCommand && !jsonl) stderr.write('Agent Profile: none\n');
   }
   if (values.messageKind && !(command === 'multiplexer' && positional[0] === 'message')) throw Error('--message-kind is available only with multiplexer message.');
   if (values.sharedStorage && command !== 'shared' && !profileStorageTaskCommand) throw Error('--shared-storage is available only with shared commands or Multiplexer task runs.');
@@ -2079,7 +2083,6 @@ async function main(argv = process.argv.slice(2)) {
 
   const { HeadlessHost } = require('./headless-host.cjs');
 
-  const jsonl = values.jsonl === true;
   const notify = emitFactory(jsonl);
   const provider = ['run', 'resume', 'review', 'followups'].includes(command) || (runCommand && !externalCliRun) || multiplexerResolutionCommand
     ? await providerOptions(values)
@@ -2886,6 +2889,7 @@ async function main(argv = process.argv.slice(2)) {
       const goalMode = values.goalMode === true || savedGoalMode;
       const AgentProfile = require('./agent-profile.cjs');
       const profile = values.profilePath ? AgentProfile.normalizeProfile(await readJsonFile(path.resolve(workspace, values.profilePath), AgentProfile.MAX_PROFILE_BYTES, 'Agent Profile')) : null;
+      if (!jsonl) stderr.write('Agent Profile: ' + (profile ? profile.name + ' (' + profile.id + ')' : 'none') + '\n');
       const ExecutionMode = require('./execution-mode.cjs');
       const PlanApprovalHost = require('./plan-approval-host.cjs');
       const savedMode = saved ? ExecutionMode.saved(saved) : null;

@@ -2365,6 +2365,7 @@
       || (!Array.isArray(task.messages) && Number(task.pendingStatusRequests) > Number(task.pendingUncertainStatusRequests || 0));
     const reasons = [];
     if (task.status === 'paused' && task.pendingQuestion) reasons.push('Answer agent question');
+    if (task.resolutionBoard?.status === 'needs_input') reasons.push('Review Resolution Board input');
     if (hasUncertainDelivery) reasons.push('Confirm uncertain delivery');
     if (hasStatusRequest) reasons.push('Review status request');
     if (hasPendingHandoff) reasons.push(`Review handoff${pendingHandoffCount === 1 ? '' : 's'}`);
@@ -5087,7 +5088,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
     const dependencySnapshot = preserveForm ? [...$('dependencies').selectedOptions].map((item) => item.value) : null;
     const detailSnapshot = preserveForm ? [...taskConfigDialog.querySelectorAll('.editor details')].map((details) => details.open) : null;
     $('global-auto-approve').checked = state.autoApproveDefault !== false;
-    $('workspace').textContent = state.workspace ? 'Workspace · ' + state.workspace : 'Choose an open workspace folder to manage tasks.';
+    $('workspace').textContent = (state.workspace ? 'Workspace · ' + state.workspace : 'Choose an open workspace folder to manage tasks.') + (state.agentProfile ? ' · Agent Profile: ' + state.agentProfile.name : ' · Agent Profile: none');
     $('tracker-source-status').textContent = state.trackerSource ? `External task source · ${state.trackerSource.label}${state.trackerSource.target ? ` · ${state.trackerSource.target}` : state.trackerSource.projectId ? ` · ${state.trackerSource.projectId}` : ''}` : 'No external task source configured.';
     $('sync-tracker-source').disabled = !state.hasWorkspace || !state.trackerSource || state.queueActive || state.workspaceSwitchBusy;
     const boardCreateTask = $('open-task-config'), advancedCreateTask = $('open-advanced-task-config');

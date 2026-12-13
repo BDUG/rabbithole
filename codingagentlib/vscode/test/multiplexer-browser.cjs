@@ -401,6 +401,7 @@ const { MultiplexerViewProvider } = require('../src/multiplexer-view.cjs');
     assert.equal((await page.evaluate(() => window.__savedState.kanbanCollapsedTasks)).length, 0, 'restoring the cards clears the persisted compact selection');
     const laneRoutingTasks = [
       { id: 'lane_question', title: 'Question waiting', status: 'paused', pendingQuestion: 'Which module should I inspect?' },
+      { id: 'lane_resolution_input', title: 'Resolution Board needs input', status: 'paused', resolutionBoard: { status: 'needs_input', summary: 'A report needs review.' } },
       { id: 'lane_handoff', title: 'Handoff waiting', status: 'running', messages: [{ id: 'lane_message', kind: 'handoff', status: 'pending', text: 'Review the affected module.' }] },
       { id: 'lane_failed', title: 'Failed task', status: 'failed' },
       { id: 'lane_cancelled', title: 'Cancelled task', status: 'cancelled' },
@@ -412,10 +413,12 @@ const { MultiplexerViewProvider } = require('../src/multiplexer-view.cjs');
     ].map(task => ({ priority: 'normal', dependsOn: [], ...task }));
     await page.evaluate(tasks => window.dispatchEvent(new MessageEvent('message', { data: { kind: 'multiplexerState', workspace: 'Project A', workspaceRoot: '/project-a', hasWorkspace: true, tasks } })), laneRoutingTasks);
     const inLane = (lane, id) => page.locator(`.kanban-column[data-lane-key="${lane}"] .kanban-task[data-task-id="${id}"]`).count();
-    for (const id of ['lane_question', 'lane_handoff', 'lane_failed', 'lane_cancelled', 'lane_interrupted']) {
+    for (const id of ['lane_question', 'lane_resolution_input', 'lane_handoff', 'lane_failed', 'lane_cancelled', 'lane_interrupted']) {
       assert.equal(await inLane('attention', id), 1, `${id} appears in Needs attention while retaining its saved lifecycle status`);
     }
     assert.equal(await page.locator('.kanban-task[data-task-id="lane_failed"] .kanban-task-status').textContent(), 'Failed', 'attention placement does not replace the task lifecycle label');
+    assert.equal(await page.locator('.kanban-task[data-task-id="lane_resolution_input"] .kanban-task-status').textContent(), 'Paused', 'Resolution Board attention preserves the paused lifecycle label');
+    assert.match(await page.locator('.kanban-task[data-task-id="lane_resolution_input"]').innerText(), /Review Resolution Board input/, 'the board explains why the paused task needs attention');
     assert.equal(await inLane('review', 'lane_review'), 1, 'result approval remains in the Review lane');
     assert.equal(await inLane('backlog', 'lane_overdue'), 1, 'overdue-only work stays in its lifecycle lane');
     assert.equal(await inLane('in-progress', 'lane_paused'), 1, 'a paused session without a question stays in progress');

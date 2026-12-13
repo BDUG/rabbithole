@@ -262,6 +262,11 @@
           "icon": "media/agent-profile.svg"
         },
         {
+          "id": "rabbithole",
+          "title": "RabbitHole",
+          "icon": "media/rabbithole.svg"
+        },
+        {
           "id": "codingagentMultiplexer",
           "title": "Agent Multiplexer",
           "icon": "media/multiplexer.svg"
@@ -270,11 +275,6 @@
           "id": "codingagentRag",
           "title": "RAG Integrations",
           "icon": "media/rag.svg"
-        },
-        {
-          "id": "rabbithole",
-          "title": "RabbitHole",
-          "icon": "media/rabbithole.svg"
         }
       ]
     },
