@@ -32,7 +32,13 @@ function host(root, storage = new Map(), runner = async () => ({ status: 'comple
   const exportPath = path.join(root || os.tmpdir(), 'multiplexer-export-fixture.json');
   let onMessage = null, onDispose = null; const workspaceFolderListeners = [];
   const workspaceFolders = dialogs.workspaceFolders || workspaceChoices.map(item => ({ name: item.name, uri: { scheme: 'file', fsPath: item.root } }));
-  const vscode = { Uri: { file: (fsPath) => ({ scheme: 'file', fsPath }), joinPath: (base, ...parts) => ({ fsPath: path.join(base.fsPath, ...parts) }) }, workspace: { workspaceFolders, onDidChangeWorkspaceFolders: listener => { workspaceFolderListeners.push(listener); return { dispose() {} }; }, updateWorkspaceFolders: (start, removeCount, ...additions) => { workspaceFolders.splice(start, removeCount, ...additions); workspaceChoices.splice(start, removeCount, ...additions.map(item => ({ name: item.name, root: item.uri.fsPath }))); for (const listener of workspaceFolderListeners) listener({}); return true; } }, window: { showWarningMessage: async (...args) => { dialogs.warningCalls?.push(args); return dialogs.warningAnswers?.length ? dialogs.warningAnswers.shift() : dialogs.warningAnswer || 'Prepare worktree'; }, showInformationMessage: async (...args) => { dialogs.informationCalls?.push(args); return dialogs.informationAnswers?.length ? dialogs.informationAnswers.shift() : dialogs.informationAnswer; }, showInputBox: async options => { dialogs.inputCalls?.push(options); return dialogs.inputAnswers?.length ? dialogs.inputAnswers.shift() : dialogs.inputAnswer; }, showSaveDialog: async (options) => ({ fsPath: options.saveLabel === 'Export muxiX board' ? dialogs.muxixPath : options.saveLabel === 'Export flow JSON' ? dialogs.flowPath : exportPath }), showOpenDialog: async () => dialogs.addFolder ? [dialogs.addFolder] : dialogs.openPath ? [{ scheme: 'file', fsPath: dialogs.openPath }] : undefined, showQuickPick: async items => dialogs.quickPickChoice || items[0] } };
+  const vscode = { Uri: { file: (fsPath) => ({ scheme: 'file', fsPath }), joinPath: (base, ...parts) => ({ fsPath: path.join(base.fsPath, ...parts) }) }, workspace: { workspaceFolders, onDidChangeWorkspaceFolders: listener => { workspaceFolderListeners.push(listener); return { dispose() {} }; }, updateWorkspaceFolders: (start, removeCount, ...additions) => { workspaceFolders.splice(start, removeCount, ...additions); workspaceChoices.splice(start, removeCount, ...additions.map(item => ({ name: item.name, root: item.uri.fsPath }))); for (const listener of workspaceFolderListeners) listener({}); return true; } }, window: { showWarningMessage: async (...args) => { dialogs.warningCalls?.push(args); return dialogs.warningAnswers?.length ? dialogs.warningAnswers.shift() : dialogs.warningAnswer || 'Prepare worktree'; }, showInformationMessage: async (...args) => { dialogs.informationCalls?.push(args); return dialogs.informationAnswers?.length ? dialogs.informationAnswers.shift() : dialogs.informationAnswer; }, showInputBox: async options => { dialogs.inputCalls?.push(options); return dialogs.inputAnswers?.length ? dialogs.inputAnswers.shift() : dialogs.inputAnswer; }, showSaveDialog: async (options) => ({ fsPath: options.saveLabel === 'Export muxiX board' ? dialogs.muxixPath : options.saveLabel === 'Export flow JSON' ? dialogs.flowPath : exportPath }), showOpenDialog: async () => dialogs.addFolder ? [dialogs.addFolder] : dialogs.openPath ? [{ scheme: 'file', fsPath: dialogs.openPath }] : undefined, showQuickPick: async items => dialogs.quickPickChoices?.length ? dialogs.quickPickChoices.shift() : dialogs.quickPickChoice || items[0] } };
+  if (dialogs.inputBoxAction) vscode.window.createInputBox = () => {
+    const box = { value: dialogs.inputAnswer || '', buttons: [], validationMessage: undefined, showCount: 0,
+      onDidAccept(handler) { this.acceptHandler = handler; }, onDidHide(handler) { this.hideHandler = handler; }, onDidTriggerButton(handler) { this.buttonHandler = handler; },
+      show() { if (this.showCount++ === 0) queueMicrotask(() => dialogs.inputBoxAction(this)); }, hide() { this.hideHandler?.(); }, accept() { this.acceptHandler?.(); }, trigger(button) { return this.buttonHandler?.(button); }, };
+    return box;
+  };
   const view = {
     webview: {
       cspSource: 'vscode-webview://fixture',
@@ -224,14 +230,14 @@ test('permission scopes persist and flow into new task drafts with workspace inh
     await h.provider.receive({ command: 'setPermissionSetting', scope: 'newTask', field, enabled });
   }
 
-  assert.deepEqual(storage.get('codingagent.multiplexer.globalTaskPermissionDefaults'), { edits: true, commands: true });
+  assert.deepEqual(storage.get('codingagent.multiplexer.globalTaskPermissionDefaults'), { edits: true, commands: true, multiAgent: true });
   assert.deepEqual(storage.get('codingagent.multiplexer.workspaceTaskPermissionOverrides')?.[root], { edits: false, commands: true });
   assert.deepEqual(storage.get('codingagent.multiplexer.autoApproveRuns')?.[root], true);
   assert.deepEqual(storage.get('codingagent.multiplexer.newTaskPermissionOverrides')?.[root], { edits: true, commands: false, autoApproveRun: false });
 
   await h.provider.receive({ command: 'newTask' });
   const draft = h.provider.tasks[0];
-  assert.equal(draft.edits, true); assert.equal(draft.commands, false); assert.equal(draft.autoApproveRun, false);
+  assert.equal(draft.edits, true); assert.equal(draft.commands, false); assert.equal(draft.multiAgent, true); assert.equal(draft.autoApproveRun, false);
   assert.deepEqual(draft.toolNames, []);
   await h.provider.receive({ command: 'setPermissionSetting', scope: 'task', id: draft.id, field: 'commands', enabled: true });
   await h.provider.receive({ command: 'setPermissionSetting', scope: 'task', id: draft.id, field: 'autoApproveRun', enabled: null });
@@ -243,6 +249,7 @@ test('permission scopes persist and flow into new task drafts with workspace inh
   const reopenedState = reopened.messages.filter(message => message.kind === 'multiplexerState').at(-1);
   assert.equal(reopenedState.newTaskDefaults.edits, true);
   assert.equal(reopenedState.newTaskDefaults.commands, false);
+  assert.equal(reopenedState.newTaskDefaults.multiAgent, true);
   assert.equal(reopenedState.newTaskDefaults.autoApproveRun, false);
 
   const other = host(otherRoot, storage);
@@ -250,6 +257,7 @@ test('permission scopes persist and flow into new task drafts with workspace inh
   const otherState = other.messages.filter(message => message.kind === 'multiplexerState').at(-1);
   assert.equal(otherState.workspacePermissionDefaults.edits, true, 'another workspace inherits the global edit default');
   assert.equal(otherState.workspacePermissionDefaults.commands, true, 'another workspace inherits the global command default');
+  assert.equal(otherState.workspacePermissionDefaults.multiAgent, true, 'another workspace inherits the global agent-spawning default');
   assert.equal(otherState.workspacePermissionDefaults.autoApproveRun, false, 'another workspace inherits the global approval default');
   h.dispose(); reopened.dispose(); other.dispose();
 });
@@ -496,6 +504,44 @@ test('declining the resume prompt keeps the answered task paused', async (t) => 
   assert.equal(h.provider.task(task.id).status, 'paused');
   assert.equal(h.provider.task(task.id).pendingQuestion, 'Which file?');
   h.dispose();
+});
+
+test('answer question can grant an allowance at global, workspace or task scope', async t => {
+  for (const scope of ['global', 'workspace', 'task']) await t.test(scope, async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), `mux-question-permission-${scope}-`));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const storage = new Map(), attempts = [];
+    const dialogs = {
+      inputAnswer: '', informationAnswer: 'Resume run',
+      quickPickChoices: [
+        { label: 'Spawn agents', field: 'multiAgent' },
+        { label: scope === 'global' ? 'All workspaces and this task' : scope === 'workspace' ? 'This workspace and this task' : 'This task', scope },
+      ],
+      inputBoxAction: async box => {
+        await box.trigger(box.buttons.find(button => button.tooltip?.startsWith('Enable an allowance')));
+        box.value = 'Use the configured agents to inspect the issue.';
+        box.accept();
+      },
+    };
+    const id = 'mux_question_permission_' + scope;
+    const h = host(root, storage, async (_task, options, provider) => {
+      attempts.push({ task: provider.task(id), options });
+      return options.resume
+        ? { status: 'complete', summary: 'Finished after the answer.', sessionId: 'question-permission-session' }
+        : { status: 'waiting', question: 'Can you enable the required spawn_agents batch tool?', sessionId: 'question-permission-session' };
+    }, [{ root, name: 'Permission project' }], dialogs);
+    await h.provider.resolveWebviewView(h.view); await h.provider.load();
+    const task = Model.queueTask(Model.createTask({ title: 'Question task', goal: 'Inspect the issue' }, id));
+    h.provider.tasks = [task]; await h.provider.save(); await h.provider.startTask(task.id);
+    await h.provider.answerTask(task.id);
+    assert.equal(h.provider.task(task.id).status, 'completed');
+    assert.equal(h.provider.task(task.id).multiAgent, true, 'the selected allowance must apply to the paused task');
+    assert.equal(attempts.length, 2);
+    assert.equal(attempts[1].task.multiAgent, true, 'the resumed run must receive the updated permission');
+    if (scope === 'global') assert.equal(storage.get('codingagent.multiplexer.globalTaskPermissionDefaults').multiAgent, true);
+    if (scope === 'workspace') assert.equal(storage.get('codingagent.multiplexer.workspaceTaskPermissionOverrides')?.[root].multiAgent, true);
+    h.dispose();
+  });
 });
 
 test('task launch checks selected native tools against a fresh host catalog before running', async (t) => {

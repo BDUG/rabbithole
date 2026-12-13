@@ -32,7 +32,7 @@ const MAX_FOLLOWUP_WORKSPACES = 20;
 const MAX_FOLLOWUP_TASKS = 100;
 const MAX_KANBAN_VIEWS = 12;
 const MAX_FLEET_VIEWS = 12;
-const TASK_PERMISSION_FIELDS = Object.freeze(['edits', 'commands', 'autoApproveRun']);
+const TASK_PERMISSION_FIELDS = Object.freeze(['edits', 'commands', 'multiAgent', 'autoApproveRun']);
 const TRACKER_PROVIDERS = Object.freeze([
   ['jira', 'Jira'], ['linear', 'Linear'], ['shortcut', 'Shortcut'], ['azure_devops', 'Azure DevOps'],
   ['github', 'GitHub Issues'], ['github_projects', 'GitHub Projects'], ['gitlab', 'GitLab'],
@@ -338,7 +338,7 @@ class MultiplexerViewProvider {
     this.confirmRemoteTaskRecovery = confirmRemoteTaskRecovery;
     this.closeBrowserTask = closeBrowserTask;
     this.autoApproveDefault = context.globalState?.get(AUTO_APPROVE_DEFAULT_KEY, true) !== false;
-    this.globalTaskPermissionDefaults = { edits: false, commands: false, ...normalizePermissionOverrides(context.globalState?.get(GLOBAL_TASK_PERMISSION_DEFAULTS_KEY, {})) };
+    this.globalTaskPermissionDefaults = { edits: false, commands: false, multiAgent: true, ...normalizePermissionOverrides(context.globalState?.get(GLOBAL_TASK_PERMISSION_DEFAULTS_KEY, {})) };
     this.autoApproveRuns = this.autoApproveDefault;
     this.autoApproveWorkspaceOverride = null;
     this.workspaceTaskPermissionOverrides = {};
@@ -1052,7 +1052,7 @@ class MultiplexerViewProvider {
   applyNewTaskPermissionDefaults(data = {}) {
     const defaults = this.permissionSettings().newTask;
     const task = { ...data };
-    for (const field of ['edits', 'commands']) if (typeof task[field] !== 'boolean') task[field] = defaults[field] === true;
+    for (const field of ['edits', 'commands', 'multiAgent']) if (typeof task[field] !== 'boolean') task[field] = defaults[field] === true;
     if (!Object.hasOwn(task, 'autoApproveRun') || task.autoApproveRun === undefined) task.autoApproveRun = defaults.autoApproveRun === true;
     if (!Object.hasOwn(task, 'toolNames') || task.toolNames === undefined) task.toolNames = task.commands ? null : [];
     return task;
@@ -1957,7 +1957,7 @@ class MultiplexerViewProvider {
             await this.context.globalState?.update(GLOBAL_TASK_PERMISSION_DEFAULTS_KEY, this.globalTaskPermissionDefaults);
           }
           await this.publish();
-          this.post({ kind: 'status', text: `Global ${field === 'autoApproveRun' ? 'auto-approval' : field === 'edits' ? 'edit' : 'command and tool'} default is ${enabled ? 'on' : 'off'}.` });
+          this.post({ kind: 'status', text: `Global ${field === 'autoApproveRun' ? 'auto-approval' : field === 'edits' ? 'edit' : field === 'multiAgent' ? 'agent spawning' : 'command and tool'} default is ${enabled ? 'on' : 'off'}.` });
           return;
         }
         await this.load();
@@ -1992,19 +1992,19 @@ class MultiplexerViewProvider {
           await this.context.workspaceState?.update(NEW_TASK_PERMISSION_OVERRIDES_KEY, byWorkspace);
         } else {
           if (enabled !== null && typeof enabled !== 'boolean') throw Error('Selected-task permission must inherit, be enabled or be disabled.');
-          if (field !== 'autoApproveRun' && typeof enabled !== 'boolean') throw Error('Edit and command permissions must be enabled or disabled on a task.');
+          if (field !== 'autoApproveRun' && typeof enabled !== 'boolean') throw Error('Edit, command and agent-spawning permissions must be enabled or disabled on a task.');
           const task = this.task(message.id);
           if (task.archived || task.status === 'running') throw Error('Archived or running tasks cannot change permissions.');
           if (field === 'autoApproveRun' && task.executor !== 'builtin') throw Error('Run auto-approval applies only to built-in Coding Agent tasks.');
           const patch = field === 'commands'
             ? { commands: enabled, toolNames: enabled ? null : [] }
-            : { [field === 'autoApproveRun' ? 'autoApproveRun' : 'edits']: enabled };
+            : { [field === 'autoApproveRun' ? 'autoApproveRun' : field]: enabled };
           this.tasks = this.tasks.map(item => item.id === task.id ? Model.patchTask(item, patch) : item);
           await this.save();
         }
         await this.publish();
         const scopeName = scope === 'workspace' ? 'Workspace' : scope === 'task' ? 'Selected-task' : 'New-task';
-        this.post({ kind: 'status', text: `${scopeName} ${field === 'autoApproveRun' ? 'auto-approval' : field === 'edits' ? 'edit' : 'command and tool'} setting ${enabled === null ? 'now inherits from its parent scope' : `is ${enabled ? 'on' : 'off'}`}.` });
+        this.post({ kind: 'status', text: `${scopeName} ${field === 'autoApproveRun' ? 'auto-approval' : field === 'edits' ? 'edit' : field === 'multiAgent' ? 'agent spawning' : 'command and tool'} setting ${enabled === null ? 'now inherits from its parent scope' : `is ${enabled ? 'on' : 'off'}`}.` });
         return;
       }
       case 'setAutoApproveRuns': {
@@ -3858,7 +3858,7 @@ class MultiplexerViewProvider {
   async answerTask(id) {
     const task = this.task(id);
     if (task.executor !== 'builtin' || task.status !== 'paused' || !task.sessionId || !task.pendingQuestion) throw Error('This task has no pending built-in agent question to answer.');
-    const revision = task.updatedAt, question = task.pendingQuestion;
+    let revision = task.updatedAt; const question = task.pendingQuestion;
     let answer;
     if (typeof this.vscode.window.createInputBox !== 'function') {
       answer = await this.vscode.window.showInputBox({ title: 'Answer agent question · ' + task.title, prompt: question, placeHolder: 'Your answer becomes an explicit follow-up to the saved session.', ignoreFocusOut: true, validateInput: value => value.trim() ? undefined : 'Enter an answer, or cancel.' });
@@ -3868,7 +3868,8 @@ class MultiplexerViewProvider {
       const configButton = { iconPath: ThemeIcon ? new ThemeIcon('gear') : { id: 'gear' }, tooltip: 'Open this task’s configuration' };
       const suggestionsButton = { iconPath: ThemeIcon ? new ThemeIcon('lightbulb') : { id: 'lightbulb' }, tooltip: 'Insert a suggested answer' };
       const aiButton = { iconPath: ThemeIcon ? new ThemeIcon('sparkle') : { id: 'sparkle' }, tooltip: 'Ask the model for an editable answer draft' };
-      input.title = 'Answer agent question · ' + task.title; input.prompt = question; input.placeholder = 'Your answer becomes an explicit follow-up to the saved session.'; input.ignoreFocusOut = true; input.buttons = [configButton, suggestionsButton, aiButton];
+      const allowanceButton = { iconPath: ThemeIcon ? new ThemeIcon('shield') : { id: 'shield' }, tooltip: 'Enable an allowance for this task, its workspace, or all workspaces' };
+      input.title = 'Answer agent question · ' + task.title; input.prompt = question; input.placeholder = 'Your answer becomes an explicit follow-up to the saved session.'; input.ignoreFocusOut = true; input.buttons = [configButton, suggestionsButton, aiButton, allowanceButton];
       answer = await new Promise(resolve => {
         let settled = false, suspended = false;
         const finish = value => { if (settled) return; settled = true; resolve(value); };
@@ -3876,6 +3877,42 @@ class MultiplexerViewProvider {
         input.onDidHide(() => { if (!suspended) finish(undefined); });
         input.onDidTriggerButton(async button => {
           if (button === configButton) { suspended = true; input.hide(); finish({ openConfiguration: true }); await this.openMultiplexer?.(); this.post({ kind: 'editTask', task: this.task(id) }); return; }
+          if (button === allowanceButton) {
+            const previousAnswer = input.value;
+            suspended = true; input.hide();
+            try {
+              const allowances = [
+                { label: 'Allow workspace edits', description: 'Let the task change workspace files.', field: 'edits', match: /\b(edit|edits|write|modify|change files)\b/i },
+                { label: 'Spawn agents', description: 'Allow this task to use configured parallel agent roles.', field: 'multiAgent', match: /\b(spawn_agents|spawn agents|parallel agents|batch tool)\b/i },
+                { label: 'Commands and tools', description: 'Allow commands and local tools; executable allowlists and command approvals still apply.', field: 'commands', match: /\b(command|commands|tool|tools)\b/i },
+                { label: 'Auto-approve task start', description: 'Skip this task’s Start run confirmation; tool, browser and command approvals still apply.', field: 'autoApproveRun', match: /\b(auto.?approve|start confirmation)\b/i },
+              ];
+              const matched = allowances.find(item => item.match.test(question));
+              const chosen = await this.vscode.window.showQuickPick(allowances.map(item => ({
+                label: item.label, description: item.description, field: item.field,
+                ...(matched?.field === item.field ? { detail: 'Suggested by the agent question' } : {}),
+              })), { title: 'Choose an allowance to enable', placeHolder: 'Select the permission the agent needs.' });
+              if (!chosen) { input.value = previousAnswer; input.validationMessage = undefined; suspended = false; input.show(); return; }
+              const scopes = [
+                { label: 'This task', description: 'Enable only for the paused task.', scope: 'task' },
+                { label: 'This workspace and this task', description: 'Enable for this task and as the default for new tasks in this workspace.', scope: 'workspace' },
+                { label: 'All workspaces and this task', description: 'Enable for this task and as the global default for new tasks unless a workspace overrides it.', scope: 'global' },
+              ];
+              const selectedScope = await this.vscode.window.showQuickPick(scopes, { title: `Enable “${chosen.label}”`, placeHolder: 'Choose where this allowance should apply.' });
+              if (!selectedScope) { input.value = previousAnswer; input.validationMessage = undefined; suspended = false; input.show(); return; }
+              const currentTask = this.task(id);
+              if (currentTask.updatedAt !== revision || currentTask.status !== 'paused' || currentTask.pendingQuestion !== question) throw Error('Task changed while the allowance choices were open. Review the current question before retrying.');
+              await this.receive({ command: 'setPermissionSetting', scope: selectedScope.scope, ...(selectedScope.scope === 'task' ? { id } : {}), field: chosen.field, enabled: true });
+              if (selectedScope.scope !== 'task') await this.receive({ command: 'setPermissionSetting', scope: 'task', id, field: chosen.field, enabled: true });
+              revision = this.task(id).updatedAt;
+              input.value = previousAnswer;
+              input.validationMessage = `${chosen.label} enabled for ${selectedScope.scope === 'global' ? 'all workspaces and this task' : selectedScope.scope === 'workspace' ? 'this workspace and this task' : 'this task'}. Answer the agent question when ready.`;
+            } catch (error) {
+              input.value = previousAnswer;
+              input.validationMessage = String(error?.message || error).slice(0, 300);
+            }
+            suspended = false; input.show(); return;
+          }
           if (button === aiButton) {
             const previousAnswer = input.value; input.validationMessage = 'Asking the model for a draft…';
             try {

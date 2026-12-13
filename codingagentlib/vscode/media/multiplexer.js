@@ -163,12 +163,15 @@
   const newTaskDefaultInput = (id, label, title) => { const wrapper = document.createElement('label'); wrapper.className = 'check'; const input = document.createElement('input'); input.id = id; input.type = 'checkbox'; input.title = title; input.setAttribute('aria-label', label); wrapper.append(input, document.createTextNode(label)); newTaskDefaults.append(wrapper); return input; };
   const newTaskEditsDefault = newTaskDefaultInput('new-task-default-edits', 'Allow edits', 'Allow new tasks to edit workspace files by default.');
   const newTaskToolsDefault = newTaskDefaultInput('new-task-default-tools', 'Commands and tools', 'Allow new tasks to use commands and local tools by default.');
+  const newTaskAgentsDefault = newTaskDefaultInput('new-task-default-agents', 'Spawn agents', 'Allow new tasks to spawn parallel agents using configured roles by default.');
   const newTaskAutoApproveDefault = newTaskDefaultInput('new-task-default-auto-approve', 'Auto-approve', 'Skip the Start run confirmation for new built-in tasks by default.');
   const newTaskEditsReset = permissionResetButton('permission-edits-inherit', 'Inherit', 'Remove this scope override and inherit from its parent.');
   const newTaskToolsReset = permissionResetButton('permission-tools-inherit', 'Inherit', 'Remove this scope override and inherit from its parent.');
+  const newTaskAgentsReset = permissionResetButton('permission-agents-inherit', 'Inherit', 'Remove this scope override and inherit from its parent.');
   const newTaskAutoApproveReset = permissionResetButton('permission-auto-approve-inherit', 'Inherit', 'Remove this scope override and inherit from its parent.');
   newTaskEditsDefault.closest('label').after(newTaskEditsReset);
   newTaskToolsDefault.closest('label').after(newTaskToolsReset);
+  newTaskAgentsDefault.closest('label').after(newTaskAgentsReset);
   newTaskAutoApproveDefault.closest('label').after(newTaskAutoApproveReset);
   const permissionSettingsDescription = Object.assign(document.createElement('small'), { className: 'permission-settings-description' });
   newTaskDefaults.append(permissionSettingsDescription);
@@ -4995,6 +4998,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
   const permissionControls = [
     { field: 'edits', input: newTaskEditsDefault, reset: newTaskEditsReset, label: 'Allow edits' },
     { field: 'commands', input: newTaskToolsDefault, reset: newTaskToolsReset, label: 'Commands and tools' },
+    { field: 'multiAgent', input: newTaskAgentsDefault, reset: newTaskAgentsReset, label: 'Spawn agents' },
     { field: 'autoApproveRun', input: newTaskAutoApproveDefault, reset: newTaskAutoApproveReset, label: 'Auto-approve' },
   ];
   function renderPermissionSettings() {
@@ -5011,6 +5015,7 @@ ${task.executor === 'cli' ? 'External CLI' : 'Built-in Coding Agent'} · ${permi
     const taskValues = {
       edits: task?.edits === true,
       commands: task ? task.commands === true && (!Array.isArray(task.toolNames) || task.toolNames.length > 0) : false,
+      multiAgent: task?.multiAgent === true,
       autoApproveRun: task?.autoApproveRun ?? workspace.autoApproveRun ?? true,
     };
     const scope = selectedPermissionScope;
