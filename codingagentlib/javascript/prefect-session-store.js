@@ -13,15 +13,36 @@ function operationId(kind, tenant, sessionId, discriminator='') {
   return value;
 }
 
+function assertJson(value, seen=new WeakSet(), depth=0) {
+  if (depth > 100) throw Error('Prefect session snapshot exceeds the supported nesting depth.');
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number' && Number.isFinite(value)) return;
+  if (!value || typeof value !== 'object' || seen.has(value)) throw Error('Prefect session snapshot must be finite JSON data.');
+  seen.add(value);
+  if (Array.isArray(value)) {
+    if (Object.getOwnPropertySymbols(value).length || Object.keys(value).length !== value.length) throw Error('Prefect session snapshot arrays must be dense JSON arrays.');
+    for (let index = 0; index < value.length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw Error('Prefect session snapshot arrays cannot contain accessors or holes.');
+      assertJson(descriptor.value, seen, depth + 1);
+    }
+  } else {
+    const prototype = Object.getPrototypeOf(value);
+    if ((prototype !== Object.prototype && prototype !== null) || Object.getOwnPropertySymbols(value).length) throw Error('Prefect session snapshot must contain plain JSON objects.');
+    for (const key of Object.keys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw Error('Prefect session snapshot cannot contain accessors.');
+      assertJson(descriptor.value, seen, depth + 1);
+    }
+  }
+  seen.delete(value);
+}
+
 function cloneSnapshot(value, maxBytes) {
   let encoded;
-  try {
-    encoded = JSON.stringify(value, (_key, item) => {
-      if (typeof item === 'number' && !Number.isFinite(item)) throw Error('non-finite number');
-      return item;
-    });
-  } catch { throw Error('Prefect session snapshot must be finite JSON data.'); }
-  if (typeof encoded !== 'string' || Buffer.byteLength(encoded, 'utf8') > maxBytes) throw Error('Prefect session snapshot exceeds the configured size limit or is not JSON data.');
+  try { assertJson(value); encoded = JSON.stringify(value); }
+  catch { throw Error('Prefect session snapshot must be finite JSON data.'); }
+  if (typeof encoded !== 'string' || Buffer.byteLength(encoded, 'utf8') > maxBytes) throw Error('Prefect session snapshot exceeds the configured size limit.');
   const snapshot = JSON.parse(encoded);
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) throw Error('Prefect session snapshot must be an object.');
   return snapshot;

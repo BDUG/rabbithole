@@ -1030,6 +1030,8 @@ for acquire, release, load, and save. Requests use the
 bounded object snapshots. The save task must atomically compare the expected
 revision and return the next revision. Prefect remains a host dependency; this
 adapter does not add an async Rust `CoreAgent` execution contract.
+The shared request contract is recorded in
+[`conformance/prefect-session-store-v1.json`](conformance/prefect-session-store-v1.json).
 
 ### Prefect JavaScript session store
 
@@ -1039,7 +1041,9 @@ JavaScript `SessionStore` contract. The adapter imports no Prefect package.
 Each task receives a bounded JSON request; acquire, release, and save requests
 carry stable operation IDs so host tasks can deduplicate retries. Save must
 atomically compare `expectedRevision` and return the next revision. Snapshots
-must be objects and default to a 1 MiB cap. The host owns task definitions,
+must be finite plain JSON objects and default to a 1 MiB cap. The JavaScript
+adapter rejects accessors, sparse arrays, cycles, non-finite numbers, custom
+object prototypes, and nesting beyond 100 levels. The host owns task definitions,
 storage, retries, idempotency, and cancellation; this is task persistence, not
 workflow replay. The standalone package is `@tlal/agent-store-prefect`.
 

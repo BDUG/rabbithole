@@ -1,0 +1,26 @@
+{
+  "format": "codingagentlib/prefect-session-store-v1",
+  "snapshot": {
+    "type": "JSON object",
+    "maximumBytes": 1048576,
+    "maximumConfigurableBytes": 1048576,
+    "minimumConfigurableBytes": 1024
+  },
+  "tasks": {
+    "acquire": {"request": ["tenant", "sessionId", "owner", "operationId"], "response": "boolean", "operationId": ["format", "acquire", "tenant", "sessionId", "owner"]},
+    "release": {"request": ["tenant", "sessionId", "owner", "operationId"], "response": "ignored", "operationId": ["format", "release", "tenant", "sessionId", "owner"]},
+    "load": {"request": ["tenant", "sessionId"], "response": "JSON object or null"},
+    "save": {"request": ["tenant", "sessionId", "snapshot", "expectedRevision", "operationId"], "response": "expectedRevision + 1", "operationId": ["format", "save", "tenant", "sessionId", "decimal expectedRevision"]}
+  },
+  "revision": {
+    "range": [0, 9007199254740990],
+    "semantics": "The task atomically compares expectedRevision and persists the next revision; retries with the same operationId must match the original payload."
+  },
+  "identity": {"tenant": "nonempty string", "sessionId": "nonempty string", "owner": "nonempty string", "operationIdMaximumBytes": 2048},
+  "hostResponsibilities": [
+    "Implement durable storage and atomic revision checks.",
+    "Deduplicate retryable acquire, release and save task calls by operationId.",
+    "Select task retries, timeouts and cancellation behavior.",
+    "Route model and tool effects according to host requirements; this task adapter does not provide workflow replay."
+  ]
+}

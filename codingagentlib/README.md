@@ -1652,7 +1652,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/media/playbook/workflow-designer.png](vscode/media/playbook/workflow-designer.png) — Installed VS Code screenshot of Workflow Designer.
 
 
-Inventory: **821 existing nonignored SDK files**, including examples, documentation,
+Inventory: **822 existing nonignored SDK files**, including examples, documentation,
 fixtures and tests; build/cache/session artifacts are excluded. Each is listed
 below. Counts include the optional extension pack; importing the core does not
 load all these files.
@@ -1773,6 +1773,7 @@ packaging support. No integration requires you to load this whole index.
 | [conformance/stream-loop-guard-v1.json](conformance/stream-loop-guard-v1.json) | Shared cross-language chunk-boundary, repetition-threshold and near-match cases |
 | [conformance/session-store-directory-v1.json](conformance/session-store-directory-v1.json) | Shared directory-session filename hash, lease and snapshot layout contract |
 | [conformance/temporal-session-store-v1.json](conformance/temporal-session-store-v1.json) | Shared Temporal Activity request, revision, idempotency and snapshot contract |
+| [conformance/prefect-session-store-v1.json](conformance/prefect-session-store-v1.json) | Shared Prefect task request, revision, idempotency and snapshot contract |
 | [conformance/restate-session-store-v1.json](conformance/restate-session-store-v1.json) | Shared Restate named-step, revision, idempotency and snapshot contract |
 | [conformance/guardrails-v1.json](conformance/guardrails-v1.json) | Shared cross-language phase, fail-closed, redaction and destructive-action cases |
 | [conformance/fixtures/mcp_server.py](conformance/fixtures/mcp_server.py) | Shared cross-language protocol fixture |
