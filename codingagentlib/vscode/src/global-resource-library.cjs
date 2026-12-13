@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ResourceSources = require('./resource-sources.cjs');
-const Ontology = require('../../javascript/ontology.js');
+const Ontology = require('../javascript/ontology.js');
 
 const FORMAT = 'rabbithole-global-resources';
 const VERSION = 6;

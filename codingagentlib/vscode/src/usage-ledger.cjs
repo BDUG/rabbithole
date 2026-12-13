@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const Usage = require('./usage.cjs');
-const CacheDiagnostics = (() => { try { return require('./cache-diagnostics.cjs'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; return require('../../javascript/cache-diagnostics.js'); } })();
+const CacheDiagnostics = (() => { try { return require('./cache-diagnostics.cjs'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; return require('../javascript/cache-diagnostics.js'); } })();
 
 const FORMAT = 'codingagentlib/usage-ledger-v1';
 const MAX_RECORDS = 50000;

@@ -210,6 +210,8 @@
     pairing: false,
     creatingTask: false,
     pendingTaskDraft: null,
+    pendingMessageDrafts: new Map(),
+    messageDrafts: new Map(),
   };
   let toastTimer = 0;
   let taskListSequence = 0;
@@ -224,7 +226,8 @@
   window.addEventListener('beforeunload', event => {
     const hasPendingDraft = Boolean(
       state.pendingTaskDraft ||
-      (state.authenticated && hasTaskDraftChanges()),
+      state.pendingMessageDrafts.size > 0 ||
+      (state.authenticated && (hasTaskDraftChanges() || hasTaskMessageDrafts())),
     );
     if (!hasPendingDraft) return;
     event.preventDefault();
@@ -312,6 +315,7 @@
     state.diffError = '';
     state.loading = false;
     state.creatingTask = false;
+    state.messageDrafts.clear();
 
     $('task-list').replaceChildren();
     $('task-list').setAttribute('aria-busy', 'false');
@@ -322,6 +326,7 @@
     $('empty-tasks').textContent = 'No tasks yet. Create a draft to get started.';
     $('empty-tasks').classList.remove('hidden');
     $('detail-panel').replaceChildren();
+    $('detail-panel').dataset.taskId = '';
     resetTaskDraftForm();
     $('workspace').replaceChildren(node('option', '', 'Pair device to load workspaces'));
     $('workspace').disabled = true;
@@ -350,8 +355,19 @@
     }, 3200);
   }
   function showLogin(message = '', { preserveTaskDraft = false } = {}) {
-    if (preserveTaskDraft && hasTaskDraftChanges()) {
-      state.pendingTaskDraft = captureTaskDraft();
+    if (preserveTaskDraft) {
+      if (hasTaskDraftChanges()) state.pendingTaskDraft = captureTaskDraft();
+      const taskId = $('detail-panel').dataset.taskId;
+      if (taskId) {
+        for (const input of $('detail-panel').querySelectorAll('textarea[aria-label]'))
+          saveTaskMessageDraft(taskId, input.getAttribute('aria-label'), input.value);
+      }
+      state.pendingMessageDrafts = new Map(
+        [...state.messageDrafts].map(([taskId, drafts]) => [taskId, new Map(drafts)]),
+      );
+    } else {
+      state.pendingTaskDraft = null;
+      state.pendingMessageDrafts.clear();
     }
     state.authenticated = false;
     clearInterval(state.poll);
@@ -868,6 +884,11 @@
     showToast(successMessage);
   }
   function clearSubmittedMessage(taskId, label, submittedText) {
+    const savedDrafts = state.messageDrafts.get(taskId);
+    if (savedDrafts?.get(label) === submittedText) {
+      savedDrafts.delete(label);
+      if (!savedDrafts.size) state.messageDrafts.delete(taskId);
+    }
     if (state.selectedId !== taskId) return;
     const input = [...$('detail-panel').querySelectorAll('textarea[aria-label]')]
       .find(item => item.getAttribute('aria-label') === label);
@@ -876,12 +897,13 @@
   function renderDetail() {
     const panel = $('detail-panel');
     if (!state.task) return;
-    const drafts = new Map(
-      [...panel.querySelectorAll('textarea[aria-label]')].map(input => [
-        input.getAttribute('aria-label'),
-        input.value,
-      ]),
-    );
+    const previousTaskId = panel.dataset.taskId;
+    if (previousTaskId) {
+      for (const input of panel.querySelectorAll('textarea[aria-label]'))
+        saveTaskMessageDraft(previousTaskId, input.getAttribute('aria-label'), input.value);
+    }
+    const task = state.task;
+    const drafts = new Map(state.messageDrafts.get(task.id) || []);
     const focusedLabel = panel.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : '';
     const focusedRange = focusedLabel && document.activeElement.matches('textarea[aria-label]')
       ? {
@@ -900,7 +922,7 @@
       document.activeElement.tagName === 'BUTTON'
       ? document.activeElement.dataset.focusKey || ''
       : '';
-    const task = state.task;
+    panel.dataset.taskId = task.id;
     panel.replaceChildren();
     const detail = node('div', 'task-detail');
     const header = node('header', 'detail-header');
@@ -939,8 +961,11 @@
     detail.append(header);
     if (state.taskError) {
       const error = node('div', 'attention-box task-refresh-error');
-      error.setAttribute('role', 'status');
-      error.append(node('p', '', `Could not refresh task details. Showing the last loaded version. ${state.taskError} Task actions are paused until the details refresh.`));
+      const message = node('p', '', `Could not refresh task details. Showing the last loaded version. ${state.taskError} Task actions are paused until the details refresh.`);
+      message.setAttribute('role', 'alert');
+      message.setAttribute('aria-live', 'assertive');
+      message.setAttribute('aria-atomic', 'true');
+      error.append(message);
       const retry = button(state.taskLoading ? 'Retrying…' : 'Retry task details', 'quiet', () => {
         void loadTask().catch(() => {});
       });
@@ -949,6 +974,19 @@
       if (state.taskLoading) retry.setAttribute('aria-busy', 'true');
       error.append(retry);
       detail.append(error);
+    }
+    const dormantDrafts = [...drafts.keys()].filter(label =>
+      !(['waiting', 'changes_requested'].includes(task.status) && label === 'Reply to the agent') &&
+      !(task.status === 'running' && label === 'Steer the active run'),
+    );
+    if (dormantDrafts.length) {
+      const notice = node(
+        'p',
+        'integration-note',
+        'An unsent message draft is being kept in this tab. It will reappear if this task can accept it again; signing out or closing this tab discards it.',
+      );
+      notice.setAttribute('role', 'status');
+      detail.append(notice);
     }
     if (state.diffError && !state.diff && task.status !== 'review') {
       const error = node('p', 'attention-box diff-load-error', `Could not load the task diff. ${state.diffError}`);
@@ -986,6 +1024,7 @@
       textarea.required = true;
       textarea.placeholder = 'Write a reply or steering instruction…';
       textarea.setAttribute('aria-label', 'Reply to the agent');
+      trackTaskMessageDraft(textarea, task.id, 'Reply to the agent');
       addCharacterCounter(textarea, 8000);
       const submit = node('button', 'primary', 'Send answer');
       submit.type = 'submit';
@@ -1008,6 +1047,7 @@
       textarea.required = true;
       textarea.placeholder = 'Add a clarification or change of direction…';
       textarea.setAttribute('aria-label', 'Steer the active run');
+      trackTaskMessageDraft(textarea, task.id, 'Steer the active run');
       addCharacterCounter(textarea, 4000);
       const submit = node('button', 'primary', 'Send steering');
       submit.type = 'submit';
@@ -1160,11 +1200,19 @@
       const error = node(
         'li',
         'activity-item activity-error',
+        '',
+      );
+      const message = node(
+        'span',
+        '',
         state.events.length
           ? `Could not refresh activity. Showing previously loaded events. ${state.eventsError}`
           : `Could not load activity. ${state.eventsError}`,
       );
-      error.setAttribute('role', 'status');
+      message.setAttribute('role', 'status');
+      message.setAttribute('aria-live', 'polite');
+      message.setAttribute('aria-atomic', 'true');
+      error.append(message);
       const retry = button(state.eventsLoading ? 'Retrying…' : 'Retry', 'quiet', () => {
         void loadEvents(false).catch(() => {});
       });
@@ -1543,10 +1591,10 @@
       showToast('Wait for the task draft to finish saving before signing out.');
       return;
     }
-    const hasDraft = hasTaskDraftChanges();
+    const hasDraft = hasTaskDraftChanges() || hasTaskMessageDrafts();
     if (hasDraft && !await confirmAction(
-      'Sign out and discard this unsaved task draft?',
-      { title: 'Discard unsaved task draft', acceptLabel: 'Sign out', danger: true, fallback: $('logout') },
+      'Sign out and discard unsaved task or message drafts kept in this tab?',
+      { title: 'Discard unsaved drafts', acceptLabel: 'Sign out', danger: true, fallback: $('logout') },
     )) return;
     if (hasDraft) {
       resetTaskDraftForm();
@@ -1573,6 +1621,23 @@
       $('max-steps').value !== $('max-steps').defaultValue ||
       $('timeout').value !== $('timeout').defaultValue ||
       $('workspace').selectedIndex > 0,
+    );
+  }
+  function hasTaskMessageDrafts() {
+    return state.messageDrafts.size > 0 ||
+      [...$('detail-panel').querySelectorAll('textarea[aria-label]')]
+        .some(input => input.value.length > 0);
+  }
+  function saveTaskMessageDraft(taskId, label, value) {
+    const drafts = state.messageDrafts.get(taskId) || new Map();
+    if (value.length) drafts.set(label, value);
+    else drafts.delete(label);
+    if (drafts.size) state.messageDrafts.set(taskId, drafts);
+    else state.messageDrafts.delete(taskId);
+  }
+  function trackTaskMessageDraft(textarea, taskId, label) {
+    textarea.addEventListener('input', () =>
+      saveTaskMessageDraft(taskId, label, textarea.value),
     );
   }
   function captureTaskDraft() {
@@ -1676,6 +1741,12 @@
       $('task-list').setAttribute('aria-busy', 'false');
     }
     if (!state.authenticated) return;
+    if (state.pendingMessageDrafts.size) {
+      state.messageDrafts = new Map(
+        [...state.pendingMessageDrafts].map(([taskId, drafts]) => [taskId, new Map(drafts)]),
+      );
+      state.pendingMessageDrafts.clear();
+    }
     if (state.tasks.length) await selectTask(state.selectedId && state.tasks.some(task => task.id === state.selectedId) ? state.selectedId : state.tasks[0].id);
     else showEmptyTaskWelcome();
     if (!state.authenticated) return;

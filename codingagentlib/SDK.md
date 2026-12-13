@@ -749,6 +749,35 @@ native session store is still available.
 Prepare requires a nonempty workspace identity of at most 120 UTF-8 bytes; an
 optional revision is text limited to 256 UTF-8 bytes. Both reject NUL bytes.
 
+### Optional E2B workspace backend
+
+The JavaScript SDK provides `workspaceBackendE2B.createE2BWorkspaceBackend`
+and the standalone `@tlal/agent-workspace-e2b` package. Install the optional
+`e2b` 2.6.2+ peer dependency and configure `E2B_API_KEY`. The adapter uses the
+official `Sandbox.create`, filesystem and command APIs; it disables sandbox
+internet access at creation. VS Code and CLI ask for a separate interactive
+approval before the trusted adapter factory runs, then keep the existing
+per-code-step approval.
+
+Before creating a sandbox, it builds a bounded workspace snapshot: at most
+2,000 files, 2 MiB per file, and 20 MiB total by default. In Git workspaces the
+file list comes from Git and respects standard ignore rules; outside Git it
+walks regular files and skips common generated directories. It excludes common
+secret filenames (such as `.env`, `.npmrc`, private-key files and credential
+files) and skips symlinks. These name rules are a convenience, not a secret
+scanner; review the workspace before approving remote transfer. The sandbox
+template must provide Node.js and any dependencies needed by the project,
+because outbound internet is disabled and ignored dependency directories are
+not uploaded.
+
+After each approved command, changed files are downloaded under a 10 MiB cap.
+The adapter checks every local file against its snapshot hash before replacing
+or deleting it; concurrent changes stop synchronization rather than being
+overwritten. New files are restricted to safe paths beneath the workspace.
+The sandbox is killed during backend disposal. E2B provider availability,
+account limits, template contents and remote isolation still require live
+qualification.
+
 ## Trusted host tool adapters
 
 The JavaScript SDK exports `hostTools.createHostToolAdapter` for host-owned
@@ -815,7 +844,10 @@ execution. Hosts without that profile must supply an explicitly trusted
 workspace adapter. A trusted CommonJS
 adapter can be selected with VS Code's machine setting
 `codingagent.workspaceBackendAdapterPath` or CLI `--workspace-backend-adapter`;
-each generated step then receives a separate approval before the adapter runs.
+the host requests separate interactive approval before invoking the custom
+adapter factory or preparing its backend, because that work may transfer
+workspace data or perform remote operations. Every generated step also receives
+its own approval. CLI `--yes` does not bypass either approval.
 The host requires saved command permission, rejects Plan and command-sandbox
 runs, and validates every backend receipt against `workspace-backend-v1`.
 Adapters run with extension/CLI host privileges; provider-specific adapters

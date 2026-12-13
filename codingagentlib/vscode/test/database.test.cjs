@@ -83,7 +83,9 @@ test('native VS Code worker discovers SuiteDB, enforces permissions and persists
 test('native database transport accepts a valid maximum-size vector search response',{timeout:60000},async()=>{
  const binary=process.env.SUITEDB_TEST_WORKER||path.join(root,'codingagentlib/vscode/bin/codingagent-worker'+(process.platform==='win32'?'.exe':''));
  const workspace=await fs.mkdtemp(path.join(os.tmpdir(),'suitedb-large-'));let worker,errors='';
- const server=spawn(process.env.PYTHON||'python3',['-u','-c',fixture,'large',workspace],{cwd:root,stdio:['ignore','pipe','pipe']});
+ await fs.mkdir(path.join(root,'dist'),{recursive:true});
+ const fixtureTempRoot=await fs.mkdtemp(path.join(root,'dist','suitedb-large-'));
+ const server=spawn(process.env.PYTHON||'python3',['-u','-c',fixture,'large',workspace],{cwd:root,env:{...process.env,TMPDIR:fixtureTempRoot},stdio:['ignore','pipe','pipe']});
  server.stderr.on('data',chunk=>errors+=chunk);
  try{
   const port=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Large fixture timeout: '+errors)),30000);
@@ -99,5 +101,6 @@ test('native database transport accepts a valid maximum-size vector search respo
  }finally{
   await worker?.close();server.kill('SIGTERM');await new Promise(resolve=>{if(server.exitCode!==null)resolve();else server.once('exit',resolve);});
   await fs.rm(workspace,{recursive:true,force:true});
+  await fs.rm(fixtureTempRoot,{recursive:true,force:true});
  }
 });

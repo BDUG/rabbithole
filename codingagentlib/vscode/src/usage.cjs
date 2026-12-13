@@ -12,7 +12,7 @@ function normalize(raw){
   const usage={inputTokens,outputTokens,totalTokens:reportedTotal??sum,reasoningTokens:count(raw.reasoningTokens)??count(raw.completion_tokens_details?.reasoning_tokens)??count(raw.output_tokens_details?.reasoning_tokens),totalDerived:raw.totalDerived===true||reportedTotal===null&&sum!==null};
   if(cachedInputTokens!==null&&inputTokens!==null&&cachedInputTokens<=inputTokens)usage.cachedInputTokens=cachedInputTokens;
   if(cacheCreationInputTokens!==null&&inputTokens!==null&&cacheCreationInputTokens<=inputTokens)usage.cacheCreationInputTokens=cacheCreationInputTokens;
-  return fields.some(field=>usage[field]!==null)?usage:null;
+  return fields.some(field=>usage[field]!=null)?usage:null;
 }
 function empty(){return {calls:0,failures:0,retries:0,elapsedMs:0,fields:Object.fromEntries(fields.map(f=>[f,{tokens:0,reports:0}]))};}
 function record(previous,event){const next=JSON.parse(JSON.stringify(previous));next.calls++;if(event.attempt>1)next.retries++;if(event.ok===false)next.failures++;const elapsed=count(event.durationMs);if(elapsed!==null)next.elapsedMs=next.elapsedMs===null?null:count(next.elapsedMs+elapsed);for(const key of fields){const value=count(event.usage?.[key]);if(value===null)continue;const row=next.fields[key];row.reports++;row.tokens=row.tokens===null?null:count(row.tokens+value);}return next;}

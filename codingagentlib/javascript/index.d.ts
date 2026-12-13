@@ -11,6 +11,7 @@ export * as restateSessionStore from './restate-session-store';
 export * as browserCapability from './browser-capability';
 export * as desktopCapability from './desktop-capability';
 export * as workspaceBackend from './workspace-backend';
+export * as workspaceBackendE2B from './workspace-backend-e2b';
 export * as guardrails from './guardrails';
 export * as contracts from './contracts-runtime';
 export * from './contracts';

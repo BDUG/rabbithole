@@ -95,7 +95,8 @@ test('stop cancels child callbacks and cleans up their native interactive proces
  const pids=[];let release;const ready=new Promise(resolve=>release=resolve);let waiting=0;
  const parent=new Controller(worker,async request=>reply(request,{tool:'spawn_agents',args:{tasks:[{role:'a',goal:'a',allowCommands:true},{role:'b',goal:'b',allowCommands:true}]}}));
  const running=parent.run('Cancel a group',{commands:true},10,false,[],[],'run',0,'build',{groupConfig:config,delegationModelFactory:role=>async request=>{
-  if(!observations(request).length)return reply(request,{tool:'start_process',args:{command:process.execPath,args:['-e',"require('node:fs').writeFileSync('"+role.id+".pid',String(process.pid));setTimeout(()=>{},30000)"]}});
+  if(!(request.tools||[]).some(tool=>(typeof tool==='string'?tool:tool.name)==='start_process'))return reply(request,{tool:'discover_tools',args:{names:['start_process']}});
+  if(!observations(request).some(o=>o.tool==='start_process'))return reply(request,{tool:'start_process',args:{command:process.execPath,args:['-e',"require('node:fs').writeFileSync('"+role.id+".pid',String(process.pid));setTimeout(()=>{},30000)"]}});
   if(++waiting===2)release();return new Promise(()=>{});
  }});
  await ready;

@@ -1,7 +1,7 @@
 'use strict';
 
 const FORMAT = 'rabbithole-resource-profile/v1';
-const Ontology = require('../../javascript/ontology.js');
+const Ontology = require('../javascript/ontology.js');
 const MAX_BYTES = 12 * 1024 * 1024;
 const LIMITS = Object.freeze({ skills: 50, agents: 30, workflows: 50 });
 

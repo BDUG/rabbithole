@@ -16,6 +16,7 @@ venv/
 htmlcov/
 /codingagentlib/build/
 /codingagentlib/dist/
+/codingagentlib/vscode/javascript/
 
 # Rust build output (keep Cargo.lock tracked)
 /codingagentlib/rust/target/

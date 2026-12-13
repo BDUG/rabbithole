@@ -338,7 +338,7 @@
    option.textContent=item.title||item.id;option.disabled=item.enabled===false;pod.append(option);
   }
   pod.value=rolePodId;
-  const podStatus=element('span','toggle-state','Unavailable while this role’s pod is disabled.');
+  const podStatus=document.createElement('span');podStatus.className='toggle-state';podStatus.textContent='Unavailable while this role’s pod is disabled.';
   podStatus.dataset.rolePodStatus=String(rolePodId);podStatus.hidden=podEnabled(rolePodId);
   pod.onchange=()=>{
    role.podId=pod.value;enabled.dataset.rolePodId=role.podId;
@@ -383,7 +383,7 @@
  }
  function renderMultiAgentConfig(){
   const list=$('ma-roles');if(!list)return;
-  const heading=$('multi-agent-drawer')?.querySelector('.sessions-header span');if(heading)heading.textContent='Multi-Agent Group Roles & Pods';
+  const drawer=$('multi-agent-drawer');const heading=typeof drawer?.querySelector==='function'?drawer.querySelector('.sessions-header span'):null;if(heading)heading.textContent='Multi-Agent Group Roles & Pods';
   list.replaceChildren();
   const limits=$('ma-limits');
   if(limits){limits.replaceChildren();renderMultiAgentBudgets(limits);renderMultiAgentPods(limits,list);}

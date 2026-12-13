@@ -27,13 +27,14 @@ function reviewCode(value) {
   return String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, character => '\\u' + character.codePointAt(0).toString(16).padStart(4, '0'));
 }
 class CodeModeHost {
-  constructor({ workspace, worker, commandHost, model, notify = () => {}, workspaceBackendFactory = null, approveBackendStep = async () => false } = {}) {
+  constructor({ workspace, worker, commandHost, model, notify = () => {}, workspaceBackendFactory = null, approveBackendPrepare = async () => false, approveBackendStep = async () => false } = {}) {
     this.workspace = path.resolve(workspace || '.');
     this.worker = worker;
     this.commandHost = commandHost;
     this.model = model;
     this.notify = notify;
     this.workspaceBackendFactory = workspaceBackendFactory;
+    this.approveBackendPrepare = approveBackendPrepare;
     this.approveBackendStep = approveBackendStep;
     this.backendStep = 0;
   }
@@ -163,6 +164,10 @@ class CodeModeHost {
     if (typeof callId !== 'string' || !callId) throw Error('Code Mode requires a stable host tool call ID.');
     const saved = await this.worker.dispatch({ op: 'session', session: sessionId });
     if (saved.status !== 'running' || saved.allowCommands !== true) throw Error('Code Mode requires a running Build session with saved command permission.');
+    if (this.workspaceBackendFactory) {
+      const approved = await this.approveBackendPrepare({ backendId: 'trusted-custom-adapter', workspace: this.workspace, sessionId, signal });
+      if (!approved || signal?.aborted) throw Error('Workspace backend preparation was declined.');
+    }
     const backend = await this._createWorkspaceBackend(sessionId, this.nodeCommand(), signal);
     this.backendStep = 0;
     try {

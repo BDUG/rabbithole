@@ -231,7 +231,7 @@ async function lookupDocs({ positional, values, confirm }) {
   const maxChars = integer(values.maxChars || 8000, 'Maximum characters per source', 500, 12000);
   let research;
   try { research = require('./internet-research.cjs'); }
-  catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; research = require('../../javascript/internet-research.js'); }
+  catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; research = require('../javascript/internet-research.js'); }
   return research.lookupDocumentation({ query, targetStack: targetStack || undefined, maxResults, maxChars }, {
     approve: async review => {
       const detail = review.phase === 'search'

@@ -377,7 +377,7 @@ Core options:
   --allow-commands             Allow commands for a new Build run
   --allow-command EXECUTABLE   Allowlisted executable (repeatable; use * explicitly)
   --code-mode                  Enable bounded Code Mode; default local executor requires Linux Bubblewrap and per-step approval
-  --workspace-backend-adapter PATH  Load a trusted workspace backend for --code-mode; every code step requires terminal approval
+  --workspace-backend-adapter PATH  Load a trusted backend for --code-mode; adapter preparation and every code step need approval
   --peer-workspace-id ID            Allow peer discovery and confirmed delivery to this shared-store workspace (repeatable)
   --desktop-adapter PATH      Load an explicitly trusted CommonJS desktop driver module for selected desktop tools
   --host-tool-adapter PATH    Load a trusted host tool adapter module; each call requires interactive approval
@@ -2209,12 +2209,16 @@ async function main(argv = process.argv.slice(2)) {
     stderr.write('\nTrusted workspace backend code step\nBackend: ' + details.backendId + '\nWorkspace: ' + details.workspace + '\nStep: ' + details.step + '\nCommand: ' + details.request.argv[0] + ' -e\nSandbox: ' + (details.backendId === 'linux-bubblewrap' ? 'Linux Bubblewrap, no network, workspace-only writable host mount' : 'trusted adapter policy; host OS access may be available') + '\n\n' + require('./code-mode-host.cjs').reviewCode(details.code) + '\n');
     return askConfirm('Approve this code step? This approval applies only to the displayed request.', processAbort.signal);
   };
+  const approveWorkspaceBackendPrepare = async details => {
+    stderr.write('\nTrusted workspace backend preparation\nBackend: ' + details.backendId + '\nWorkspace: ' + details.workspace + '\nSession: ' + details.sessionId + '\n\nThe adapter may copy workspace data to a remote service or execute code outside the local Bubblewrap boundary. Review the trusted adapter and its data-transfer policy before approving.\n');
+    return askConfirm('Approve preparing this trusted workspace backend? --yes does not approve backend preparation.', processAbort.signal);
+  };
   const approveHostTool = async details => {
     stderr.write('\nTrusted host tool call\nAdapter: ' + details.adapterId + '\nTool: ' + details.tool.name + '\nPermission: ' + details.tool.permission + '\nArguments: ' + JSON.stringify(require('./guardrails.cjs').redactValue(details.args), null, 2).slice(0, 6000) + '\n');
     return askConfirm('Approve this host tool call? --yes does not approve host tool calls.', processAbort.signal);
   };
   const onGeneratedMedia = values.mediaOutput ? await generatedMediaWriter(workspace, values.mediaOutput, notify) : undefined;
-  host = externalCliRun || hostlessMultiplexerCommand || hostlessTrailVerification ? null : new HeadlessHost({ workspace, workerBinary, commands, provider, handoffMode, collaboration, history: { enabled: historyMode === 'compact', budget: historyBudget }, globalStorage: values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE || null, sharedStorage: values.sharedStorage, peerWorkspaceIds: values.peerWorkspaceId, onGeneratedMedia, notify, confirmAction, desktopDriverFactory, workspaceBackendFactory, approveWorkspaceBackendStep, hostToolAdapter, hostToolAdapterBinding, approveHostTool });
+  host = externalCliRun || hostlessMultiplexerCommand || hostlessTrailVerification ? null : new HeadlessHost({ workspace, workerBinary, commands, provider, handoffMode, collaboration, history: { enabled: historyMode === 'compact', budget: historyBudget }, globalStorage: values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE || null, sharedStorage: values.sharedStorage, peerWorkspaceIds: values.peerWorkspaceId, onGeneratedMedia, notify, confirmAction, desktopDriverFactory, workspaceBackendFactory, approveWorkspaceBackendPrepare, approveWorkspaceBackendStep, hostToolAdapter, hostToolAdapterBinding, approveHostTool });
   let exitCode = 0;
   const processAbort = new AbortController();
   const activeRequestAborts = new Set();
@@ -2613,7 +2617,7 @@ async function main(argv = process.argv.slice(2)) {
     else if (command === 'tools') {
       const health = await host.health();
       const tools = health.tools || [];
-      const discovery = require('../../javascript/tool-discovery.js');
+      const discovery = require('../javascript/tool-discovery.js');
       if (positional[0] === 'groups') result = discovery.search(tools, { listGroups: true });
       else if (positional[0] === 'group' && positional[1] && positional.length === 2) result = discovery.search(tools, { group: positional[1], offset: integer(values.offset || 0, 'Offset', 0, 1000000), limit: integer(values.limit || 12, 'Limit', 1, 20) });
       else if (positional[0] === 'search' && positional.length === 2) result = discovery.search(tools, { query: positional[1], offset: integer(values.offset || 0, 'Offset', 0, 1000000), limit: integer(values.limit || 12, 'Limit', 1, 20) });
@@ -2651,7 +2655,7 @@ async function main(argv = process.argv.slice(2)) {
         const query = positional.slice(2).join(' ');
         const saved = await host.session(id);
         const limit = integer(values.limit || 10, 'Limit', 1, 100);
-        const search = require('../../javascript/conversation-search.js').searchConversation;
+        const search = require('../javascript/conversation-search.js').searchConversation;
         result = { sessionId: id, query, hits: search(saved, query, { limit }) };
       }
       else if (positional[0] === 'delete' && positional.length === 2) {
@@ -3160,7 +3164,7 @@ async function main(argv = process.argv.slice(2)) {
         editorContext: values.liveEditorContext ? async () => {
           const current = await readJsonFile(values.editorContextFile, 256 * 1024, 'Live editor context');
           return require('./cli-editor-context.cjs').normalize(current, await fs.realpath(workspace));
-        } : null,
+        } : initialEditorContext,
         projectMemory,
         mcpConnections: mcpRun?.connections || null, mcpTargets: mcpRun?.selected || [], mcpDefinitions,
       };

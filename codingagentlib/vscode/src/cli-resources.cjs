@@ -266,7 +266,7 @@ async function resources(args, values) {
   if (action === 'session') return sessionResources(rest, values);
   const store = library(values.globalStorage || process.env.RABBITHOLE_GLOBAL_STORAGE);
   if (action === 'ontology') {
-    const Ontology = require('../../javascript/ontology.js');
+    const Ontology = require('../javascript/ontology.js');
     const ontology = Ontology.normalize((await store.read()).ontology);
     const query = rest[0] || values.query;
     return query ? Ontology.mapTerm(ontology, query) : ontology;
@@ -278,8 +278,8 @@ async function resources(args, values) {
     return { ontology: await store.setOntology(payload) };
   }
   if (action === 'mcp') {
-    const Ontology = require('../../javascript/ontology.js');
-    const { serveStdio } = require('../../javascript/ontology-mcp.js');
+    const Ontology = require('../javascript/ontology.js');
+    const { serveStdio } = require('../javascript/ontology-mcp.js');
     const service = Ontology.mcpService(async () => (await store.read()).ontology);
     await serveStdio(service);
     return { served: true };

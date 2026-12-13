@@ -78,6 +78,9 @@ def build(output):
     (output/'agent-store-restate/restate-session-store.d.ts').write_text((output/'agent-store-restate/restate-session-store.d.ts').read_text().replace("from './core'", "from '@tlal/agent-core'"))
     (output/'agent-store-restate/index.d.ts').write_text("export * from './restate-session-store';\n")
     restate_meta=json.loads((output/'agent-store-restate/package.json').read_text());restate_meta['types']='index.d.ts';(output/'agent-store-restate/package.json').write_text(json.dumps(restate_meta,indent=2)+'\n')
+    javascript(output,'agent-workspace-e2b',['workspace-backend-e2b.js','workspace-backend-e2b.d.ts','workspace-backend.js','workspace-backend.d.ts'],"module.exports=require('./workspace-backend-e2b.js');",{'e2b':'>=2.6.2 <3'})
+    (output/'agent-workspace-e2b/index.d.ts').write_text("export * from './workspace-backend-e2b';\nexport * as workspaceBackend from './workspace-backend';\n")
+    e2b_meta=json.loads((output/'agent-workspace-e2b/package.json').read_text());e2b_meta['types']='index.d.ts';e2b_meta['peerDependenciesMeta']={'e2b':{'optional':True}};(output/'agent-workspace-e2b/package.json').write_text(json.dumps(e2b_meta,indent=2)+'\n')
     javascript(output,'agent-provider-openai',['providers.js','providers.d.ts'],"module.exports=require('./providers.js');")
     (output/'agent-provider-openai/index.d.ts').write_text("export * from './providers';\n")
     p_manifest=output/'agent-provider-openai/package.json'
@@ -122,7 +125,7 @@ def build(output):
     shutil.copy2(ROOT/'javascript/result-judge.js',ui/'result-judge.cjs')
     (ui/'package.json').write_text(json.dumps(dict(name='@tlal/agent-ui-bindings',version='1.0.0',main='index.js',license='MIT'))+'\n')
     shutil.copy2(ROOT/'LICENSE',ui/'LICENSE')
-    (output/'MANIFEST.json').write_text(json.dumps(dict(protocol='codingagentlib/sdk-v1',packages=sorted(['agent-core','agent-extensions','agent-memory','agent-protocols','agent-store-node','agent-store-temporal','agent-store-dbos','agent-store-restate','agent-provider-openai','agent-coding','agent-ui-bindings','codingagentcore','codingagentextensions','codingagentprotocols','codingagentstore','codingagentproviders','codingagentcoding','codingagentmemory','codingagenttools']),published=False),indent=2)+'\n')
+    (output/'MANIFEST.json').write_text(json.dumps(dict(protocol='codingagentlib/sdk-v1',packages=sorted(['agent-core','agent-extensions','agent-memory','agent-protocols','agent-store-node','agent-store-temporal','agent-store-dbos','agent-store-restate','agent-workspace-e2b','agent-provider-openai','agent-coding','agent-ui-bindings','codingagentcore','codingagentextensions','codingagentprotocols','codingagentstore','codingagentproviders','codingagentcoding','codingagentmemory','codingagenttools']),published=False),indent=2)+'\n')
 
 
 if __name__ == '__main__':

@@ -76,6 +76,10 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(command[0], build.sys.executable)
             self.assertEqual(command[-1], str(Path(folder) / "codingagentlib"))
             self.assertEqual(run.call_args.kwargs["cwd"], Path(folder) / "dist/python")
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(env["TMPDIR"], env["TMP"])
+            self.assertEqual(env["TMPDIR"], env["TEMP"])
+            self.assertIn("rabbithole-python-build-", env["TMPDIR"])
             self.assertTrue(run.call_args.kwargs["check"])
 
     def test_shell_wrapper_works_outside_repository(self):

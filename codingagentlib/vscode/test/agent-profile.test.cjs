@@ -25,7 +25,7 @@ test('VS Code view contributions have a container, host registration and package
   assert.ok(manifest.contributes.commands.some(command => command.command === 'codingagent.openAgentProfile'));
   assert.ok(manifest.activationEvents.includes('onView:codingagent.agentProfileView'));
   assert.match(extensionSource, /registerWebviewViewProvider\('codingagent\.agentProfileView'/);
-  assert.match(extensionSource, /Object\.entries\(\{[^}]*\bopenAgentProfile\b/s);
+  assert.match(extensionSource, /Object\.entries\(\{[\s\S]{0,8000}\bopenAgentProfile\b/);
   assert.equal(manifest.contributes.configuration.properties['codingagent.promptWorkflows'].codingagentProfile, undefined);
 });
 

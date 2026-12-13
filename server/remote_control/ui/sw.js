@@ -1,4 +1,4 @@
-const CACHE = 'remote-agents-shell-v62';
+const CACHE = 'remote-agents-shell-v63';
 const SHELL = ['/', '/app.js', '/app.css', '/manifest.json', '/icon.svg'];
 self.addEventListener('install', (event) => {
   event.waitUntil(

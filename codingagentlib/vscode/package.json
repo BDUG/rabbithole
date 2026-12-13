@@ -850,7 +850,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path to a trusted CommonJS workspace backend module for Code Mode. Loaded only in trusted workspaces for Build runs; every generated code step requires a separate modal approval. The module runs with extension host privileges and must implement codingagentlib/workspace-backend-v1."
+          "description": "Absolute path to a trusted CommonJS workspace backend module for Code Mode. Loaded only in trusted workspaces for Build runs; adapter initialization/preparation and every generated code step require separate modal approval. The module runs with extension host privileges and must implement codingagentlib/workspace-backend-v1."
         },
         "codingagent.hostToolAdapterPath": {
           "type": "string",
@@ -1282,7 +1282,7 @@
     "verify": "npm run build:native && npm test",
     "package": "npm run build:native && vsce package",
     "test:installed-flow": "node scripts/test-installed-flow.cjs",
-    "vscode:prepublish": "node scripts/check-binary.cjs",
+    "vscode:prepublish": "node scripts/build-host-helpers.cjs && node scripts/check-binary.cjs",
     "test:editor-host": "node scripts/test-editor-host.cjs"
   },
   "devDependencies": {

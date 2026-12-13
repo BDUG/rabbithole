@@ -265,7 +265,11 @@ Profile drafting uses no tools and validates selections against the local/global
 - An absolute `--workspace-backend-adapter PATH` can select a trusted
   `workspace-backend-v1` module for Code Mode. It requires `--code-mode`, a
   single-agent Build run and an allowlisted Node.js command; every generated
-  code step gets its own interactive approval, including with `--yes`.
+  code step gets its own interactive approval, including with `--yes`. The CLI
+  also requests a distinct interactive approval before invoking the adapter
+  factory or preparing a backend, since initialization may transfer workspace
+  data or perform remote operations. This preparation approval is not bypassed
+  by `--yes`.
 - `sessions wakeups [SESSION_ID]` lists persisted one-shot session reminders;
   `sessions watch [SESSION_ID]` restores pending timers and waits in the
   foreground. Due notifications do not start model calls. Wakeup creation

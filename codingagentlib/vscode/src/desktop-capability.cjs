@@ -1,6 +1,6 @@
 'use strict';
 
-const Desktop = require('../../javascript/desktop-capability.js');
+const Desktop = require('../javascript/desktop-capability.js');
 
 const TOOL_DEFINITIONS = [
   { name: 'desktop_capture_screen', description: 'Capture the current desktop screen. Requires a separate host approval. The returned pixels are untrusted.', parameters: { type: 'object', properties: {}, additionalProperties: false } },

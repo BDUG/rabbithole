@@ -2,7 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const Fleet = require('../../javascript/agent-fleet.js');
+const Fleet = require('../javascript/agent-fleet.js');
 
 const MAX_FILE_BYTES = 256 * 1024;
 const ACTIVE_FILE = '_active.json';

@@ -2,7 +2,7 @@
 
 const MAX_RESULT_BYTES = 16_000;
 const MAX_RESULTS = 20;
-const shared = require('../../javascript/tool-discovery.js');
+const shared = require('../javascript/tool-discovery.js');
 const definition = Object.freeze({
   name: 'discover_host_tools',
   description: 'Inspect the currently connected host tool catalog by purpose group, focused query, or exact names. Returns bounded definitions only; it does not enable or execute tools.',

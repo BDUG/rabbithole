@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 TARGETS = ("vscode", "python", "javascript", "rust")
@@ -78,10 +79,22 @@ def main(argv=None):
             print(f"\n=== {target} ===", flush=True)
             if not args.dry_run:
                 (output.parent if target == "vscode" else output).mkdir(parents=True, exist_ok=True)
-            for cwd, command in steps:
-                print(f"[{cwd.relative_to(ROOT) or '.'}] {shlex.join(command)}", flush=True)
-                if not args.dry_run:
-                    subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=cwd, check=True)
+            if target == "python" and not args.dry_run:
+                temporary_base = os.environ.get("RABBITHOLE_BUILD_TMPDIR")
+                if temporary_base is None and os.name != "nt":
+                    temporary_base = "/var/tmp"
+                if temporary_base:
+                    Path(temporary_base).mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(prefix="rabbithole-python-build-", dir=temporary_base) as temporary:
+                    env = {**os.environ, "TMPDIR": temporary, "TMP": temporary, "TEMP": temporary}
+                    for cwd, command in steps:
+                        print(f"[{cwd.relative_to(ROOT) or '.'}] {shlex.join(command)}", flush=True)
+                        subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=cwd, check=True, env=env)
+            else:
+                for cwd, command in steps:
+                    print(f"[{cwd.relative_to(ROOT) or '.'}] {shlex.join(command)}", flush=True)
+                    if not args.dry_run:
+                        subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=cwd, check=True)
             print(f"{'Planned output' if args.dry_run else 'Build output'}: {output}", flush=True)
         return 0
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

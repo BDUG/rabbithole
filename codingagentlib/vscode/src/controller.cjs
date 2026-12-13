@@ -8,7 +8,7 @@ const Guardrails=require('./guardrails.cjs');
 const PlanApprovalHost=require('./plan-approval-host.cjs');
 const {selectTaskTools}=require('./multiplexer-tools.cjs');
 const HostToolDiscovery=require('./host-tool-discovery.cjs'),HostToolBinding=require('./host-tool-binding.cjs');
-const ToolRouting=require('../../javascript/tool-routing.js');
+const ToolRouting=require('../javascript/tool-routing.js');
 const GOAL_ASK_REPAIR_LIMIT=3;
 const CONSORTIA_MAX_GROUP_ATTEMPTS=2;
 const CONSORTIA_PROCESS_TOOLS=new Set(['start_process','write_stdin','stop_process','read_command_output']);

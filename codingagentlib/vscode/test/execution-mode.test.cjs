@@ -11,7 +11,7 @@ test('plan mode inspects actual source, completes without executing configured c
 test('model context mutation and a Build-mode resume cannot upgrade a saved Plan',async t=>{
  const {root,worker}=await fixture(t);let tool='write_file';const controller=new Controller(worker,async r=>{assert.equal(r.executionMode.mode,'plan');r.executionMode.mode='build';r.permissions.allowEdits=true;r.permissions.allowCommands=true;r.tools.push({name:tool});return reply(r,{tool,args:{path:'source.txt',content:'lost',expectedHash:'missing',command:process.execPath,args:['-e',"require('fs').writeFileSync('unexpected','x')"]}});});
  let result=await controller.run('Plan',{edits:true,commands:true},3,false,[],[],'run',0,'plan');assert.equal(result.reason,'plan_action_blocked');
- for(tool of ['run_command','workflow_run','skill_save','memory_store','workflow_save']){result=await controller.run('Continue',{edits:true,commands:true},3,true,[],[],'run',0,'build');assert.equal(result.reason,'plan_action_blocked');}
+ for(tool of ['run_command','workflow_run','skill_save','memory_store','workflow_save']){await assert.rejects(controller.run('Continue',{edits:true,commands:true},3,true,[],[],'run',0,'build'),/Plan-to-Build transition requires explicit plan approval/);}
  const saved=await worker.dispatch({op:'session',session:controller.session});assert.equal(saved.allowEdits,true);assert.equal(saved.allowCommands,true);assert.equal(saved.events.filter(e=>e.kind==='observation').length,0);assert.equal(Mode.saved(saved),'plan');assert.equal(await fs.readFile(path.join(root,'source.txt'),'utf8'),'current source');await assert.rejects(fs.access(path.join(root,'unexpected')));
 });
 test('Plan restriction is checked again after asynchronous host review',async t=>{
@@ -26,6 +26,7 @@ test('persisted Plan mode survives native worker replacement and fresh Controlle
  assert.equal((await first.run('Plan',{edits:true,commands:true},1,false,[],[],'run',0,'plan')).status,'paused');const id=first.session;await worker.close();
  const replacement=new Worker(path.resolve(__dirname,'../bin/codingagent-worker'+(process.platform==='win32'?'.exe':'')),root,[process.execPath]);workers.push(replacement);
  const resumed=new Controller(replacement,async r=>{assert.equal(r.executionMode.mode,'plan');assert.equal(r.permissions.allowCommands,false);return {sessionId:r.sessionId,step:r.step,status:'ask',plan:'Clarify the plan',action:null,question:'Which acceptance checks should the later Build use?'};});resumed.session=id;
- assert.equal((await resumed.run('Continue',{edits:true,commands:true},2,true,[],[],'run',0,'build')).status,'waiting');assert.equal(resumed.executionMode,'plan');
+ let modelCalls=0;resumed.model=async r=>{modelCalls++;assert.equal(r.executionMode.mode,'plan');return {sessionId:r.sessionId,step:r.step,status:'ask',plan:'Clarify the plan',action:null,question:'Which acceptance checks should the later Build use?'};};
+ await assert.rejects(resumed.run('Continue',{edits:true,commands:true},2,true,[],[],'run',0,'build'),/Plan-to-Build transition requires explicit plan approval/);assert.equal(modelCalls,0);
  const saved=await replacement.dispatch({op:'session',session:id});assert.equal(saved.allowEdits,true);assert.equal(saved.allowCommands,true);assert.equal(Mode.saved(saved),'plan');assert.equal(saved.events.filter(e=>e.kind==='observation').length,1);
 });

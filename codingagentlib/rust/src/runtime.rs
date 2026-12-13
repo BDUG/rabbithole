@@ -1841,6 +1841,10 @@ impl Runtime {
             }
             "cancel" => {
                 cancel.0.store(true, Ordering::SeqCst);
+                // A stopped session must not leave interactive children running.
+                // `pause` only updates the session record; process ownership is
+                // tracked separately and needs the same cleanup as pause_session.
+                self.pause_owned_processes(id);
                 self.pause(id)?;
                 self.session(id)
             }
