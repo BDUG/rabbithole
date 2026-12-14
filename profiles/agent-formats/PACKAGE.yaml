@@ -1,0 +1,7 @@
+{
+  "format": "oaf-package",
+  "formatVersion": "1.0.0",
+  "version": "1.0.0",
+  "agents": [{ "slug": "standard-local", "version": "1.0.0" }],
+  "contents": { "mode": "bundled" }
+}

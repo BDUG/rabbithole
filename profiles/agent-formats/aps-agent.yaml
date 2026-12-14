@@ -1,0 +1,10 @@
+{
+  "id": "rabbithole.standard-local",
+  "version": "1.0.0",
+  "name": "Standard Local Coding Agent",
+  "description": "Read repository guidance first. Plan changes, preserve unrelated work, and verify the requested outcome.",
+  "runtime": "rabbithole-profile",
+  "entrypoint": "profile.json",
+  "inputs": [],
+  "outputs": []
+}

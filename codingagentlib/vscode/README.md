@@ -99,6 +99,18 @@ The profile contributes validated guidance and preferences. Run defaults only
 preselect controls; normal approvals and command allowlists still apply. In
 Multiplexer runs, the profile also selects the task worktree storage preference.
 
+In the Agent Profile editor, **Import package…** and **Export package…** support
+AGF `.agf.yaml`, APS `.aps.tar.gz`, agentpk `.agent`, OAF `.zip`, and AFPS
+`.afps` archives. Both flows let you select profile sections; imports merge the
+selected sections and leave the rest of the current draft unchanged. RabbitHole
+data that a package schema cannot represent is carried in a profile annotation
+or `profile.json` archive entry. Importing ordinary external packages maps
+their identity and instructions/description and uses normal defaults for
+unsupported sections. Resource IDs do not package skill source code or MCP
+connection settings. Packages are inspected as data and are never extracted to
+the workspace or executed. See [format examples](../../profiles/agent-formats/README.md)
+and the [profile specification](../../specs/AGENT-PROFILE-SPEC.md).
+
 Loading or refreshing a profile asks before replacing unsaved edits. The editor
 locks while save, load, refresh or settings operations are pending so edits cannot
 change underneath a file dialog or confirmation.
@@ -352,6 +364,25 @@ used by later `run --multi-agent` commands that do not provide `--fleet` or
 offers the same workspace/global choice; activating a workspace fleet also
 updates the CLI default. Global activation applies to the current VS Code
 workspace session and does not change the workspace CLI default.
+
+## Isolated Docker agent
+
+VS Code's **RabbitHole: Run Isolated Docker Agent** command is gated by the
+machine setting `codingagent.allowDockerAgent` (off by default), then asks for
+the image, executable and literal argument array and requires a separate
+per-launch confirmation. Use a digest-pinned image already present locally;
+RabbitHole does not pull it. The CLI has the equivalent
+`rabbithole --workspace PATH isolated-agent IMAGE@sha256:DIGEST COMMAND [ARG…]`
+entry point. Both mount only the selected workspace at `/workspace`, disable
+networking, run non-root with resource limits and a read-only container root,
+and leave the workspace writable. The command is passed directly without a
+shell by the runtime. Workspace edits and deletions remain possible.
+
+The starter Dockerfile and example JSON are in
+[`examples/docker-agent/`](examples/docker-agent/README.md). Review and pin its
+base image, customize dependencies as needed, and pin the resulting image
+digest before use. No provider credentials or Docker socket are passed into
+the container.
 
 For `multiplexer run`, queues, schedules and `multiplexer factory run`, pass
 `--profile PATH` to select task worktree storage. `inherit` uses the CLI Shared

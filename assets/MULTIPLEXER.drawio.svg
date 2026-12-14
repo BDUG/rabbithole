@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:mx="http://www.mxgraph.com" width="1500" height="1190" viewBox="0 0 1500 1190" role="img" aria-labelledby="title desc">
-<title id="title">How RabbitHole tasks connect to Kanban, agents, worktrees, chat, review, Evals, pods, trails, and history</title>
-<desc id="desc">A project workspace owns a task board. The same task records appear in Kanban, Queue, or Flow views. A task may select an agent, use a task worktree, and have multiple run attempts. Attempts record the executor and can create or resume an agent session. The session contains ordered conversation and tool events; the chat panel displays that history. Verification receipts and optional review are tied to run attempts; integration into the base workspace remains separate. Task discussion is separate from agent chat. Evals suites create ordinary case tasks with distinct worktrees. Agent fleet definitions group roles into pods for delegated runs. Agent Trails hold bounded, integrity-verifiable run metadata and are separate from chat transcripts or signed proof. The Multiplexer Fleet view and Attention needed summarize tasks across open project boards.</desc>
+<title id="title">How RabbitHole tasks connect to boards, agents, local Git worktrees, shared file storage, chat, review, Evals, pods, trails, and history</title>
+<desc id="desc">A project workspace owns a task board. The same task records appear in Kanban, Queue, or Flow views. A task may select an agent, use a local Git worktree, and have multiple run attempts. Attempts record the executor and can create or resume an agent session. The session contains ordered conversation and tool events; the chat panel displays that history. Verification receipts and optional review are tied to run attempts; integration into the base workspace remains separate. Task discussion is separate from agent chat. Evals suites create ordinary case tasks with distinct worktrees. Ready task worktrees can synchronize regular-file revisions and runtime/session state to a task-derived shared database partition, while Git directories, refs, index, and commits stay local. Changes are committed to the shared file partition before task worktree refresh or local Git adoption; conflicts need review, and this is not an OS sandbox or portable Git checkout. Agent fleet definitions group roles into pods for delegated runs. Agent Trails hold bounded, integrity-verifiable run metadata and are separate from chat transcripts or signed proof. The Multiplexer Fleet view and Attention needed summarize tasks across open project boards.</desc>
 <metadata>Conceptual Agent Multiplexer diagram in SVG format. Open this file in diagrams.net to import it for annotation.</metadata>
 <defs>
   <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0L10 4 0 8Z" fill="#526579"/></marker>
@@ -61,8 +61,8 @@
 
 <rect class="aux" x="635" y="365" width="220" height="112" rx="12"/>
 <text class="title" x="745" y="406" text-anchor="middle">Task worktree</text>
-<text class="body" x="745" y="434" text-anchor="middle">Optional Git branch and checkout</text>
-<text class="small" x="745" y="456" text-anchor="middle">Belongs to the task, not an attempt</text>
+<text class="body" x="745" y="434" text-anchor="middle">Local Git branch and checkout</text>
+<text class="small" x="745" y="456" text-anchor="middle">Task-owned; reusable across attempts</text>
 
 <rect class="aux" x="920" y="365" width="220" height="112" rx="12"/>
 <text class="title" x="1030" y="406" text-anchor="middle">Run attempts</text>
@@ -91,6 +91,17 @@
 <text class="small" x="1135" y="650" text-anchor="middle">Not a second copy of the task</text>
 <text class="small" x="1135" y="674" text-anchor="middle">Search does not resume a session</text>
 
+<rect class="box" x="350" y="555" width="245" height="145" rx="12"/>
+<text class="title" x="472" y="590" text-anchor="middle">Task file partition</text>
+<text class="body" x="472" y="619" text-anchor="middle">Optional shared DB mirror</text>
+<text class="small" x="472" y="645" text-anchor="middle">Regular files and revisions</text>
+<text class="small" x="472" y="671" text-anchor="middle">Stable task-derived workspace ID</text>
+
+<rect class="note" x="350" y="720" width="520" height="105" rx="12"/>
+<text class="title" x="610" y="752" text-anchor="middle">Shared files · local Git state</text>
+<text class="body" x="610" y="779" text-anchor="middle">Refs, index, commits, and checkout stay on this machine</text>
+<text class="small" x="610" y="803" text-anchor="middle">Conflicts need review; database sync is not an OS sandbox</text>
+
 <rect class="view" x="1290" y="555" width="190" height="145" rx="12"/>
 <text class="title" x="1385" y="590" text-anchor="middle">Review &amp; merge</text>
 <text class="body" x="1385" y="619" text-anchor="middle">Checks give receipts</text>
@@ -106,6 +117,8 @@
 <path class="edge" d="M935 627H1015"/><text class="label" x="975" y="615" text-anchor="middle">rendered as</text>
 <path class="edge" d="M1100 477C1130 515 1260 520 1360 555"/><text class="label" x="1230" y="520" text-anchor="middle">attempt checks / review</text>
 <path class="dashed" d="M855 420H920"/><text class="label" x="887" y="408" text-anchor="middle">uses worktree</text>
+<path class="dashed" d="M690 477C630 510 500 510 472 555"/><text class="label" x="565" y="520" text-anchor="middle">syncs regular files</text>
+<path class="dashed" d="M870 772C900 740 880 500 820 477"/><text class="label" x="895" y="710" text-anchor="middle">local Git state</text>
 <path class="dashed" d="M570 420H590V505H900V477H920"/><text class="label" x="740" y="495" text-anchor="middle">assignment selects run role</text>
 <path class="dashed" d="M1030 477V755"/><text class="label" x="1070" y="731" text-anchor="middle">each attempt records its executor</text>
 

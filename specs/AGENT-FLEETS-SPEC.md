@@ -51,6 +51,12 @@ The CLI exposes the Docker adapter as `isolated-agent`; VS Code
 exposes **RabbitHole: Run Isolated Docker Agent**. Both require an installed
 local digest-pinned image and mount only the selected local workspace. They stop
 the agent command at a bounded deadline and redact output in the editor surface.
+VS Code additionally requires the machine-scoped
+`codingagent.allowDockerAgent` setting (false by default) and confirms each
+launch. `codingagent/vscode/examples/docker-agent/` documents the default image
+build and command configuration; its base must be reviewed and pinned before
+building a final image. The setting is part of the VS Code manifest's standard
+configuration capture; it contains no credentials.
 Cross-project fleet lifecycle management is implemented through the global
 definition catalog. Remote-provider connectivity for containerized agents
 remains open. Imported role text remains ordinary prompt

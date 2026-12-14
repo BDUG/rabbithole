@@ -78,27 +78,27 @@ This example has no workspace, API key, network call or filesystem tool.
 4. Change one deterministic role callback or route and rerun. No provider is
    called and the temporary project is removed automatically.
 
-### `examples/neuland-multi-agent/` · bounded flow composition
+### `examples/vikingsgame-multi-agent/` · bounded flow composition
 
-1. Create or choose a disposable existing Neuland project directory; the
+1. Create or choose a disposable existing Vikingsgame project directory; the
    example does not create game files.
 2. Run
 
    ```sh
-   PYTHONPATH=. python3 codingagentlib/examples/neuland-multi-agent/run.py \
+   PYTHONPATH=. python3 codingagentlib/examples/vikingsgame-multi-agent/run.py \
      --workspace /absolute/path/to/project
    ```
 
 3. Inspect the empty research ledger and the prepared role prompts.
    The initial ledger is
-   `codingagentlib/examples/neuland-multi-agent/research_sources.json`; its
+   `codingagentlib/examples/vikingsgame-multi-agent/research_sources.json`; its
    unresolved requirements make clear that no browsing has happened yet.
 4. Read the returned stub tasks and confirm the reviewer rejects promotion.
    The offline callbacks do not browse, inspect files, edit or run checks.
 5. For real research or coding, replace each host callback with an approved
    provider/tool integration and provide evidence before accepting changes.
 
-See [the Neuland example guide](examples/neuland-multi-agent/README.md) for
+See [the Vikingsgame example guide](examples/vikingsgame-multi-agent/README.md) for
 research questions and handoffs.
 
 ### `examples/corsair-hd-multi-agent/` · source-ledger flow composition

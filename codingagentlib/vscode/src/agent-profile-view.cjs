@@ -21,7 +21,7 @@ class AgentProfileViewProvider {
     const listener = view.webview.onDidReceiveMessage(message => {
       Promise.resolve(this.onMessage(message)).then(result => {
         this.post({ kind: 'actionComplete', command: message?.command, result });
-        if (['captureConfiguration', 'applyConfiguration', 'acceptGeneratedProfileDraft'].includes(message?.command)) return;
+        if (['captureConfiguration', 'applyConfiguration', 'acceptGeneratedProfileDraft', 'importAgentPackage', 'exportAgentPackage'].includes(message?.command)) return;
         return this.refresh();
       }).catch(error => {
         this.post({ kind: 'error', command: message?.command, text: String(error?.message || error) });
@@ -58,8 +58,10 @@ class AgentProfileViewProvider {
     <div class="toolbar-actions">
       <button id="new-profile" type="button">New profile</button>
       <button id="load-profile" type="button">Load profile…</button>
+      <button id="import-package" type="button">Import package…</button>
       <button id="save-profile" class="primary" type="button">Save profile</button>
       <button id="save-profile-as" type="button">Save as…</button>
+      <button id="export-package" type="button">Export package…</button>
       <button id="activate-profile" type="button">Activate profile</button>
       <button id="refresh" class="quiet" type="button" title="Reload the active profile">Refresh</button>
     </div>

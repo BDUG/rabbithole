@@ -4,14 +4,14 @@ The Agent Multiplexer organizes work across projects, tasks, and agents. A
 project is an opened workspace folder with a task board; tasks may have prepared
 worktrees. This page explains how the terms fit together.
 
-![Diagram showing how Kanban, Queue, and Flow display project tasks and how tasks connect to agents, worktrees, run attempts, verification, review, chat history, Evals suites, agent pods, and Agent Trails. Task discussion remains separate from agent chat, and merging worktree changes is a separate action.](../assets/MULTIPLEXER.drawio.svg)
+![Diagram showing Kanban, Queue, and Flow over shared task records; tasks connect to agents, local Git worktrees, run attempts, verification, review, chat history, Evals suites, agent pods, and Agent Trails. Ready worktrees can sync regular-file revisions and task runtime/session state to task-derived database partitions, while Git refs, index, commits, and checkout stay local. Task discussion remains separate from agent chat, and integration is explicit.](../assets/MULTIPLEXER.drawio.svg)
 
 ## Concepts
 
 - **Fleet** is the cross-project overview tab. It summarizes task activity across open project boards and can be filtered by status, owner, or search.
 - **Attention needed** is a separate, unfiltered cross-project inbox for every task waiting on a user answer, review, or decision. Items deferred in Fleet remain visible here.
 - **Project** is a workspace folder selected in VS Code. Its board and task configuration are scoped to that folder.
-- **Worktree** is an isolated Git working directory and branch prepared for a task. It lets task work happen separately from the project checkout; it is not an operating-system security boundary.
+- **Worktree** is a Git working directory and branch prepared for a task. Git refs, index, commits and the checkout stay local. When database persistence is selected, regular task files and runtime/session state synchronize through a separate task-derived database partition; this does not create a portable Git checkout or an operating-system security boundary. Sync conflicts require review.
 - **Task** is a unit of work on a project's board. It carries a goal, status, permissions, optional agent assignment, prerequisites, and possibly a saved agent session.
 - **Kanban** groups all non-archived project tasks by lifecycle status or owner. Lanes scroll with the page so task cards are not hidden in short nested scroll areas; active filters expose shown and total counts.
 - **Queue** presents task records in a top-to-bottom order and provides direct task editing. Running the queue respects task prerequisites and configured review gates.

@@ -6053,6 +6053,17 @@ wf.innerHTML = `
   <div data-wf="list"></div>
   <input data-wf="id" aria-label="Workflow ID" placeholder="workflow-id">
   <label><input data-wf="enabled" type="checkbox" checked>Enabled for reuse</label>
+  <div class="ag-row" data-wf="designer-toolbar">
+    <button type="button" data-wf="view-visual" aria-pressed="true">Visual designer</button>
+    <button type="button" data-wf="view-json" aria-pressed="false">JSON</button>
+    <select data-wf="visual-step-tool" aria-label="New workflow step tool">
+      <option value="read_file">Read file</option><option value="apply_edits">Apply edits</option>
+      <option value="run_command">Run command</option><option value="script_run">Run managed script</option>
+    </select>
+    <button type="button" data-wf="visual-add">Add step</button>
+    <span data-wf="visual-summary" role="status"></span>
+  </div>
+  <section data-wf="visual-canvas" aria-label="Visual workflow steps"></section>
   <textarea data-wf="definition" aria-label="Workflow definition JSON" rows="14" spellcheck="false"></textarea>
   <p data-wf="meta">No revision loaded.</p>
   <div class="ag-row">
@@ -6074,6 +6085,8 @@ let wfQuery = '';
 let wfListSequence = 0;
 let wfSavedSnapshot = '';
 let wfUnsavedDraft = false;
+let wfVisualMode = true;
+let wfVisualSyncing = false;
 const wfExample = {
   format: 'suite-tool-workflow/v1',
   name: 'Inspect text with a local program',
@@ -6117,7 +6130,138 @@ function wfConfirmReplace() {
 function wfMarkSaved() {
   wfSavedSnapshot = wfEditorSnapshot();
   wfUnsavedDraft = false;
+  renderWfVisual();
 }
+
+const wfStepTemplates = {
+  read_file: index => ({ id: 'step_' + index, tool: 'read_file', args: { path: 'README.md' } }),
+  apply_edits: index => ({ id: 'step_' + index, tool: 'apply_edits', args: { path: 'file.py', expectedHash: '', edits: [{ find: '', replacement: '' }] } }),
+  run_command: index => ({ id: 'step_' + index, tool: 'run_command', args: { command: 'python3', args: ['-m', 'unittest'] } }),
+  script_run: index => ({ id: 'step_' + index, tool: 'script_run', args: { libraryId: 'script-id', input: {} } }),
+};
+
+function wfDefinitionFromVisual() {
+  try {
+    const definition = JSON.parse(wq('definition').value || '{}');
+    if (!Array.isArray(definition.steps)) definition.steps = [];
+    return definition;
+  } catch {
+    return { ...wfExample, steps: wfExample.steps.map(step => structuredClone(step)) };
+  }
+}
+
+function wfRenderStepCard(step, index, total) {
+  const card = make('article');
+  card.className = 'ag-wf-step';
+  const heading = make('div');
+  heading.className = 'ag-wf-step-head';
+  const title = make('strong', (index + 1) + '. ' + (step.tool || 'Unknown tool'));
+  const controls = make('div');
+  controls.className = 'ag-row';
+  const button = (label, action, disabled = false) => {
+    const control = make('button', label);
+    control.type = 'button';
+    control.disabled = disabled;
+    control.onclick = () => action(index);
+    controls.append(control);
+  };
+  button('↑', i => wfMoveVisualStep(i, -1), index === 0);
+  button('↓', i => wfMoveVisualStep(i, 1), index === total - 1);
+  button('Remove', wfRemoveVisualStep);
+  heading.append(title, controls);
+  const fields = make('div');
+  fields.className = 'ag-wf-step-fields';
+  const addField = (label, key, value, multiline = false) => {
+    const wrapper = make('label', label);
+    wrapper.className = 'ag-wf-field';
+    const input = multiline ? make('textarea') : make('input');
+    input.setAttribute('aria-label', label + ' for step ' + (index + 1));
+    input.value = value;
+    input.oninput = () => wfUpdateVisualStep(index, key, input.value);
+    wrapper.append(input);
+    fields.append(wrapper);
+  };
+  addField('Step ID', 'id', String(step.id ?? 'step_' + (index + 1)));
+  if (step.tool === 'read_file') addField('File path', 'args.path', typeof step.args?.path === 'string' ? step.args.path : JSON.stringify(step.args?.path ?? ''));
+  else if (step.tool === 'apply_edits' || step.tool === 'run_command' || step.tool === 'script_run') {
+    addField(step.tool === 'apply_edits' ? 'File path' : step.tool === 'run_command' ? 'Command' : 'Script library ID',
+      step.tool === 'apply_edits' ? 'args.path' : step.tool === 'run_command' ? 'args.command' : 'args.libraryId',
+      String(step.tool === 'apply_edits' ? step.args?.path ?? '' : step.tool === 'run_command' ? step.args?.command ?? '' : step.args?.libraryId ?? ''));
+    addField('Arguments JSON', 'args-json', JSON.stringify(step.args ?? {}, null, 2), true);
+  } else addField('Arguments JSON', 'args-json', JSON.stringify(step.args ?? {}, null, 2), true);
+  addField('Checks JSON', 'checks-json', JSON.stringify(step.checks ?? [], null, 2), true);
+  card.append(heading, fields);
+  return card;
+}
+
+function renderWfVisual() {
+  if (!wq('visual-canvas')) return;
+  const definition = wfDefinitionFromVisual();
+  wq('visual-summary').textContent = definition.steps.length + ' step' + (definition.steps.length === 1 ? '' : 's');
+  wq('visual-canvas').replaceChildren(...definition.steps.map((step, index) => wfRenderStepCard(step, index, definition.steps.length)));
+  wq('visual-canvas').hidden = !wfVisualMode;
+  wq('definition').hidden = wfVisualMode;
+  wq('view-visual').setAttribute('aria-pressed', String(wfVisualMode));
+  wq('view-json').setAttribute('aria-pressed', String(!wfVisualMode));
+  for (const name of ['visual-step-tool', 'visual-add', 'visual-summary']) wq(name).hidden = !wfVisualMode;
+}
+
+function wfWriteVisualDefinition(definition) {
+  wfVisualSyncing = true;
+  wq('definition').value = JSON.stringify(definition, null, 2);
+  wfVisualSyncing = false;
+  renderWfVisual();
+}
+
+function wfUpdateVisualStep(index, key, value) {
+  const definition = wfDefinitionFromVisual();
+  const step = definition.steps[index];
+  if (!step) return;
+  try {
+    if (key === 'args-json' || key === 'checks-json') {
+      const parsed = JSON.parse(value);
+      step[key === 'args-json' ? 'args' : 'checks'] = parsed;
+      wfWriteVisualDefinition(definition);
+    } else if (key.startsWith('args.')) {
+      step.args ||= {};
+      const property = key.slice(5);
+      try { step.args[property] = JSON.parse(value); } catch { step.args[property] = value; }
+      wfWriteVisualDefinition(definition);
+    } else step[key] = value;
+    if (!key.startsWith('args.') && key !== 'args-json' && key !== 'checks-json') {
+      wq('definition').value = JSON.stringify(definition, null, 2);
+      wq('visual-summary').textContent = definition.steps.length + ' step' + (definition.steps.length === 1 ? '' : 's');
+    }
+  } catch {
+    wq('visual-summary').textContent = 'Finish valid JSON in the edited field before continuing.';
+  }
+}
+
+function wfMoveVisualStep(index, offset) {
+  const definition = wfDefinitionFromVisual();
+  const target = index + offset;
+  if (!definition.steps[target]) return;
+  [definition.steps[index], definition.steps[target]] = [definition.steps[target], definition.steps[index]];
+  wfWriteVisualDefinition(definition);
+}
+
+function wfRemoveVisualStep(index) {
+  const definition = wfDefinitionFromVisual();
+  definition.steps.splice(index, 1);
+  wfWriteVisualDefinition(definition);
+}
+
+wq('view-visual').onclick = () => { wfVisualMode = true; renderWfVisual(); };
+wq('view-json').onclick = () => { wfVisualMode = false; renderWfVisual(); };
+wq('visual-add').onclick = () => {
+  const definition = wfDefinitionFromVisual();
+  definition.steps.push(wfStepTemplates[wq('visual-step-tool').value](definition.steps.length + 1));
+  wfWriteVisualDefinition(definition);
+};
+wq('definition').addEventListener('input', () => { if (!wfVisualSyncing) renderWfVisual(); });
+wq('id').addEventListener('input', () => { wfUnsavedDraft = true; });
+wq('enabled').addEventListener('change', () => { wfUnsavedDraft = true; });
+wq('inputs').addEventListener('input', () => { wfUnsavedDraft = true; });
 
 let wfEditorBusy = false;
 async function withWfEditorLock(callback) {
@@ -8406,15 +8550,11 @@ const wfFmt=make('button','Format & validate JSON');wfFmt.type='button';wfFmt.da
 const wfStepType=make('select');wfStepType.setAttribute('aria-label','Step template');
 for(const [k,l]of [['read_file','+ read_file step'],['apply_edits','+ apply_edits step'],['run_command','+ run_command step'],['script_run','+ script_run step']])wfStepType.append(new Option(l,k));
 const wfAddStep=make('button','Add step');wfAddStep.type='button';wfAddStep.dataset.wf='add-step';
-wfFmt.onclick=()=>action(()=>{const def=JSON.parse(wq('definition').value);if(!def.format||!Array.isArray(def.steps))throw Error('Workflow needs format and steps array.');wq('definition').value=JSON.stringify(def,null,2);wq('meta').textContent='Valid JSON · '+def.steps.length+' step(s).';});
-wfAddStep.onclick=()=>action(()=>{
- const def=JSON.parse(wq('definition').value||'{}');if(!Array.isArray(def.steps))def.steps=[];
- const toolName=wfStepType.value,idx=def.steps.length+1;
- const templates={read_file:{id:'step_'+idx,tool:'read_file',args:{path:'README.md'}},apply_edits:{id:'step_'+idx,tool:'apply_edits',args:{path:'file.py',expectedHash:'',edits:[{find:'',replacement:''}]}},run_command:{id:'step_'+idx,tool:'run_command',args:{command:'python3',args:['-m','unittest']}},script_run:{id:'step_'+idx,tool:'script_run',args:{libraryId:'script-id',input:{}}}};
- def.steps.push(templates[toolName]);wq('definition').value=JSON.stringify(def,null,2);wq('meta').textContent='Added '+toolName+' step ('+def.steps.length+' total).';
-});
+wfFmt.onclick=()=>action(()=>{const def=JSON.parse(wq('definition').value);if(!def.format||!Array.isArray(def.steps))throw Error('Workflow needs format and steps array.');wq('definition').value=JSON.stringify(def,null,2);renderWfVisual();wq('meta').textContent='Valid JSON · '+def.steps.length+' step(s).';});
+wfAddStep.onclick=()=>action(()=>{const def=wfDefinitionFromVisual();def.steps.push(wfStepTemplates[wfStepType.value](def.steps.length+1));wfWriteVisualDefinition(def);});
 wfQuick.append(wfFmt,wfStepType,wfAddStep);
-wq('definition')?.after(wfQuick);
+wq('visual-canvas')?.after(wfQuick);
+wfQuick.hidden = true;
 
 const memPage=addLibraryTab('memory','Memory & Envs');
 memPage.innerHTML=`<p>Inspect long-term agent memory (MemoryManager + StructMem / egGENT / A-MEM / MAGMA / GAM), isolated <code>uv</code> Python environments, and the reusable script library.</p>

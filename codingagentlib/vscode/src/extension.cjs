@@ -22,6 +22,7 @@ const {createResponsePicker}=require('./web-response-picker.cjs');
 const DocumentationResearch=(()=>{try{return require('./internet-research.cjs');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;return require('../javascript/internet-research.js');}})();
 const FollowupContext=require('./followup-context.cjs');
 const TeamPlanning=require('./team-planning.cjs');
+const AgentProfileFormats=require('./agent-profile-formats.cjs');
 const {MultiplexerViewProvider}=require('./multiplexer-view.cjs');
 const MultiplexerModel=require('./multiplexer-model.cjs');
 const {MultiplexerMcpBridge}=require('./multiplexer-mcp-bridge.cjs');
@@ -1454,6 +1455,63 @@ async function handleResourceManagerMessage(message) {
   return {opened:true};
  }
  async function writeAgentProfile(uri,profile){const data=Buffer.from(JSON.stringify(profile,null,2)+'\n','utf8');if(uri.scheme==='file'){const temporary=path.join(path.dirname(uri.fsPath),'.'+path.basename(uri.fsPath)+'.tmp-'+crypto.randomBytes(8).toString('hex'));try{await fs.writeFile(temporary,data,{flag:'wx',mode:0o600});await fs.rename(temporary,uri.fsPath);}catch(error){await fs.rm(temporary,{force:true}).catch(()=>{});throw error;}}else await vscode.workspace.fs.writeFile(uri,data);}
+ function profileFormatFiles(format,profile){
+  const selected=AgentProfileFormats.select(profile,AgentProfileFormats.SECTIONS.filter(x=>x==='identity'||(profile['x-rabbithole-sections']||[]).includes(x)));
+  const stringify=value=>JSON.stringify(value,null,2)+'\n';
+  if(format==='agf')return {extension:'agf.yaml',bytes:Buffer.from(stringify(AgentProfileFormats.agf(selected)))};
+  if(format==='aps')return {extension:'aps.tar.gz',bytes:AgentProfileFormats.tar({[`${selected.id}/aps/agent.yaml`]:stringify(AgentProfileFormats.aps(selected)),[`${selected.id}/profile.json`]:stringify(selected)})};
+  if(format==='agentpk'){
+   const manifest=AgentProfileFormats.agentpk(selected), payload=stringify(selected), sums=crypto.createHash('sha256').update(payload).digest('hex')+'  profile.json\n';
+   return {extension:'agent',bytes:AgentProfileFormats.zip({'manifest.yaml':stringify(manifest),'profile.json':payload,'checksums.sha256':sums})};
+  }
+  if(format==='oaf')return {extension:'zip',bytes:AgentProfileFormats.zip(Object.fromEntries(Object.entries(AgentProfileFormats.oaf(selected)).concat([['profile.json',stringify(selected)]])))};
+  if(format==='afps')return {extension:'afps',bytes:AgentProfileFormats.zip({'manifest.json':stringify(AgentProfileFormats.afps(selected)),'prompt.md':(selected.description||selected.name)+'\n','profile.json':stringify(selected)})};
+  throw Error('Unsupported agent package format.');
+ }
+ function parseInterchange(bytes,format){
+  const parseJson=(data,label)=>{const source=Buffer.from(data).toString('utf8');try{return JSON.parse(source);}catch{try{return AgentProfileFormats.parseYaml(source);}catch(error){throw Error(`${label} could not be parsed as JSON or YAML: ${error.message}`);}}};
+  let doc, files={};
+  if(format==='aps'){files=AgentProfileFormats.untarGzip(bytes);const key=Object.keys(files).find(k=>k.endsWith('/agent.yaml')||k==='agent.yaml');if(!key)throw Error('APS archive is missing agent.yaml.');doc=parseJson(files[key],'APS agent.yaml');}
+  else if(['agentpk','oaf','afps'].includes(format)){files=AgentProfileFormats.unzip(bytes);
+   if(format==='agentpk'){
+    const sums=files['checksums.sha256'];if(!sums)throw Error('agentpk archive is missing checksums.sha256.');
+    for(const line of sums.toString('utf8').split(/\r?\n/).filter(Boolean)){const match=line.match(/^([a-f0-9]{64})\s+\*?(.+)$/i);if(!match||!files[match[2]])throw Error('agentpk archive has an invalid checksum manifest.');const actual=crypto.createHash('sha256').update(files[match[2]]).digest('hex');if(actual.toLowerCase()!==match[1].toLowerCase())throw Error(`agentpk checksum mismatch for ${match[2]}.`);}
+   }
+   const candidate=files['profile.json']||Object.entries(files).find(([name])=>name.endsWith('/profile.json'))?.[1];if(candidate){const parsed=parseJson(candidate,'Profile extension');if(parsed?.format==='rabbithole-agent-profile/v1')return parsed;}
+   if(format==='oaf'){
+    const key=Object.keys(files).find(k=>k.endsWith('/AGENTS.md')||k==='AGENTS.md');if(!key)throw Error('OAF ZIP is missing AGENTS.md.');
+    const md=files[key].toString('utf8'), match=md.match(/<!-- rabbithole-profile-json\s*([\s\S]*?)\s*rabbithole-profile-json -->/);if(match){const ext=JSON.parse(match[1]);if(ext.profile?.format==='rabbithole-agent-profile/v1')return ext.profile;}
+    const front=md.match(/^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/);doc=front?AgentProfileFormats.parseYaml(front[1]):{};doc.description=md.slice(front?.[0].length||0).trim();doc.name=doc.name||key.split('/').slice(-2,-1)[0]||'Imported agent';
+   }else{const key=Object.keys(files).find(k=>k==='manifest.yaml'||k.endsWith('/manifest.yaml'))||Object.keys(files).find(k=>k==='manifest.json');if(!key)throw Error('Agent archive is missing manifest.yaml.');doc=parseJson(files[key],`${format} manifest`);}
+  } else doc=parseJson(bytes,format==='agf'?'AGF document':'Profile file');
+  const native=AgentProfileFormats.restore(doc);if(native)return native;
+  const metadata=doc.metadata||{}, id=String(metadata.id||doc.id||doc.name||'imported-agent').toLowerCase().replace(/[^a-z0-9._-]+/g,'-').slice(0,80)||'imported-agent';
+  const description=metadata.description||doc.description||doc.execution_policy?.config?.instructions||doc.instructions||'';
+  return {format:'rabbithole-agent-profile/v1',id,name:metadata.name||doc.name||id,description,ontology:{terms:[]},workflow:{name:'',description:'',stages:[],transitions:[]},constraints:Array.isArray(doc.constraints)?doc.constraints.filter(x=>x&&x.id&&x.rule).map(x=>({id:x.id,strength:x.strength==='must'?'must':'should',scope:x.scope||'agent',rule:x.rule,rationale:x.rationale||''})):[],resources:{skills:[],workflows:[],agents:[],tools:[]},runDefaults:{allowEdits:true,allowCommands:true},worktreeManagement:{backend:'inherit'}};
+ }
+ async function importAgentPackage(workspace,scope){
+  const picked=await vscode.window.showOpenDialog({canSelectMany:false,openLabel:'Import agent package',filters:{'Agent packages':['agf.yaml','aps.tar.gz','agent','zip','afps']}});if(!picked?.[0])return {cancelled:true};
+  const uri=picked[0], lower=uri.path.toLowerCase(),format=lower.endsWith('.agf.yaml')?'agf':lower.endsWith('.aps.tar.gz')?'aps':lower.endsWith('.agent')?'agentpk':lower.endsWith('.afps')?'afps':'oaf';
+  const bytes=await vscode.workspace.fs.readFile(uri);if(bytes.byteLength>4*1024*1024)throw Error('Agent package exceeds 4 MB.');
+  const imported=AgentProfile.normalizeProfile(parseInterchange(bytes,format));
+  const current=profileState(workspace)?.profile||AgentProfile.normalizeProfile({format:'rabbithole-agent-profile/v1',id:imported.id,name:imported.name,description:'',ontology:{terms:[]},workflow:{},constraints:[],resources:{},runDefaults:{},worktreeManagement:{}});
+  const keys=['identity','ontology','workflow','constraints','resources','runDefaults','worktreeManagement','configuration'];
+  const chosen=await vscode.window.showQuickPick(keys.map(id=>({label:id, picked:id==='identity'||id==='ontology'||id==='workflow'||id==='constraints'||id==='resources'||id==='runDefaults'||id==='worktreeManagement',description:id==='configuration'?'Non-secret settings snapshot':''})),{canPickMany:true,placeHolder:'Choose profile sections to import and merge'});
+  if(!chosen)return {cancelled:true}; const merged=JSON.parse(JSON.stringify(current));
+  const selected=new Set(chosen.map(x=>x.label));
+  if(selected.has('identity'))for(const k of ['id','name','description'])merged[k]=imported[k];
+  for(const k of keys.slice(1))if(selected.has(k)&&imported[k]!==undefined)merged[k]=imported[k];
+  merged.format='rabbithole-agent-profile/v1';const profile=AgentProfile.normalizeProfile(merged),sourcePath=uri.scheme==='file'?uri.fsPath:uri.toString();profileFileUris.delete(scope);
+  return {ok:true,profile,sourcePath,active:false,importedFormat:format};
+ }
+ async function exportAgentPackage(message){
+  const format=await vscode.window.showQuickPick([{label:'Agent Format (AGF) · .agf.yaml',id:'agf'},{label:'Agent Packaging Standard (APS) · .aps.tar.gz',id:'aps'},{label:'.agent Archive (agentpk) · .agent',id:'agentpk'},{label:'Open Agent Format (OAF) · .zip',id:'oaf'},{label:'AFPS · .afps ZIP',id:'afps'}],{placeHolder:'Choose export format'});if(!format)return {cancelled:true};
+  const sections=await vscode.window.showQuickPick(AgentProfileFormats.SECTIONS.map(id=>({label:id,picked:true})),{canPickMany:true,placeHolder:'Choose sections to include in this export'});if(!sections)return {cancelled:true};
+  const profile=AgentProfile.normalizeProfile(message.profile), selected=AgentProfileFormats.select(profile,sections.map(x=>x.label));
+  const output=profileFormatFiles(format.id,selected), suggested=profile.id+'.'+output.extension;
+  const uri=await vscode.window.showSaveDialog({saveLabel:'Export agent profile',defaultUri:vscode.Uri.file(path.join(profileWorkspace()?.uri?.fsPath||process.cwd(),suggested))});if(!uri)return {cancelled:true};
+  await vscode.workspace.fs.writeFile(uri,output.bytes);return {ok:true,sourcePath:uri.fsPath||uri.toString(),format:format.id,sections:sections.map(x=>x.label)};
+ }
  async function handleAgentProfileMessage(message){
   let workspace=profileWorkspace(),scope=profileScopeKey(workspace);
   switch(message?.command){
@@ -1475,6 +1533,8 @@ async function handleResourceManagerMessage(message) {
     profileFileUris.set(scope,picked[0]);pendingAgentProfileDraft=null;
     return {ok:true,profile,sourcePath,active:false};
    }
+   case'importAgentPackage':return await importAgentPackage(workspace,scope);
+   case'exportAgentPackage':return await exportAgentPackage(message);
    case'saveProfile':{
     if(controller?.running||preparingRun||[...multiplexerControllers.values()].some(item=>item.running))throw Error('Stop RabbitHole and Multiplexer runs before saving a profile.');
     const profile=AgentProfile.normalizeProfile(message.profile);let uri=message.saveAs===true?null:profileFileUris.get(scope);
@@ -2400,7 +2460,7 @@ async function handleResourceManagerMessage(message) {
   try{await fs.access(uri.fsPath);const confirm=await vscode.window.showWarningMessage('Replace '+uri.fsPath+'?',{modal:true},'Replace');if(confirm!=='Replace')return;}catch(error){if(error.code!=='ENOENT')throw error;}
   await fs.writeFile(uri.fsPath,JSON.stringify(selected.definition,null,2)+'\n',{encoding:'utf8',mode:0o600});notify({kind:'status',text:'Exported fleet '+selected.definition.name+'.'});
  };
- const runIsolatedAgent=async()=>{if(controller?.running||preparingRun||[...multiplexerControllers.values()].some(item=>item.running))throw Error('Stop active Coding Agent and Multiplexer runs before starting an isolated container.');if(!folder||folder.uri.scheme!=='file'||!path.isAbsolute(folder.uri.fsPath))throw Error('Open a local filesystem workspace before running an isolated container agent.');if(vscode.workspace.getConfiguration('codingagent',folder.uri).get('sharedStore.editorFilesystem')===true)throw Error('Docker agents cannot run against a database-backed editor filesystem. Switch this workspace back to local filesystem mode first.');const image=await vscode.window.showInputBox({title:'Isolated Agent · Docker image',prompt:'Enter a locally available, digest-pinned image (IMAGE@sha256:…); network is disabled.',ignoreFocusOut:true});if(image===undefined)return;const executable=await vscode.window.showInputBox({title:'Isolated Agent · Executable',prompt:'Executable path inside the image. No shell is started.',ignoreFocusOut:true});if(executable===undefined)return;const rawArgs=await vscode.window.showInputBox({title:'Isolated Agent · Arguments',prompt:'JSON array of strings (optional)',value:'[]',ignoreFocusOut:true});if(rawArgs===undefined)return;let args;try{args=JSON.parse(rawArgs);}catch{throw Error('Agent arguments must be a JSON array.');}if(!Array.isArray(args)||args.some(value=>typeof value!=='string'))throw Error('Agent arguments must be a JSON array of strings.');const approved=await vscode.window.showWarningMessage('Run '+executable+' from '+image+' in Docker? The container has no network and can read, modify or delete files in '+folder.uri.fsPath+'.', {modal:true}, 'Run isolated agent');if(approved!=='Run isolated agent')return;const abort=new AbortController();await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Running isolated Docker agent',cancellable:true},async(_progress,token)=>{const cancellation=token.onCancellationRequested(()=>abort.abort());try{const result=await require('./agent-fleet.cjs').dockerCommand({workspace:folder.uri.fsPath,image,command:executable,args,signal:abort.signal});isolatedAgentOutput.clear();isolatedAgentOutput.appendLine('Image: '+image);isolatedAgentOutput.appendLine('Workspace: '+folder.uri.fsPath);isolatedAgentOutput.appendLine('Exit code: '+result.code+(result.signal?' · signal '+result.signal:''));if(result.stdout)isolatedAgentOutput.appendLine('\nstdout:\n'+AgentLibrary.redactSecrets(result.stdout));if(result.stderr)isolatedAgentOutput.appendLine('\nstderr:\n'+AgentLibrary.redactSecrets(result.stderr));isolatedAgentOutput.show(true);notify({kind:result.code===0?'status':'warning',text:result.cancelled?'Isolated agent cancelled.':result.timedOut?'Isolated agent reached its time limit.':'Isolated agent exited with code '+result.code+'.'});}finally{cancellation.dispose();}});};
+ const runIsolatedAgent=async()=>{const settings=vscode.workspace.getConfiguration('codingagent',folder?.uri);if(settings?.get('allowDockerAgent')!==true)throw Error('Enable codingagent.allowDockerAgent in Settings before launching an isolated Docker agent.');if(controller?.running||preparingRun||[...multiplexerControllers.values()].some(item=>item.running))throw Error('Stop active Coding Agent and Multiplexer runs before starting an isolated container.');if(!folder||folder.uri.scheme!=='file'||!path.isAbsolute(folder.uri.fsPath))throw Error('Open a local filesystem workspace before running an isolated container agent.');if(vscode.workspace.getConfiguration('codingagent',folder.uri).get('sharedStore.editorFilesystem')===true)throw Error('Docker agents cannot run against a database-backed editor filesystem. Switch this workspace back to local filesystem mode first.');const image=await vscode.window.showInputBox({title:'Isolated Agent · Docker image',prompt:'Enter a locally available, digest-pinned image (IMAGE@sha256:…); network is disabled.',ignoreFocusOut:true});if(image===undefined)return;const executable=await vscode.window.showInputBox({title:'Isolated Agent · Executable',prompt:'Executable path inside the image. No shell is started.',ignoreFocusOut:true});if(executable===undefined)return;const rawArgs=await vscode.window.showInputBox({title:'Isolated Agent · Arguments',prompt:'JSON array of strings (optional)',value:'[]',ignoreFocusOut:true});if(rawArgs===undefined)return;let args;try{args=JSON.parse(rawArgs);}catch{throw Error('Agent arguments must be a JSON array.');}if(!Array.isArray(args)||args.some(value=>typeof value!=='string'))throw Error('Agent arguments must be a JSON array of strings.');const approved=await vscode.window.showWarningMessage('Run '+executable+' from '+image+' in Docker? The container has no network and can read, modify or delete files in '+folder.uri.fsPath+'.', {modal:true}, 'Run isolated agent');if(approved!=='Run isolated agent')return;const abort=new AbortController();await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Running isolated Docker agent',cancellable:true},async(_progress,token)=>{const cancellation=token.onCancellationRequested(()=>abort.abort());try{const result=await require('./agent-fleet.cjs').dockerCommand({workspace:folder.uri.fsPath,image,command:executable,args,signal:abort.signal});isolatedAgentOutput.clear();isolatedAgentOutput.appendLine('Image: '+image);isolatedAgentOutput.appendLine('Workspace: '+folder.uri.fsPath);isolatedAgentOutput.appendLine('Exit code: '+result.code+(result.signal?' · signal '+result.signal:''));if(result.stdout)isolatedAgentOutput.appendLine('\nstdout:\n'+AgentLibrary.redactSecrets(result.stdout));if(result.stderr)isolatedAgentOutput.appendLine('\nstderr:\n'+AgentLibrary.redactSecrets(result.stderr));isolatedAgentOutput.show(true);notify({kind:result.code===0?'status':'warning',text:result.cancelled?'Isolated agent cancelled.':result.timedOut?'Isolated agent reached its time limit.':'Isolated agent exited with code '+result.code+'.'});}finally{cancellation.dispose();}});};
  const resolveLangfusePrompt=()=>require('./langfuse-prompt-command.cjs').resolveLangfusePrompt(vscode);
  const resolveLangSmithPrompt=()=>require('./langsmith-prompt-command.cjs').resolveLangSmithPrompt(vscode);
  const resolvePromptLayerPrompt=()=>require('./promptlayer-prompt-command.cjs').resolvePromptLayerPrompt(vscode);

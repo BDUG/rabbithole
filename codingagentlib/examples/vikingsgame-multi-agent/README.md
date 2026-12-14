@@ -1,6 +1,6 @@
-# Neuland multi-agent game development flow
+# Vikingsgame multi-agent game development flow
 
-This example applies the supplied Neuland game description as untrusted project
+This example applies the supplied Vikingsgame game description as untrusted project
 input. It does not implement the game. It demonstrates a bounded research and
 coding workflow using `MultiAgentOrchestrator`:
 
@@ -34,7 +34,7 @@ from pathlib import Path
 from codingagentlib import MultiAgentOrchestrator
 
 examples_dir = Path("codingagentlib/examples").resolve()
-sys.path[:0] = [str(examples_dir), str(examples_dir / "neuland-multi-agent")]
+sys.path[:0] = [str(examples_dir), str(examples_dir / "vikingsgame-multi-agent")]
 from flow_support import bind_role
 from run import build_role_prompts
 
@@ -59,7 +59,7 @@ directory contains a hyphen; `flow_support` is shared source under
 `codingagentlib/examples/`.
 
 ```sh
-PYTHONPATH=. python3 codingagentlib/examples/neuland-multi-agent/run.py --workspace /path/to/neuland-web
+PYTHONPATH=. python3 codingagentlib/examples/vikingsgame-multi-agent/run.py --workspace /path/to/vikingsgame-web
 ```
 
 ## Research and specification notes

@@ -1,0 +1,5 @@
+{
+  "image": "registry.example/rabbithole-agent@sha256:<verified-image-digest>",
+  "command": "/bin/sh",
+  "args": ["-lc", "node --version && python3 --version"]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "standard-local",
+  "version": "1.0.0",
+  "description": "Read repository guidance first. Plan changes, preserve unrelated work, and verify the requested outcome.",
+  "runtime": "rabbithole-profile",
+  "entrypoint": "profile.json"
+}

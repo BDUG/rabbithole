@@ -982,7 +982,7 @@ For working examples see [model collaboration](README.md#model-collaboration),
 [model handoff](README.md#model-handoff) and [coding guide](README.md#coding-guide).
 
 Game-project flow examples apply these patterns to larger design briefs:
-[Neuland](examples/neuland-multi-agent/README.md) and
+[Vikingsgame](examples/vikingsgame-multi-agent/README.md) and
 [Corsair HD](examples/corsair-hd-multi-agent/README.md). Shared reusable
 [agent personas](examples/agents/) and [skills](examples/skills/) define
 research, spec triage, implementation, testing, review, and future flow authoring.
@@ -1553,9 +1553,9 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [examples/corsair-hd-multi-agent/README.md](examples/corsair-hd-multi-agent/README.md) — Reusable flow guidance or example documentation; not executable.
 - [examples/corsair-hd-multi-agent/research_sources.json](examples/corsair-hd-multi-agent/research_sources.json) — Research evidence ledger template; empty until populated by a host.
 - [examples/corsair-hd-multi-agent/run.py](examples/corsair-hd-multi-agent/run.py) — Offline deterministic host stub for a game multi-agent flow.
-- [examples/neuland-multi-agent/README.md](examples/neuland-multi-agent/README.md) — Reusable flow guidance or example documentation; not executable.
-- [examples/neuland-multi-agent/research_sources.json](examples/neuland-multi-agent/research_sources.json) — Research evidence ledger template; empty until populated by a host.
-- [examples/neuland-multi-agent/run.py](examples/neuland-multi-agent/run.py) — Offline deterministic host stub for a game multi-agent flow.
+- [examples/vikingsgame-multi-agent/README.md](examples/vikingsgame-multi-agent/README.md) — Reusable flow guidance or example documentation; not executable.
+- [examples/vikingsgame-multi-agent/research_sources.json](examples/vikingsgame-multi-agent/research_sources.json) — Research evidence ledger template; empty until populated by a host.
+- [examples/vikingsgame-multi-agent/run.py](examples/vikingsgame-multi-agent/run.py) — Offline deterministic host stub for a game multi-agent flow.
 - [examples/skills/deep-internet-research/SKILL.md](examples/skills/deep-internet-research/SKILL.md) — Reusable multi-agent skill procedure; inert guidance, not automatically executed.
 - [examples/skills/game-spec-triage/SKILL.md](examples/skills/game-spec-triage/SKILL.md) — Reusable multi-agent skill procedure; inert guidance, not automatically executed.
 - [examples/skills/game-verification/SKILL.md](examples/skills/game-verification/SKILL.md) — Reusable multi-agent skill procedure; inert guidance, not automatically executed.
@@ -1580,6 +1580,7 @@ const text = await browser.complete('gemini', 'Return JSON: {"status":"done"}',
 - [vscode/src/configmanager-mcp.cjs](vscode/src/configmanager-mcp.cjs) — Validates fixed ConfigManager recipe MCP server IDs and local binaries, then manages trusted stdio connections and tool discovery.
 - [vscode/test/configmanager-mcp.test.cjs](vscode/test/configmanager-mcp.test.cjs) — ConfigManager recipe MCP validation, trust, binary inspection, idempotent connection and build-required behavior.
 - [vscode/src/agent-profile.cjs](vscode/src/agent-profile.cjs) — Versioned ontology, semantic workflow, preferred resource validation, new-run permission defaults, worktree storage preference, configuration capture and model-context formatting for VS Code profiles.
+- [vscode/src/agent-profile-formats.cjs](vscode/src/agent-profile-formats.cjs) — AGF, APS, agentpk, OAF and AFPS manifest mappings plus inert ZIP/TAR archive handling for partial Agent Profile interchange.
 - [vscode/src/agent-profile-builder.cjs](vscode/src/agent-profile-builder.cjs) — Bounded, tool-free profile drafting, permission defaults and resource-reference validation.
 - [vscode/src/agent-profile-view.cjs](vscode/src/agent-profile-view.cjs) — CSP-restricted dedicated VS Code Agent Profile editor view.
 - [vscode/src/remote-workspace-store.cjs](vscode/src/remote-workspace-store.cjs) — HTTP document adapters, additive v1/v2/v3 manifests, immutable shared records and a conditional coordination-head CAS primitive for Qdrant, SurrealDB, OpenSearch and Elasticsearch.
@@ -2143,6 +2144,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/src/action-review.cjs](vscode/src/action-review.cjs) | Extension host component: action review |
 | [vscode/src/agent-profile-builder.cjs](vscode/src/agent-profile-builder.cjs) | Tool-free AI profile drafting, bounded resource catalog context and selection validation |
 | [vscode/src/agent-profile.cjs](vscode/src/agent-profile.cjs) | Validates portable agent profile documents, worktree storage preferences and resource references, sanitizes optional settings, and formats profile context |
+| [vscode/src/agent-profile-formats.cjs](vscode/src/agent-profile-formats.cjs) | Maps partial RabbitHole profiles to and from AGF, APS, agentpk, OAF and AFPS manifests and handles inert package archive bytes |
 | [vscode/src/agent-profile-view.cjs](vscode/src/agent-profile-view.cjs) | Dedicated CSP-restricted Agent Profile editor webview provider |
 | [vscode/src/configmanager-mcp.cjs](vscode/src/configmanager-mcp.cjs) | Fixed ConfigManager recipe MCP server validation, local binary checks and trusted stdio connection setup |
 | [vscode/src/agent-library.cjs](vscode/src/agent-library.cjs) | Extension host component: automatic skill/agent discovery, matching, destructive command guardrails, and secret redaction |

@@ -330,6 +330,7 @@
     $('save-profile').textContent = command === 'saveProfile' && !saveAs ? 'Saving…' : 'Save profile';
     $('save-profile-as').textContent = command === 'saveProfile' && saveAs ? 'Saving…' : 'Save as…';
     $('load-profile').textContent = command === 'loadProfile' ? 'Loading…' : 'Load profile…';
+    $('import-package').textContent = command === 'importAgentPackage' ? 'Importing…' : 'Import package…';
     if (!busy && pendingFocusId) {
       const target = $(pendingFocusId);
       pendingFocusId = '';
@@ -397,6 +398,16 @@
     setPendingOperation('loadProfile');
     setStatus('Choose a profile to load…');
     send('loadProfile');
+  });
+  $('import-package').addEventListener('click', () => {
+    if (pendingOperation) return;
+    if (dirty && !confirm('Discard unsaved profile edits and import a package?')) return;
+    setPendingOperation('importAgentPackage'); setStatus('Choose an agent package…'); send('importAgentPackage');
+  });
+  $('export-package').addEventListener('click', () => {
+    if (pendingOperation) return;
+    if (!validateAliases()) return;
+    setPendingOperation('exportAgentPackage'); setStatus('Preparing agent package export…'); send('exportAgentPackage', { profile: collect() });
   });
   $('save-profile').addEventListener('click', () => {
     if (pendingOperation) return;
@@ -492,7 +503,12 @@
         if (message.result.sourcePath) sourcePath = message.result.sourcePath;
         active = message.command === 'activateProfile';
         renderAll();
-      } else if (['saveProfile', 'loadProfile', 'activateProfile'].includes(message.command) && message.result?.cancelled) {
+      } else if (message.command === 'importAgentPackage' && message.result?.ok) {
+        profile = message.result.profile; sourcePath = message.result.sourcePath || ''; active = false; draftId = ''; dirty = false; renderAll();
+        setStatus(`Imported ${message.result.importedFormat.toUpperCase()} profile · review and save to keep these changes.`);
+      } else if (message.command === 'exportAgentPackage' && message.result?.ok) {
+        setStatus(`Exported ${message.result.format.toUpperCase()} profile with ${message.result.sections.length} selected sections to ${message.result.sourcePath}.`);
+      } else if (['saveProfile', 'loadProfile', 'activateProfile', 'importAgentPackage', 'exportAgentPackage'].includes(message.command) && message.result?.cancelled) {
         setStatus(`${message.command === 'loadProfile' ? 'Load' : message.command === 'activateProfile' ? 'Activation' : 'Save'} canceled. Your profile edits are still open.`);
       } else if (message.command === 'applyConfiguration' && message.result?.applied !== undefined) {
         setStatus(`Applied ${message.result.applied} settings. Permission grants and approval controls were not changed.`);

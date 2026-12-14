@@ -73,6 +73,10 @@ flowchart LR
 
     User1(["User"]) --> AgentCore
 
+    %% Optional isolated execution
+    Docker["Docker"] --> SandboxNG["SandboxNG"]
+    CodingAgent -. "isolated execution" .-> SandboxNG
+
     %% Far Right: Execution & Task Management
     Worktree["Worktree"]
     Task["Task"]
@@ -152,7 +156,33 @@ SDKs; host features differ by language and runtime.
 Choose the integration first: standalone browser script, Node module, Python
 runtime, Rust runtime, worker, or editor extension. The [SDK HOWTO](codingagentlib/README.md#howto)
 explains the entry points and requirements. For examples, see the
-[examples playbook](codingagentlib/EXAMPLES-PLAYBOOK.md).
+[examples playbook](codingagentlib/EXAMPLES-PLAYBOOK.md). See the
+[Wisper conversation protocol](specs/WISPER-SPEC.md) for the portable,
+versioned conversation archive contract.
+
+### SDK examples and usage
+
+Run the Python examples from the repository root. Install the local SDK with
+`python3 -m pip install -e ./codingagentlib`, or prefix Python commands with
+`PYTHONPATH=.`. Most examples use deterministic callbacks and need no model
+credentials.
+
+| Example | What it shows | Run |
+| --- | --- | --- |
+| [Embedded Python agent](codingagentlib/examples/embedded.py) | Register a greeting tool and handle a model callback | `PYTHONPATH=. python3 codingagentlib/examples/embedded.py` |
+| [Dynamic context](codingagentlib/examples/dynamic_context.py) | Refresh context after a host tool changes editor state | `PYTHONPATH=. python3 -m codingagentlib.examples.dynamic_context` |
+| [Python workspace agent](codingagentlib/examples/python_agent.py) | Read-only file discovery in an existing project | `PYTHONPATH=. python3 codingagentlib/examples/python_agent.py /path/to/project` |
+| [Model mosaic](codingagentlib/examples/model_mosaic.py) | Route work among role-specific model callbacks with project context | `PYTHONPATH=. python3 codingagentlib/examples/model_mosaic.py` |
+| [Extension pack demo](codingagentlib/examples/extension_pack_demo.py) | Compose local tools, audit, checkpoints and a verification gate | `PYTHONPATH=. python3 codingagentlib/examples/extension_pack_demo.py` |
+| [Two views, one agent](codingagentlib/examples/two-views/README.md) | Compare Python, JavaScript and Rust SDKs through a browser UI | See the [run instructions](codingagentlib/examples/two-views/README.md) |
+| [Vikingsgame flow](codingagentlib/examples/vikingsgame-multi-agent/README.md) | Bounded game research and coding flow with offline stub callbacks | `PYTHONPATH=. python3 codingagentlib/examples/vikingsgame-multi-agent/run.py --workspace /path/to/project` |
+| [Corsair HD flow](codingagentlib/examples/corsair-hd-multi-agent/README.md) | Source-ledger game development flow with offline stub callbacks | `PYTHONPATH=. python3 codingagentlib/examples/corsair-hd-multi-agent/run.py --workspace /path/to/project` |
+
+The flows expect an existing disposable workspace. Their bundled stubs do not
+browse, edit files, or run project checks; read each guide before connecting
+host-owned research, model, or tool callbacks. The JavaScript and desktop
+capability examples, plus shared support assets, are listed in the
+[complete examples playbook](codingagentlib/EXAMPLES-PLAYBOOK.md).
 
 ## Browser-side modules
 

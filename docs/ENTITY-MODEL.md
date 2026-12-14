@@ -8,7 +8,7 @@ inside a task rather than separate records.
 
 ## Conceptual illustration
 
-![Diagram showing how Kanban, Queue, and Flow display project tasks and how tasks connect to agents, worktrees, run attempts, verification, review, chat history, Evals suites, agent pods, and Agent Trails. Task discussion remains separate from agent chat, and merging worktree changes is a separate action.](../assets/MULTIPLEXER.drawio.svg)
+![Diagram showing Kanban, Queue, and Flow over shared task records; tasks connect to agents, local Git worktrees, run attempts, verification, review, chat history, Evals suites, agent pods, and Agent Trails. Ready worktrees can sync regular-file revisions and task runtime/session state to task-derived database partitions, while Git refs, index, commits, and checkout stay local. Task discussion remains separate from agent chat, and integration is explicit.](../assets/MULTIPLEXER.drawio.svg)
 
 The diagram follows one task from its board into execution and history. The
 entity map below shows the task, attempt, session, worktree, and verification
@@ -24,6 +24,17 @@ erDiagram
   TASK ||--o{ TASK_DEPENDENCY : prerequisite_for
   TASK ||--o| WORKTREE : current_worktree
   GIT_REPOSITORY ||--o{ WORKTREE : roots
+  WORKTREE ||--o| TASK_FILE_PARTITION : syncs_regular_files_to
+  WORKTREE ||--o| LOCAL_GIT_STATE : keeps_git_state_in
+  TASK_FILE_PARTITION }o--|| SHARED_DATABASE : stored_in
+  TASK ||--o{ TASK_RUNTIME_PARTITION : may_sync_runtime_with
+  TASK_RUNTIME_PARTITION }o--|| SHARED_DATABASE : stored_in
+  AGENT_SESSION ||--o| TASK_RUNTIME_PARTITION : persisted_in
+  AGENT_PROFILE ||--o{ WORKTREE : selects_persistence_for
+  RUN_ATTEMPT }o--o| WORKTREE : executes_in
+  WORKTREE ||--o{ WORKTREE_CHANGE : produces
+  WORKTREE_CHANGE }o--|| TASK_FILE_PARTITION : committed_to_before_refresh
+  WORKTREE_CHANGE }o--|| LOCAL_GIT_STATE : adopted_into_after_commit
   TASK ||--o{ RUN_ATTEMPT : records
   AGENT_SESSION o|--o{ RUN_ATTEMPT : can_be_resumed_by
   TASK ||--o{ VERIFICATION_CHECK : tracks
@@ -56,6 +67,32 @@ erDiagram
     string baseCommit
     string status
     string path "local path when available"
+    string persistence "inherit, local or database"
+  }
+  TASK_FILE_PARTITION {
+    string workspaceId "stable task-derived partition"
+    string fileRevisions "regular-file content and revisions"
+    string conflicts "retained for review"
+  }
+  TASK_RUNTIME_PARTITION {
+    string runtimeState "task runtime and session mirrors"
+    string persistence "inherit, local or database"
+  }
+  LOCAL_GIT_STATE {
+    string refs
+    string index
+    string commits
+    string directory "local checkout"
+  }
+  SHARED_DATABASE {
+    string tenantId
+    string workspaceId
+    string recordFamily "workspace_record"
+  }
+  WORKTREE_CHANGE {
+    string changeSet "verified bounded file updates"
+    string source "native tools, CLI, adoption or merge"
+    string status "committed, pending or conflict"
   }
   RUN_ATTEMPT {
     string attemptId
@@ -116,10 +153,31 @@ erDiagram
 - **Worktree** is an optional task-level Git checkout and branch, with a base
   commit and lifecycle status. It belongs to the task, not to an individual
   attempt; repeated attempts can use the same prepared worktree. Git refs,
-  index data and worktree directories stay local. A recorded path is a
-  machine-local location. Built-in task attempts run with the prepared
+  index data, commits and the actual worktree directory stay local. A recorded
+  path is a machine-local location. Built-in task attempts run with the prepared
   worktree as their working directory. A Git worktree is not an operating-system
   security boundary.
+- **Task file partition** is an optional database mirror for regular files in a
+  task worktree. It uses a stable task-derived workspace ID, separate from the
+  base workspace's file namespace. Native file-tool edits and staged CLI
+  changes can be synchronized as bounded, verified change sets. Selected-hunk
+  adoption and task-branch merges commit file changes to the shared partition
+  before updating the local base Git index or refs. Failed or conflicting
+  changes are retained for recovery or review. This stores shared file content,
+  not a portable Git checkout: refs, index, commits and the worktree directory
+  remain local.
+- **Task runtime partition** is the optional database mirror for task runtime
+  and session state. The Agent Profile selects `inherit`, `local` or `database`
+  persistence; database mode requires a configured shared database. The board's
+  own storage choice is independent. A database mirror does not make the task
+  runnable on another machine because the Git worktree and commit history stay
+  local.
+- **Worktree change** is a regular-file update staged from built-in tools, a
+  CLI run, hunk adoption or branch merge. Shared changes are committed and
+  verified before refreshing the task worktree or moving local Git state.
+  Arbitrary terminal or external process writes are not database-authoritative;
+  staged CLI execution captures changes through a temporary worktree, but is
+  not an operating-system sandbox.
 - **Verification checks** describe the latest captured check results on a task.
   The task's verification-run attempt ID identifies which attempt those results
   concern. A review decision is stored on the attempt it reviews.

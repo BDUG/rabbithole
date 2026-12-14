@@ -116,8 +116,11 @@ either case. Resuming a saved session uses its saved mode and permissions.
 6. To retain a compact lifecycle trace, run **RabbitHole: Export Agent Trail**.
    It saves hashed session-event metadata and omits prompts and tool payloads.
    Verify CLI exports with `rabbithole trail verify FILE`.
-7. For an image that contains a local agent executable, run **RabbitHole: Run Isolated Docker Agent**. Choose a digest-pinned local image and executable;
-   the container has no network and can change files under the mounted workspace.
+7. Enable the machine setting `codingagent.allowDockerAgent`, then run
+   **RabbitHole: Run Isolated Docker Agent** for an image with a local agent
+   executable. The starter Dockerfile and `agent.json` are in
+   `examples/docker-agent/`. Choose a digest-pinned local image; the container
+   has no network and can change files under the mounted workspace.
 8. Use **Pause** or **RabbitHole: Pause After Current Action** to stop after
    the active built-in action. Use **Stop** or **RabbitHole: Stop Current Run**
    to interrupt. After restart, load the saved session and inspect it before

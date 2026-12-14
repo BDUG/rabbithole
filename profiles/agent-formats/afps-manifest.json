@@ -1,0 +1,8 @@
+{
+  "schema_version": "0.3",
+  "name": "@rabbithole/standard-local",
+  "version": "1.0.0",
+  "type": "agent",
+  "description": "A general coding agent profile for local work.",
+  "dependencies": { "skills": [], "integrations": [], "mcp_servers": [] }
+}

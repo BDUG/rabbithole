@@ -146,6 +146,25 @@ used by RabbitHole and Agent Multiplexer model turns.
   setting capture and setting updates remain in the extension host.
 - Imported profiles are data. They are not executed, and profile text is only
   sent to the model after the profile is active.
+- Import/export supports AGF `.agf.yaml`, APS `.aps.tar.gz`, agentpk `.agent`,
+  OAF `.zip`, AFPS `.afps` archives and RabbitHole JSON. Import treats archives
+  as inert data, enforces 4 MiB compressed and expanded limits, rejects unsafe
+  ZIP/TAR paths, verifies ZIP CRCs and agentpk SHA-256 entries, and never
+  extracts or executes package content. YAML is parsed as data; JSON-compatible
+  YAML is emitted for manifests.
+- Import offers section-level merge into the current profile. Unselected
+  sections remain unchanged; identity is always retained as package metadata.
+  Export offers the same section selection. A `profile.json` sidecar in archive
+  formats, an AGF metadata annotation, or the OAF `AGENTS.md` extension block
+  preserves RabbitHole-only fields. Native external packages without that
+  extension map identity and instructions/description; unavailable RabbitHole
+  sections retain their normalized defaults.
+- APS maps to `<id>/aps/agent.yaml` plus `<id>/profile.json` in the `.aps.tar.gz`.
+  agentpk maps to a ZIP `.agent` with `manifest.yaml`, `profile.json`, and
+  `checksums.sha256`. OAF ZIP exports `AGENTS.md`, `PACKAGE.yaml`, and the
+  profile sidecar. AFPS ZIP exports `manifest.json`, `prompt.md`, and the
+  sidecar. Resource IDs do not contain skill source or MCP connection data, so
+  imports do not synthesize or activate those resources.
 
 ## Acceptance criteria
 

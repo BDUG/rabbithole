@@ -799,6 +799,12 @@
           "scope": "machine",
           "description": "Optional separate provider configuration for the decision model ({ endpoint, model, transport, profileId })."
         },
+        "codingagent.allowDockerAgent": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Allow explicitly confirmed isolated Docker agent launches from the local workspace. The container has no network and can modify the mounted workspace."
+        },
         "codingagent.parallelReviewer": {
           "type": "string",
           "enum": [

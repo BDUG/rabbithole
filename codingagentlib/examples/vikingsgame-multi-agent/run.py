@@ -1,4 +1,4 @@
-"""Deterministic host stub for the Neuland multi-agent flow example."""
+"""Deterministic host stub for the Vikingsgame multi-agent flow example."""
 import argparse
 import json
 from pathlib import Path
@@ -40,7 +40,7 @@ def build_role_prompts(evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workspace", required=True, help="Existing Neuland project directory")
+    parser.add_argument("--workspace", required=True, help="Existing Vikingsgame project directory")
     args = parser.parse_args()
     workspace = Path(args.workspace).resolve()
     research_file = Path(__file__).with_name("research_sources.json")
@@ -60,7 +60,7 @@ def main():
 
     orchestrator = MultiAgentOrchestrator(workspace)
     result = orchestrator.run(
-        "Inspect the project structure for a Neuland engine slice; do not edit.",
+        "Inspect the project structure for a Vikingsgame engine slice; do not edit.",
         searcher=offline_searcher,
         coder=offline_coder,
         tester=offline_tester,
