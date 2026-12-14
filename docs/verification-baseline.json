@@ -1034,8 +1034,7 @@
     "pages": 18,
     "browserLog": "/tmp/tlal-style-guide-final.log",
     "checks": [
-      "bundled Inter font loads locally",
-      "shared palette and typography",
+      "system font stack and typography",
       "maroon primary controls and selected states",
       "desktop wordmark and 14 launcher icons",
       "mobile page loading",

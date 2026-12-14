@@ -3,7 +3,7 @@
 
 #suite-load-source{margin:auto;width:min(430px,94vw);border:1px solid #D9DDE1;border-radius:16px;padding:24px;background:white;color:#343B43;font:14px/1.5 system-ui,sans-serif;box-shadow:0 20px 100px #21123050}#suite-load-source::backdrop{background:#20172c80}#suite-load-source h2{margin:0;font-size:24px}#suite-load-source .sd-source-actions{display:flex;gap:10px;flex-wrap:wrap}#suite-load-source button{border:1px solid #D9DDE1;border-radius:7px;padding:10px;background:#F5F6F7;color:#343B43;cursor:pointer;font:inherit}
 .suite-export-options{display:inline-flex;align-items:center;gap:6px}.suite-export-options label{display:flex;align-items:center;gap:6px;font:11px system-ui;color:inherit;margin:0}.suite-export-options select{display:inline-block;width:auto;max-width:160px;font:11px system-ui;margin:0;padding:7px;border:1px solid #d9c8e8;border-radius:6px;background:white;color:#574263}
-.suite-export-options [role=status]{max-width:min(220px,40vw);color:var(--tlal-secondary,#626a73);font:11px/1.35 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+.suite-export-options [role=status]{max-width:min(220px,40vw);color:var(--tlal-secondary,#626a73);font:11px/1.35 system-ui,sans-serif;overflow-wrap:anywhere}
 
 #sd-backup{border:1px solid var(--tlal-border,#d9dde1);border-radius:8px;padding:12px;margin:16px 0}#sd-backup summary{cursor:pointer;font-weight:600;line-height:1.35;padding:4px 0}#sd-backup p{font-size:12px;line-height:1.6;color:var(--tlal-secondary,#626a73)}#sd-backup label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}#sd-backup select{max-width:100%;min-width:0;flex:1}#sd-backup .sd-toolbar{flex-wrap:wrap}#sd-backup-preview{margin-top:12px;border-top:1px solid var(--tlal-border,#d9dde1);padding-top:12px}
 #sd-mkdir-form{display:flex;align-items:center;gap:6px;flex:1;min-width:240px}#sd-mkdir-name{flex:1;min-width:100px}
@@ -27,10 +27,10 @@
 
 @media(max-width:600px){#suite-tools{max-width:calc(100vw - 12px);flex-wrap:wrap}}
 @media(hover:none) and (pointer:coarse){#suite-disk-dialog button,#suite-disk-dialog input:not([type=checkbox]),#suite-disk-dialog select{min-height:44px}#suite-disk-dialog input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),#suite-disk-dialog select,#suite-disk-dialog textarea,#suite-load-source input:not([type=checkbox]):not([type=radio]),#suite-load-source select,#suite-load-source textarea,#suite-wormhole input:not([type=checkbox]):not([type=radio]),#suite-wormhole select,#suite-wormhole textarea,#colabrix-wormhole input:not([type=checkbox]):not([type=radio]),#colabrix-wormhole select,#colabrix-wormhole textarea{font-size:16px}}
-#suite-share-status{display:block;max-width:min(280px,44vw);max-height:3.2em;overflow:auto;align-self:center;color:var(--tlal-secondary,#626a73);font:11px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+#suite-share-status{display:block;max-width:min(280px,44vw);max-height:3.2em;overflow:auto;align-self:center;color:var(--tlal-secondary,#626a73);font:11px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
 #suite-share-status:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#suite-navigation-status{display:block;max-width:min(280px,44vw);max-height:3.2em;overflow:auto;align-self:center;color:var(--tlal-secondary,#626a73);font:11px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+#suite-navigation-status{display:block;max-width:min(280px,44vw);max-height:3.2em;overflow:auto;align-self:center;color:var(--tlal-secondary,#626a73);font:11px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
 #suite-navigation-status[hidden]{display:none}
-#suite-disk-dialog #sd-sort-status{max-width:180px;color:var(--tlal-secondary,#626a73);font:11px/1.35 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+#suite-disk-dialog #sd-sort-status{max-width:180px;color:var(--tlal-secondary,#626a73);font:11px/1.35 system-ui,sans-serif;overflow-wrap:anywhere}
 
 @media(pointer:coarse){#suite-disk-dialog .sd-row input[type=checkbox]{width:24px;height:24px;min-height:24px;padding:0;margin:0}#suite-disk-dialog #sd-backup summary{min-height:44px;padding-block:12px}}

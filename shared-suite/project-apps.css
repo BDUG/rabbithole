@@ -7,7 +7,7 @@
   border: 1px solid #d9dde1;
   border-radius: 16px;
   color: #343b43;
-  font: 14px/1.6 Inter, Arial, sans-serif;
+  font: 14px/1.6 "Helvetica Neue", Arial, sans-serif;
 }
 
 #suite-project-app-editor::backdrop {

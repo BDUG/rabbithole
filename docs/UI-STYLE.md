@@ -23,10 +23,8 @@ outlined. Selected controls use a border or indicator as well as color.
 On light surfaces, use orange `#D97A16` for non-text accents. For orange text,
 use dark orange `#8A4F12` and pair status colors with labels or shapes.
 
-Variable **Inter** is bundled locally under [assets/fonts](../assets/fonts/Inter-LICENSE.txt),
-with Helvetica Neue/Arial/sans-serif fallbacks. No remote font request is
-needed. The bundled subset covers Latin; other scripts use browser fallbacks.
-Body text uses comfortable line spacing, labels use medium weight, headings use
+Shared browser chrome uses the system font stack Helvetica Neue, Arial,
+DejaVu Sans and sans-serif. Body text uses comfortable line spacing, labels use medium weight, headings use
 600–700, and numeric data uses tabular numerals. Source editors retain
 monospace fonts; client document typography is preserved.
 
@@ -47,5 +45,5 @@ master logo artwork.
 
 Run `BASE_URL=http://127.0.0.1:8000 node shared-suite/theme-browser-test.cjs`
 with the local server and browser test dependencies available. This focused
-check covers shared palette tokens, local font loading, controls and responsive
+check covers shared palette tokens, system typography, controls and responsive
 browser layout. It does not certify accessibility or every host integration.

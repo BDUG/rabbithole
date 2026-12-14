@@ -14,7 +14,7 @@
   padding: 24px;
   background: #fff;
   color: #343b43;
-  font: 14px/1.5 Inter,Arial,sans-serif;
+  font: 14px/1.5 "Helvetica Neue",Arial,sans-serif;
   box-shadow: 0 20px 80px #343b4330
 }
 #suite-hub::backdrop {

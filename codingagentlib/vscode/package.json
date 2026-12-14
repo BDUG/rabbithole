@@ -55,6 +55,8 @@
     "onCommand:codingagent.disconnectTelegram",
     "onCommand:codingagent.attachFile",
     "onCommand:codingagent.attachSelection",
+    "onCommand:codingagent.exportProjectArchive",
+    "onCommand:codingagent.importProjectArchive",
     "onCommand:codingagent.exportEditorContextForCli",
     "onCommand:codingagent.startLiveEditorContextSync",
     "onCommand:codingagent.stopLiveEditorContextSync",
@@ -214,6 +216,14 @@
       {
         "command": "codingagent.package",
         "title": "RabbitHole: Export Result ZIP"
+      },
+      {
+        "command": "codingagent.exportProjectArchive",
+        "title": "RabbitHole: Export Workspace Archive"
+      },
+      {
+        "command": "codingagent.importProjectArchive",
+        "title": "RabbitHole: Import Workspace Archive"
       },
       {
         "command": "codingagent.compressContext",
@@ -1301,6 +1311,8 @@
     }
   },
   "dependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.1",
+    "yauzl": "3.4.0",
+    "yazl": "2.5.1"
   }
 }

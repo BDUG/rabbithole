@@ -1,5 +1,5 @@
 :root {
-  font: 14px/1.5 Inter,system-ui,sans-serif;
+  font: 14px/1.5 system-ui,sans-serif;
   color: #493e55;
   background: #faf8fc
 }
@@ -507,7 +507,7 @@ footer span {
   overflow: auto;
   align-self: center;
   color: #665673;
-  font: 11px/1.4 Inter,system-ui,sans-serif;
+  font: 11px/1.4 system-ui,sans-serif;
   overflow-wrap: anywhere
 }
 #suite-navigation-status[hidden] {

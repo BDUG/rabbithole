@@ -31,6 +31,7 @@ This directory tracks formal specifications, acceptance criteria, and verificati
 - [WISPER-SPEC.md](WISPER-SPEC.md) — Portable versioned conversation archives across suite chat and Coding Agent SDKs.
 - [EXT-SPEC.md](EXT-SPEC.md) — Coding Agent Extension Pack v1.2; [implementation and acceptance map](EXT-IMPLEMENTATION.md).
 - [MCP-SERVER-INTEGRATIONS-SPEC.md](MCP-SERVER-INTEGRATIONS-SPEC.md) — Boundary between local Suite MCP servers and provider-hosted integrations, security invariants, and integration acceptance criteria.
+- [A2A-HARNESS-INTEGRATION-SPEC.md](A2A-HARNESS-INTEGRATION-SPEC.md) — MCP stdio bridge that lets Codex, Copilot and other MCP harnesses call configured A2A agents.
 - [AGENT-MULTIPLEXER-TRACKER-SYNC-SPEC.md](AGENT-MULTIPLEXER-TRACKER-SYNC-SPEC.md) — Optional VS Code Agent Multiplexer task sources, provider-neutral sync behavior, and explicit MCP publish boundaries.
 - [SOFTWARE-FACTORY-SPEC.md](SOFTWARE-FACTORY-SPEC.md) — Human-authored specifications and repository policies through verified, reviewable draft pull requests.
 - [SOFTWARE-FACTORY-MAP-QUALIFICATION-TEMPLATE.json](SOFTWARE-FACTORY-MAP-QUALIFICATION-TEMPLATE.json) — Empty case-level worksheet for independent requirement-map quality qualification; not evidence until completed and reviewed.

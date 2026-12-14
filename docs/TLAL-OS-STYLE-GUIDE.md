@@ -175,11 +175,11 @@ Avoid using maroon, orange, and blue at equal visual intensity across an entire 
 TLAL OS typography should complement the geometry of the logo rather than compete with it.
 
 Recommended Typeface
-Inter
+System sans-serif stack (Helvetica Neue, Arial, sans-serif)
 
 Recommended CSS stack:
 
-font-family: Inter, "Helvetica Neue", Arial, sans-serif;
+font-family: "Helvetica Neue", Arial, sans-serif;
 The type system should prioritize:
 
 High legibility
@@ -484,7 +484,7 @@ Orange	#D97A16
 Blue	#3F6F98
 Graphite	#343B43
 Typeface
-Inter
+System sans-serif
 
 Visual Keywords
 System · Motion · Direction · Clarity · Coordination · Precision · Progress

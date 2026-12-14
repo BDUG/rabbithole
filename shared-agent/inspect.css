@@ -7,7 +7,7 @@
   border-radius: 16px;
   background: white;
   color: #343b43;
-  font: 13px/1.5 Inter, Arial, sans-serif;
+  font: 13px/1.5 "Helvetica Neue", Arial, sans-serif;
 }
 
 #ag-inspect-dialog::backdrop {

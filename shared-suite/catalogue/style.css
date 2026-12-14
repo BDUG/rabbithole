@@ -10,7 +10,7 @@
   background: #fff;
   color: #343b43;
   font:
-    14px/1.5 Inter,
+    14px/1.5 "Helvetica Neue",
     system-ui;
 }
 #suite-native-catalogue::backdrop {

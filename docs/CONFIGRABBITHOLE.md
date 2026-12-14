@@ -1,7 +1,7 @@
 # Graphical RabbitHole configuration
 
 Run `./rabbithole-config.sh` (or `./configrabbithole.sh`) from any directory.
-The standalone native window uses the frame, Inter font, logo, colors and
+The standalone native window uses the frame, system font, logo, colors and
 navigation layout from `/development/lbi/tools/targetbuilder`. VS Code is needed
 only for the optional editor application action, not for opening the wizard,
 saving relay configuration or running connection tests.

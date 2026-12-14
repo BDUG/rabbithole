@@ -15,6 +15,7 @@ A standalone VS Code coding agent built on [codingagentlib's native Rust runtime
 | Draft and publish a reviewed change | [Spec-to-draft-PR workflow](#spec-to-draft-pr-workflow) |
 | Configure the task board and worktrees | [Agent Multiplexer](#agent-multiplexer-view) · [Worktree setup example](#task-worktree-environment-setup-example) |
 | Configure retrieval or shared storage | [RAG Integrations](#rag-integrations-view) · [Shared database](#shared-database-for-rabbithole-and-the-agent-multiplexer) |
+| Move a workspace between machines | [Portable workspace archives](#portable-workspace-archives) |
 | Set up MCP, Telegram or reusable resources | [Global resources](#global-skills-agents-workflows-and-tools) · [Telegram](#telegram-phone-connection) |
 | Review build, verification and support boundaries | [Implementation and checks](#implementation-and-checks) |
 
@@ -49,6 +50,14 @@ Alternatively choose **Extensions → … → Install from VSIX**. To debug from
 5. Watch the plans, observations and foldable live trace. Questions pause the run; enter your answer and choose **Resume / send follow-up**. Runs pause after 500 steps by default, configurable to 1–500. **Stop** aborts provider requests and signals the native worker even during a command. Approval is requested again on resume, with the saved session's permissions.
 6. Select a changed file for its file-tool recovery comparison. Commands/external edits without recovery images show a captured current-file snapshot with a notice; a fabricated baseline is not shown. Review the changes with your normal VS Code/Git tools.
 7. Use **Export result ZIP** for files, scripts, observed evidence and logs, including after completion. **Saved sessions** loads a run from private workspace storage. Paused runs can resume after VS Code restarts; completed runs require a new run. In the session manager, choose **Search conversation** to search a saved tool log and inspect matching event previews without resuming it. Use **Branch** on a saved session to create an independent chat and workspace snapshot, then **Restore files** on that branch when you want to return to its saved code state.
+
+## Portable workspace archives
+
+Run **RabbitHole: Export Workspace Archive** to create a checked ZIP of regular workspace files. It excludes Git data, RabbitHole runtime and memory folders, dependency/build directories, common credential directories (`.ssh`, `.aws`, `.azure`), and likely credential files such as `.env`, private keys, service-account files, and names containing a credential, secret or token component. Each included file has a SHA-256 digest in the archive manifest. The export is limited to 5,000 files, 10 MiB per file, 50 MiB expanded and 60 MiB compressed; an oversized workspace file stops export instead of being silently omitted.
+
+Run **RabbitHole: Import Workspace Archive** to inspect a ZIP before applying it. RabbitHole validates the manifest, paths, file sizes and digests, rejects undeclared members and symbolic links, then displays the files that will be merged. Existing files with matching paths are replaced only after explicit confirmation; omitted workspace files are retained. The extension saves a workspace recovery point before writing. Imported files are treated as data and are never executed. Restore the recovery point from the session/workspace snapshot tools if you need to undo an import.
+
+This is a workspace file archive, not the browser suite's client-native document archive. The extension does not attach Google Drive or Wormhole transfer to this command.
 
 ### Plan and build prompts
 

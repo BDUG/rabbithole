@@ -8,18 +8,6 @@ pub(crate) const SURFACE: egui::Color32 = egui::Color32::from_rgb(245, 246, 247)
 pub(crate) const BACKGROUND: egui::Color32 = egui::Color32::from_rgb(250, 250, 250);
 pub(crate) const WHITE: egui::Color32 = egui::Color32::WHITE;
 pub(crate) fn configure_ui(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "Inter".into(),
-        egui::FontData::from_static(include_bytes!("../assets/InterVariable.ttf")).into(),
-    );
-    fonts
-        .families
-        .get_mut(&egui::FontFamily::Proportional)
-        .unwrap()
-        .insert(0, "Inter".into());
-    ctx.set_fonts(fonts);
-
     let mut visuals = egui::Visuals::light();
     visuals.panel_fill = BACKGROUND;
     visuals.window_fill = WHITE;

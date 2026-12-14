@@ -1,8 +1,7 @@
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("../assets/fonts/Inter-Latin.woff2") format("woff2")}
 /* TLAL OS interface tokens. User documents, previews and canvas artwork retain their colors. */
-:root{--tlal-maroon:#8b1e3f;--tlal-orange:#d97a16;--tlal-blue:#3f6f98;--tlal-graphite:#343b43;--tlal-secondary:#626a73;--tlal-muted:var(--tlal-secondary);--tlal-border:#d9dde1;--tlal-surface:#f5f6f7;--tlal-background:#fafafa;--tlal-white:#fff;--tlal-space-1:4px;--tlal-space-2:8px;--tlal-space-3:12px;--tlal-space-4:16px;--tlal-space-6:24px;--tlal-space-8:32px;--tlal-space-12:48px;--tlal-space-16:64px;--tlal-space-24:96px;--tlal-font:Inter,"Helvetica Neue",Arial,sans-serif;--line:var(--tlal-border);--purple:var(--tlal-maroon);--accent:var(--tlal-maroon);--muted:var(--tlal-secondary);color-scheme:light;font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif;color:var(--tlal-graphite);background:var(--tlal-background);font-variant-numeric:tabular-nums}
+:root{--tlal-maroon:#8b1e3f;--tlal-orange:#d97a16;--tlal-blue:#3f6f98;--tlal-graphite:#343b43;--tlal-secondary:#626a73;--tlal-muted:var(--tlal-secondary);--tlal-border:#d9dde1;--tlal-surface:#f5f6f7;--tlal-background:#fafafa;--tlal-white:#fff;--tlal-space-1:4px;--tlal-space-2:8px;--tlal-space-3:12px;--tlal-space-4:16px;--tlal-space-6:24px;--tlal-space-8:32px;--tlal-space-12:48px;--tlal-space-16:64px;--tlal-space-24:96px;--tlal-font:"Helvetica Neue",Arial,"DejaVu Sans",sans-serif;--line:var(--tlal-border);--purple:var(--tlal-maroon);--accent:var(--tlal-maroon);--muted:var(--tlal-secondary);color-scheme:light;font-family:var(--tlal-font);color:var(--tlal-graphite);background:var(--tlal-background);font-variant-numeric:tabular-nums}
 body{font-family:var(--tlal-font);color:var(--tlal-graphite);background:var(--tlal-background);line-height:1.6}
-body :is(button,input,select,textarea){font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif}
+body :is(button,input,select,textarea){font-family:var(--tlal-font)}
 body button{border-color:var(--tlal-border);border-radius:8px;line-height:1.35;transition:background-color .12s,border-color .12s}
 body button:not(:disabled):hover{border-color:var(--tlal-blue)}
 body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--tlal-blue);outline-offset:3px}
@@ -22,16 +21,16 @@ body dialog :is(h1,h2,h3){color:var(--tlal-graphite);font-weight:600;letter-spac
 body dialog :is(input,select,textarea,button){border-color:var(--tlal-border);color:var(--tlal-graphite);border-radius:8px}
 body dialog :is(input:not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea){background:white}
 body :is(#suite-tools,.suite-export-options select){color:var(--tlal-graphite);border-color:var(--tlal-border);background:white}
-body #suite-tools{gap:4px;padding:4px;box-shadow:0 4px 16px #343b4314;border-radius:12px;font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif}
+body #suite-tools{gap:4px;padding:4px;box-shadow:0 4px 16px #343b4314;border-radius:12px;font-family:var(--tlal-font)}
 body #suite-tools :is(button,a):hover{background:var(--tlal-surface);color:var(--tlal-maroon)}
-body :is(#suite-disk-dialog,#suite-load-source,#suite-workspace,#ag-library-dialog,.sai-dialog){padding:24px;font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif;line-height:1.6}
+body :is(#suite-disk-dialog,#suite-load-source,#suite-workspace,#ag-library-dialog,.sai-dialog){padding:24px;font-family:var(--tlal-font);line-height:1.6}
 body :is(#suite-disk-dialog,#suite-workspace,#ag-library-dialog,.sai-dialog) :is(p,.sw-subtitle,.sd-note,.ag-note){color:var(--tlal-secondary)}
 body :is(.sd-eyebrow,.sw-meta,.sd-detail,#sd-format-hint){color:var(--tlal-secondary)}
 body :is(#sd-import-controls,.sw-item,.ag-details,.ag-event,.sai-context,.sai-raw){background:var(--tlal-surface);border-color:var(--tlal-border);border-radius:8px}
 body :is(.sw-tabs,.ag-library-tabs,.suite-agent-tabs){gap:4px;padding:8px;border-color:var(--tlal-border);background:var(--tlal-surface)}
 body :is(.sw-tabs,.ag-library-tabs,.suite-agent-tabs) button{color:var(--tlal-secondary);background:transparent;border-color:transparent;min-height:32px;padding:8px 12px}
 body :is(.sw-tabs,.ag-library-tabs,.suite-agent-tabs) button[aria-selected=true]{color:var(--tlal-maroon);background:white;border-color:var(--tlal-border)}
-body .sai-launch{background:var(--tlal-maroon)!important;border-color:var(--tlal-maroon)!important;color:white!important;border-radius:24px!important;box-shadow:0 4px 16px #343b4318;padding:12px 16px!important;font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif!important}
+body .sai-launch{background:var(--tlal-maroon)!important;border-color:var(--tlal-maroon)!important;color:white!important;border-radius:24px!important;box-shadow:0 4px 16px #343b4318;padding:12px 16px!important;font-family:var(--tlal-font)!important}
 body :is(.sai-head,.ag-head,.sw-head){background:white;border-color:var(--tlal-border);color:var(--tlal-graphite);gap:8px}
 body :is(.sai-head,.ag-head) :is(b,h2){color:var(--tlal-graphite)}
 body :is(.sai-message,.sai-turn,.sai-card){border-color:var(--tlal-border);color:var(--tlal-graphite);border-radius:8px;background:var(--tlal-surface)}
@@ -65,7 +64,7 @@ body .project-heading :is(h1,h1 span){color:var(--tlal-graphite)}body .project-h
 body .project-heading p{color:var(--tlal-secondary)}body .rail{background:var(--tlal-surface);border-color:var(--tlal-border)}
 body .modeling-setting{gap:8px;padding:8px;color:var(--tlal-secondary)}body .modeling-setting select{color:var(--tlal-graphite);border-color:var(--tlal-border)}
 @media(max-width:600px){body :is(#suite-disk-dialog,#suite-load-source,#suite-workspace,#ag-library-dialog,.sai-dialog){padding:16px}body .desktop-main{padding:24px 16px 80px}body .desktop-app{padding:16px;min-height:200px}body .desktop-disk-card{padding:24px}body #suite-tools{max-width:calc(100vw - 16px);flex-wrap:wrap}.desktop-main h1{font-size:36px}}
-body :is(header,.toolbar,.panel-title,.panel-head,.tabs,.sai-panel,#suite-agent,#ag-library-dialog,.pg-panel,#suite-workspace,#suite-disk-dialog){font-family:Inter,"Helvetica Neue",Arial,"DejaVu Sans",sans-serif}
+body :is(header,.toolbar,.panel-title,.panel-head,.tabs,.sai-panel,#suite-agent,#ag-library-dialog,.pg-panel,#suite-workspace,#suite-disk-dialog){font-family:"Helvetica Neue",Arial,"DejaVu Sans",sans-serif}
 body :is(.brand span,.logo span){color:var(--tlal-maroon)}
 body :is(.inspect-type,.hint,.subtitle,.status,.stats,.canvas-label,.canvas-subtitle,.ag-note,.sai-empty,.chat-empty,.sw-subtitle){color:var(--tlal-secondary)}
 body button:not(:disabled):not(.primary):not(.dark):not(.sai-primary):not(.ag-primary):not(.sw-primary):not(.sd-primary):hover{background:var(--tlal-surface)}

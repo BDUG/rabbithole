@@ -570,7 +570,7 @@ Ten web-chat providers are available without API keys. The VS Code extension use
 | Restate JavaScript workflow sessions | JavaScript `restateSessionStore.createRestateSessionStore` or package `@tlal/agent-store-restate` | Restate TypeScript `Context`/`ObjectContext.run` named steps plus host-owned persistence callbacks | Checkpoint acquire/release/load/save through journaled steps with stable operation IDs. Keep all model/tool effects in durable steps and keep step order stable across handler versions. Restate remains host-installed. See [Restate checkpoints](SDK.md#restate-session-store). |
 | DBOS TypeScript workflow sessions | JavaScript `dbosSessionStore.createDBOSSessionStore` or package `@tlal/agent-store-dbos` | DBOS `runStep` plus host-owned durable storage callbacks | Checkpoint acquire/release/load/save through ordered DBOS steps. Host callbacks must be idempotent across uncertain completion; model and tool I/O must also run through durable DBOS steps. See [DBOS checkpoints](SDK.md#dbos-session-store). |
 | Portable Agent Profile storage selection | `javascript/profile-storage.js`, `python/profile_storage.py`, `rust/src/profile_storage.rs` | A v1 profile plus host-configured `local` and/or `database` session-store adapters | Select task/session persistence while keeping database connection details in the host. See [profile storage selection](SDK.md#profile-selected-session-storage). |
-| MCP / A2A / editor protocols | MCP transports; Python A2A client/server relay; JavaScript and Rust A2A clients/servers with v0.3 and in-process v1 handling | Explicit trust, authentication and real transport; the Python relay is the shipped network server; JS/Rust v1 HTTP transport setup is host supplied | Delegate a bounded read-only subtask or expose a reviewed tool through MCP. The local Python relay and portable JS/Rust in-process handlers support synchronous v1 `SendMessage`, `GetTask`, `ListTasks` and `CancelTask`; stream and push operations are not advertised. See I. |
+| MCP / A2A / editor protocols | MCP transports; Python A2A client/server relay and `codingagentlib.a2a_mcp`; JavaScript and Rust A2A clients/servers | Explicit peer URL, optional bearer token and harness tool approval; the Python relay is the shipped network server; JS/Rust v1 HTTP transport setup is host supplied | Connect Codex or Copilot to an A2A peer through the stdio bridge, or use the SDK client/server directly. The bridge exposes synchronous send/get/cancel and v1 `ListTasks`; stream and push operations are not advertised. See I. |
 | Multiple model roles / complex planning | Mosaic, handoff, collaboration, state machines or other orchestrators | Explicit role callbacks, budgets and evidence policy | Ask a bounded reviewer to inspect a proposed change. See J. |
 
 ### Managed prompts
@@ -961,7 +961,52 @@ Raise the cap up to 4096 when needed; repeated cursors, page overflow and oversi
 catalogs fail without returning a partial registry. Rust hosts can namespace
 with `mcp_tools_prefixed`.
 
-Python-specific optional modules provide the local A2A client/server relay;
+Python-specific optional modules provide the local A2A client/server relay and
+`codingagentlib.a2a_mcp`, an MCP stdio bridge that lets MCP-based harnesses such
+as Codex and GitHub Copilot call a configured A2A peer. The bridge exposes one
+`a2a_task` tool for send/get/cancel and (A2A 1.0) list. Configure the peer URL
+with `--endpoint` or `TLAL_A2A_ENDPOINT`, and an optional bearer token with
+`TLAL_A2A_TOKEN`; neither value is accepted as tool input. Example launch:
+
+```sh
+TLAL_A2A_TOKEN="$A2A_TOKEN" python3 -m codingagentlib.a2a_mcp \
+  --endpoint https://agent.example/a2a/v1 --protocol-version 1.0
+```
+
+For Codex, register the stdio process in `~/.codex/config.toml` (or trusted
+project `.codex/config.toml`):
+
+```toml
+[mcp_servers.tlal_a2a]
+command = "python3"
+args = ["-m", "codingagentlib.a2a_mcp", "--endpoint", "https://agent.example/a2a/v1", "--protocol-version", "1.0"]
+env_vars = ["TLAL_A2A_TOKEN"]
+```
+
+Set `TLAL_A2A_TOKEN` in the environment where Codex starts. For GitHub Copilot,
+put this in `~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json`):
+
+```json
+{
+  "inputs": [{"type": "promptString", "id": "tlal-a2a-token", "description": "A2A bearer token", "password": true}],
+  "mcpServers": {
+    "tlal-a2a": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["-m", "codingagentlib.a2a_mcp", "--endpoint", "https://agent.example/a2a/v1", "--protocol-version", "1.0"],
+      "env": {"TLAL_A2A_TOKEN": "${input:tlal-a2a-token}"},
+      "tools": ["a2a_task"]
+    }
+  }
+}
+```
+
+Install `codingagentlib` in the Python environment used by the harness. Use
+HTTPS for remote peers; loopback HTTP is allowed for local development. The
+adapter does not implement streaming, push notifications, OAuth, or A2A
+discovery. Delegated task send calls contact the configured peer, so review the
+destination and task scope in the harness before approving them.
+
 JavaScript and Rust expose A2A clients with bounded v1.0 task listing when
 configured for the v1 transport. SSE/AG-UI and ACP event bridges and GenAI
 tracing are also available. These modules do not start a public network
@@ -1758,6 +1803,7 @@ packaging support. No integration requires you to load this whole index.
 | [wisper.schema.json](wisper.schema.json) | Portable Wisper v1 conversation archive schema |
 | [wisper-v2.schema.json](wisper-v2.schema.json) | Portable Wisper v2 workspace task, snapshot and branch schema |
 | [pyproject.toml](pyproject.toml) | Package/build manifest or pinned dependency lock |
+| [a2a_mcp.py](a2a_mcp.py) | MCP stdio bridge for calling a configured A2A peer from external harnesses |
 | [rpc.py](rpc.py) | Explicit MCP JSON-RPC service |
 | [test_all_commands.py](test_all_commands.py) | Test / fixture: test all commands |
 | [test_apply_edits.py](test_apply_edits.py) | Test / fixture: test apply edits |
@@ -2377,6 +2423,7 @@ SDK, Python SDK or Rust SDK.
 | [vscode/test/model-routes.test.cjs](vscode/test/model-routes.test.cjs) | Route catalogue, defaults and web provider resolution regressions |
 | [vscode/src/reviewer-agent.cjs](vscode/src/reviewer-agent.cjs) | SDK source, documentation or verification support |
 | [vscode/src/snapshots.cjs](vscode/src/snapshots.cjs) | Workspace file snapshots, integrity-checked snapshot cloning, listing, restore and deletion |
+| [vscode/src/project-archive.cjs](vscode/src/project-archive.cjs) | Bounded SHA-256 checked workspace ZIP export and inert, path-validated archive import |
 | [vscode/src/visual-workflow.cjs](vscode/src/visual-workflow.cjs) | SDK source, documentation or verification support |
 | [vscode/test/decision-model.test.cjs](vscode/test/decision-model.test.cjs) | SDK source, documentation or verification support |
 | [vscode/test/installed-ui.cjs](vscode/test/installed-ui.cjs) | SDK source, documentation or verification support |
