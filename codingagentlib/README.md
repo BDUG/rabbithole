@@ -29,6 +29,7 @@ remains in [Rust](rust/README.md) and [VS Code](vscode/README.md).
 - [Python extension-pack integration](#howto-l-extension-pack)
 - [SVG/rich-text UI example](#howto-m-two-view-ui)
 - [Examples playbook: ordered SDK and extension walkthroughs](EXAMPLES-PLAYBOOK.md)
+- [Runnable SDK examples by language](#sdk-example-index)
 - [RabbitHole VS Code and CLI playbook](vscode/PLAYBOOK.md)
 
 Start with [HOWTO: files and integration cases](README.md#howto) to choose the browser, Node, Python, Rust or editor entry point and understand every source file.
@@ -112,6 +113,27 @@ MCP supports injected JSON-RPC bridges and literal-argv shell/stdio transports i
 ## Dynamic integrations
 
 JavaScript, Python and native Rust support named, revisioned `ContextRegistry` sources, context refresh before every model turn, dynamic tool discovery/revocation, progress events and exact-turn context in host tool callbacks. A reviewed editor integration example shows how to stage proposals and reject stale projects. See the [integration framework guide](README.md#integration-dynamic-host-integration-framework).
+
+## Layout
+
+<a id="sdk-example-index"></a>
+
+## Runnable SDK examples
+
+Start with the same provider-free registered-tool example in each native SDK:
+
+| SDK | Example | Run from repository root |
+| --- | --- | --- |
+| JavaScript | [examples/embedded.cjs](examples/embedded.cjs) | `node codingagentlib/examples/embedded.cjs` |
+| Python | [examples/embedded.py](examples/embedded.py) | `PYTHONPATH=. python3 codingagentlib/examples/embedded.py` |
+| Rust | [rust/examples/embedded.rs](rust/examples/embedded.rs) | `cargo run --locked --manifest-path codingagentlib/rust/Cargo.toml --example embedded` |
+
+Each example registers a `greet` tool, runs a deterministic model callback,
+prints lifecycle events and returns the tool observation. For an application
+workflow, [examples/support-ticket.cjs](examples/support-ticket.cjs) shows a
+support agent reading a ticket and staging a reply for human review. No provider
+credentials or network access are needed. See the [examples playbook](EXAMPLES-PLAYBOOK.md)
+for the walkthrough and host callback guidance.
 
 ## Layout
 
@@ -2005,6 +2027,7 @@ packaging support. No integration requires you to load this whole index.
 | [rust/LICENSE](rust/LICENSE) | License / source or distribution housekeeping |
 | [rust/README.md](rust/README.md) | Usage or design documentation; not executable |
 | [rust/examples/dynamic_context.rs](rust/examples/dynamic_context.rs) | Runnable integration example: dynamic context |
+| [rust/examples/embedded.rs](rust/examples/embedded.rs) | Provider-free embedded SDK example with a registered host tool |
 | [rust/examples/list.rs](rust/examples/list.rs) | Runnable integration example: list |
 | [rust/examples/ui.html](rust/examples/ui.html) | Runnable integration example: ui |
 | [rust/examples/ui.rs](rust/examples/ui.rs) | Runnable integration example: ui |

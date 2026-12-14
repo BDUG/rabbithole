@@ -170,6 +170,7 @@ credentials.
 | Example | What it shows | Run |
 | --- | --- | --- |
 | [Embedded Python agent](codingagentlib/examples/embedded.py) | Register a greeting tool and handle a model callback | `PYTHONPATH=. python3 codingagentlib/examples/embedded.py` |
+| [Embedded SDK examples for JavaScript, Python and Rust](codingagentlib/README.md#sdk-example-index) | Matching provider-free registered-tool examples across all three SDKs | See the [run commands](codingagentlib/README.md#sdk-example-index) |
 | [Dynamic context](codingagentlib/examples/dynamic_context.py) | Refresh context after a host tool changes editor state | `PYTHONPATH=. python3 -m codingagentlib.examples.dynamic_context` |
 | [Python workspace agent](codingagentlib/examples/python_agent.py) | Read-only file discovery in an existing project | `PYTHONPATH=. python3 codingagentlib/examples/python_agent.py /path/to/project` |
 | [Model mosaic](codingagentlib/examples/model_mosaic.py) | Route work among role-specific model callbacks with project context | `PYTHONPATH=. python3 codingagentlib/examples/model_mosaic.py` |
@@ -198,6 +199,43 @@ need a shared workspace, AI chat, or coding-agent interface:
 
 These modules are optional. SDK clients can use the runtimes directly, and
 RabbitHole uses its native host.
+
+### Browser workspace features
+
+The shared suite modules also power workspace features in compatible browser
+clients. The host app supplies its document format and validation rules; these
+features do not make every client use the same document model.
+
+- **Virtual disk and file exchange:** keep browser-local files in IndexedDB and
+  connect client-provided readers and download actions.
+- **Reviewed workspace tools:** search and replace, prepare explicit edits,
+  create recovery points, compare saved versions, and inspect inventories and
+  preflight findings before applying changes.
+- **Content hub:** publish named snapshots for other suite apps on the same
+  browser origin, inspect their provenance and contents, and preview an
+  integration before applying it. Publishing creates a copy, not a live link.
+- **Portable project archives:** export a client's native document as a
+  checked ZIP and import it through the receiving client's identity and schema
+  validation.
+- **Google Drive:** compatible clients can explicitly load and save files,
+  browse folders, and transfer project archives. This is file transfer rather
+  than background synchronization; Drive setup and access requirements are in
+  the [Drive guide](shared-suite/GOOGLE-DRIVE.md).
+- **PC-to-PC sharing with Wormhole:** pair two running suite servers using a
+  one-time code, then transfer files in either direction over an encrypted
+  stream. Transfers use durable local queues and require the optional Python
+  dependency on both PCs. Files are limited to 8 MiB each, with 64 MiB or 256
+  unprocessed items per pairing. See the [Wormhole setup and networking
+  guide](shared-suite/WORMHOLE.md).
+- **Agent workflow designer:** compose agent, skill, tool, and MCP references
+  into a reviewable workflow, then export it as a portable resource profile.
+  Editing and exporting a composition do not execute it; see the
+  [workflow designer guide](shared-suite/skill-flow/README.md).
+
+Browser storage is scoped to the current origin and is separate from the
+server filesystem. Optional integrations such as Drive and Wormhole require
+their documented setup. See the [shared-suite overview](shared-suite/README.md)
+for the integration model and feature guides.
 
 ## Local services and integrations
 

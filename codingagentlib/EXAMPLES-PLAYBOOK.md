@@ -160,6 +160,17 @@ the staged requirements and research caveats.
 4. In a real editor host, implement the later Apply button with a
    compare-and-swap check against the proposal's expected revision.
 
+### `examples/support-ticket.cjs` · customer support reply staging
+
+1. Run `node codingagentlib/examples/support-ticket.cjs`.
+2. Observe the agent read ticket `T-1042`, then stage a reply through the host
+   callback.
+3. Confirm the result says the reply is queued and `approved` is false. The
+   example never sends a customer message.
+4. Replace `getTicket` and `stageReply` with application callbacks. Enforce
+   ticket access in `getTicket`, and make `stageReply` queue a draft for an
+   authorized human rather than sending it.
+
 ### `examples/model-mosaic.cjs` · JavaScript routing and project graph
 
 1. Run `node codingagentlib/examples/model-mosaic.cjs`.
@@ -169,6 +180,13 @@ the staged requirements and research caveats.
    provider call or external storage is used.
 
 ## Rust examples
+
+### `rust/examples/embedded.rs` · registered tool and native Rust SDK
+
+1. Run `cargo run --locked --manifest-path codingagentlib/rust/Cargo.toml --example embedded`.
+2. Read the lifecycle event names and final JSON result.
+3. Confirm the deterministic callback calls `greet` once and returns its observation.
+4. Change the tool callback or model response to explore the host boundary. No provider credentials are needed.
 
 ### `rust/examples/list.rs` · native read-only file listing
 
