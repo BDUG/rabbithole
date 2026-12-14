@@ -23,47 +23,68 @@ the area you want to use or extend:
 | Run the local relay and services | [Server guide](server/README.md) |
 | Browse the maintained guides | [Documentation book](docs/BOOK.md) |
 
+
+## Project and license
+
+TLAL OS is a personal hobby project for learning, experimentation and enjoyment.
+The [MIT License](LICENSE) permits commercial use; the project disclosure adds
+no restrictions to that license. Bundled dependencies and skill documents
+retain their respective licenses.
+
 ## Logical architecture
 
 ```mermaid
 flowchart LR
-  subgraph hosts[Ways to use the platform]
-    vscode[VS Code extension]
-    cli[Headless CLI]
-    sdk[Embedded SDK clients]
-    browser[Browser clients]
-  end
+    %% Left: Resources & Inputs
+    Skill(("Skill")) --> Resources["Resources"]
+    Agent(("Agent Persona")) --> Resources
+    Workflow(("Workflow")) --> Resources
+    Evals(("Evals")) --> Resources
+    Tools(("Tools")) --> Resources
+    MCP["MCP Server"] --> Tools
 
-  subgraph repo[Platform modules in this repository]
-    worker[RabbitHole native Rust worker]
-    runtimes[Python · JavaScript/TypeScript · Rust SDKs]
-    browsermods[shared-suite · shared-ai · shared-agent]
-    server[Optional local Python server and relay]
-    mcp[Optional MCP servers]
-  end
+    %% RAG & Storage
+    RAG["RAG System"]
+    DataSources["Data Sources"] -.-> RAG
+    Storage[("Storage Backend")]
+    Storage --> RAG
 
-  workspace[Workspace files and local session state]
-  serverdata[Server config and local data]
-  providers[Model providers or local models]
-  trackers[Task trackers and code hosts]
-  sharedDb[Optional shared database]
+    %% Center: Profile
+    Resources --> Profile["Profile"]
+    RAG --> Profile
+    Profile --> Storage
 
-  vscode --> worker
-  cli --> worker
-  sdk --> runtimes
-  browser --> browsermods
-  worker --> workspace
-  runtimes --> workspace
-  worker --> providers
-  runtimes --> providers
-  browsermods -. optional .-> server
-  server --> providers
-  server --> serverdata
-  worker -. optional .-> server
-  worker --> mcp
-  runtimes --> mcp
-  mcp --> trackers
-  worker -. optional .-> sharedDb
+    %% Top: IDEs, CLIs & SDKs
+    VSCode["VSCode"] --> SDKs["SDKs (Rust / TS / Python)"]
+    CLIs["CLIs"] --> SDKs
+    Tools -. "Given via IDE implicitelly" .- VSCode
+
+    %% Center-Right: Core Agent System
+    subgraph AgentCore [" "]
+        direction TB
+        CodingAgent["Coding Agent"]
+        AgentMux["Agent Multiplexer"]
+        CodingAgent --> AgentMux
+    end
+
+    SDKs <--> AgentCore
+    Profile --> CodingAgent
+    Profile --> AgentMux
+
+    User1(["User"]) --> AgentCore
+
+    %% Far Right: Execution & Task Management
+    Worktree["Worktree"]
+    Task["Task"]
+    Kanban["Kanban / Queue / List"]
+    User2(["User"])
+
+    CodingAgent --- Worktree
+    CodingAgent --- Task
+    AgentMux --- Worktree
+    AgentMux --- Task
+    Kanban --> Task
+    User2 --> Kanban
 ```
 
 The extension and CLI run the bundled Rust worker. SDK clients use the runtime
@@ -186,10 +207,3 @@ recorded in the [historical verification ledger](specs/APPS-STATUS-REPORT.md).
 
 For detailed build commands, see [Build and package](docs/BUILDING.md). For
 configuration backups, see the [configuration manager guide](docs/CONFIGMANAGER.md).
-
-## Project and license
-
-TLAL OS is a personal hobby project for learning, experimentation and enjoyment.
-The [MIT License](LICENSE) permits commercial use; the project disclosure adds
-no restrictions to that license. Bundled dependencies and skill documents
-retain their respective licenses.
