@@ -4,7 +4,7 @@
 
 # TLAL OS · Local-First Coding Agent Platform
 
-This repo is a forkout of the development started 01/025 in (https://github.com/BDUG/jitapps)[https://github.com/BDUG/jitapps].
+This repo is a forkout of the development started 01/025 in [https://github.com/BDUG/jitapps](https://github.com/BDUG/jitapps).
 
 TLAL OS helps you build and use coding agents on your own machine. **RabbitHole**
 is the VS Code extension and command-line agent. The same repository also provides
