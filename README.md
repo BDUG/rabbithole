@@ -2,6 +2,8 @@
   <img src="assets/agentic-desktop-suite.svg" alt="TLAL OS · Local-first coding agent platform with the RabbitHole rabbit mascot" width="920">
 </p>
 
+DEV STOPPED 
+
 # TLAL OS · Local-First Coding Agent Platform
 
 This repo is a forkout of the development started 01/2025 in [https://github.com/BDUG/jitapps](https://github.com/BDUG/jitapps).
